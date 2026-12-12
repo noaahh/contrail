@@ -1,6 +1,6 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { collection, isRare, often, weekLine } from './collection.js';
+import { collection, destinations, fit, isRare, journal, legCodes, often, parseLeg, weekLine } from './collection.js';
 import { timeline, todayLine } from './tonight.js';
 
 const DAY = 86400000, NOW = new Date(2026, 11, 11, 21, 14).getTime();
@@ -42,7 +42,7 @@ test('how often, in words', () => {
 
 test('collection: counts, families, firsts, rare and still to catch', () => {
   const c = collection(LOG, STATS, NOW);
-  assert.deepEqual(c.counts, { planes: 5, types: 3, airlines: 4 });
+  assert.deepEqual(c.counts, { planes: 5, sightings: 5, types: 3, airlines: 4 });
   assert.deepEqual(c.types.map((t) => [t.family, t.n]), [['Airbus A320 family', 2], ['Airbus A220', 1], ['Airbus A380', 1]]);
   assert.deepEqual(c.firsts.map((t) => t.family), ['Airbus A220', 'Airbus A320 family', 'Airbus A380']);
   assert.deepEqual(c.rare.map((t) => t.family), ['Airbus A380']);
@@ -51,8 +51,11 @@ test('collection: counts, families, firsts, rare and still to catch', () => {
     { family: 'Airbus A350', n: 12, note: 'passes a few times a week' },
     { family: 'Pilatus PC-24', n: 3, note: 'passes now and then' },
   ]);
+  const again = collection([{ hex: 'b', at: NOW, callsign: 'VLG9', type: 'A320' }, ...LOG], STATS, NOW);
+  assert.deepEqual(again.counts, { planes: 5, sightings: 6, types: 3, airlines: 4 }, 'the same aircraft twice is one plane');
+  assert.equal(again.types[0].n, 2);
   const empty = collection([], null, NOW);
-  assert.deepEqual(empty.counts, { planes: 0, types: 0, airlines: 0 });
+  assert.deepEqual(empty.counts, { planes: 0, sightings: 0, types: 0, airlines: 0 });
   assert.deepEqual(empty.toCatch, []);
 });
 
@@ -82,4 +85,69 @@ test('tonight: coming up and passed over, in words', () => {
   assert.equal(todayLine(STATS), '34 planes passed over you today. Usually busiest around 19:00.');
   assert.equal(todayLine(null, 0), 'Nothing has passed over you yet today.');
   assert.equal(todayLine(null), null);
+});
+
+const MIN = 60000, EVENING = new Date(2026, 11, 11, 19, 0).getTime();
+const PLACES = {
+  ZRH: { name: 'Zurich Airport', city: 'Zurich', lat: 47.46, lon: 8.55 },
+  LHR: { name: 'London Heathrow Airport', city: 'London', lat: 51.47, lon: -0.45 },
+  JFK: { name: 'John F Kennedy International Airport', city: 'New York', lat: 40.64, lon: -73.78 },
+};
+// Two sessions: three planes this evening (one seen again), one the morning before.
+const SIGHTINGS = [
+  { hex: 'b', at: EVENING + 40 * MIN, callsign: 'SWR8', type: 'A320', leg: 'ZRH → LHR' },
+  { hex: 'f', at: EVENING + 20 * MIN, callsign: 'SWR14', type: 'B789', leg: 'JFK → ZRH', registration: 'HB-JNA' },
+  { hex: 'g', at: EVENING, callsign: 'BAW713', type: 'A320', leg: 'ZRH → LHR' },
+  { hex: 'b', at: EVENING - 11 * 3600000, callsign: 'SWR3', type: 'A320', leg: 'ZRH → XXXX' },
+  { hex: 'h', at: EVENING - 11 * 3600000 - 10 * MIN, callsign: 'HBABC', leg: null },
+];
+
+test('legs from the logbook', () => {
+  assert.deepEqual(parseLeg('ZRH → LHR'), { from: 'ZRH', to: 'LHR' });
+  assert.deepEqual(parseLeg('lszh->egll'), { from: 'LSZH', to: 'EGLL' });
+  assert.deepEqual(parseLeg('undefined → LHR'), { from: null, to: 'LHR' });
+  assert.equal(parseLeg(' → '), null);
+  assert.equal(parseLeg(null), null);
+  assert.deepEqual(legCodes(SIGHTINGS), ['JFK', 'LHR', 'XXXX', 'ZRH']);
+});
+
+test('journal: sessions with a recap, sightings in order, firsts marked', () => {
+  const [tonight, morning, ...rest] = journal(SIGHTINGS, { stats: STATS, places: PLACES });
+  assert.equal(rest.length, 0);
+  assert.match(tonight.title, /evening$/);
+  assert.match(morning.title, /morning$/);
+  assert.equal(tonight.recap, '3 planes over 40 minutes. Your first Boeing 787. 2 were heading to London.');
+  assert.deepEqual(tonight.sightings.map((s) => s.hex), ['g', 'f', 'b']);
+  assert.equal(tonight.sightings[1].who, 'Swiss 787');
+  assert.equal(tonight.sightings[1].route, 'New York to Zurich');
+  assert.equal(tonight.sightings[1].detail, 'Boeing 787 · HB-JNA · SWR14');
+  assert.equal(morning.recap, '2 planes over 10 minutes. Your first Airbus A320 family.');
+  assert.equal(morning.sightings[1].route, 'Zurich to XXXX', 'an unknown airport keeps its code');
+  assert.equal(morning.sightings[0].route, null);
+  // Without places or stats it still reads.
+  assert.equal(journal(SIGHTINGS)[0].recap, '3 planes over 40 minutes. Your first Boeing 787. 2 were heading to LHR.');
+  assert.equal(journal([SIGHTINGS[1]])[0].recap, 'One plane, a Swiss 787. Your first Boeing 787.');
+  assert.deepEqual(journal([]), []);
+});
+
+test('destinations: counts both ways, placed legs, unknowns and missing routes', () => {
+  const d = destinations(SIGHTINGS, PLACES);
+  assert.deepEqual(d.airports.map((a) => [a.code, a.to, a.from]), [['ZRH', 1, 3], ['LHR', 2, 0], ['JFK', 0, 1], ['XXXX', 1, 0]]);
+  assert.deepEqual(d.placed.map((a) => a.label), ['Zurich', 'London', 'New York']);
+  assert.deepEqual(d.unknown.map((a) => a.code), ['XXXX']);
+  assert.deepEqual(d.legs.map((l) => [l.key, l.n]), [['ZRH LHR', 2], ['JFK ZRH', 1]]);
+  assert.equal(d.noRoute, 1);
+  const none = destinations(SIGHTINGS, {});
+  assert.equal(none.placed.length, 0);
+  assert.equal(none.legs.length, 0);
+});
+
+test('fit keeps every airport in the box', () => {
+  const pts = Object.values(PLACES), at = fit(pts, 340, 220, 24);
+  for (const p of pts) {
+    const [x, y] = at(p.lat, p.lon);
+    assert.ok(x >= 24 - 1e-9 && x <= 316 + 1e-9 && y >= 24 - 1e-9 && y <= 196 + 1e-9, `${x}, ${y}`);
+  }
+  const [x, y] = fit([PLACES.ZRH], 340, 220)(PLACES.ZRH.lat, PLACES.ZRH.lon);
+  assert.deepEqual([Math.round(x), Math.round(y)], [170, 110], 'one airport sits in the middle');
 });

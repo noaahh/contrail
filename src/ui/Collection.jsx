@@ -1,17 +1,45 @@
-import { useMemo } from 'react';
-import { Star } from 'lucide-react';
-import { collection, weekLine } from '../collection.js';
+import { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, Star } from 'lucide-react';
+import { apiUrl } from '../api.js';
+import { collection, destinations, fit, journal, legCodes, weekLine } from '../collection.js';
 import { stats } from './hooks.js';
 import { Eyebrow } from './bits.jsx';
 import { Panel } from './Panel.jsx';
 
 const date = new Intl.DateTimeFormat([], { day: 'numeric', month: 'short' });
+const SESSIONS = 6, MORE = 10; // journal sessions shown at first, and added per press
 
-// The logbook as the reward: counts, the types you have, the latest firsts, rare visitors, and
-// the types that pass over you that you have not caught yet.
+// Airport positions for the route codes, from our own server's /api/places ({ [code]: { name,
+// city, lat, lon } }), kept for the life of the page. Codes it does not know are remembered as
+// unknown. When the request fails nothing is remembered: the map waits and the next open asks again.
+const known = new Map();
+function usePlaces(codes) {
+  const [version, setVersion] = useState(0);
+  const missing = codes.filter((c) => !known.has(c)).join(',');
+  useEffect(() => {
+    if (!missing) return;
+    let live = true;
+    fetch(apiUrl(`/api/places?codes=${missing}`, import.meta.env.VITE_API_URL), { signal: AbortSignal.timeout(10000) })
+      .then((r) => { if (!r.ok) throw new Error(`/api/places returned ${r.status}`); return r.json(); })
+      .then((found) => {
+        for (const c of missing.split(',')) known.set(c, found?.[c] ?? null);
+        if (live) setVersion((v) => v + 1);
+      }, (e) => console.warn('airport positions unavailable', e.message));
+    return () => { live = false; };
+  }, [missing]);
+  return useMemo(() => Object.fromEntries([...known].filter(([, p]) => p)), [version]);
+}
+
+// The logbook as the reward and the story: counts, a journal of watching sessions, the places
+// the planes flew between, the types you have, the latest firsts, rare visitors, and the types
+// that pass over you that you have not caught yet.
 export function CollectionPanel({ log, wide }) {
   const st = stats.use();
+  const codes = useMemo(() => legCodes(log.log), [log.log]);
+  const places = usePlaces(codes);
   const c = useMemo(() => collection(log.log, st), [log.log, st]);
+  const days = useMemo(() => journal(log.log, { stats: st, places }), [log.log, st, places]);
+  const where = useMemo(() => destinations(log.log, places), [log.log, places]);
   const week = weekLine(st);
   return (
     <Panel title="Collection" wide={wide}>
@@ -27,8 +55,10 @@ export function CollectionPanel({ log, wide }) {
         {!c.counts.planes && (
           <p className="text-[15px] leading-relaxed">Nothing here yet. When you see a plane for real, open it and press <span className="font-semibold">Spotted it</span>. Each new type becomes a tile here.</p>
         )}
+        {days.length > 0 && <Journal days={days} sightings={c.counts.sightings} />}
+        {where.airports.length > 0 && <Places where={where} />}
         {c.types.length > 0 && <>
-          <Eyebrow accent>Types</Eyebrow>
+          <Eyebrow accent className="mt-2">Types</Eyebrow>
           <ul className="grid grid-cols-2 gap-2.5">{c.types.map((t) => (
             <li key={t.family} className="flex flex-col gap-1 rounded-xl bg-tint p-3">
               <span className="text-[15px] font-semibold text-ink">{t.family}</span>
@@ -57,5 +87,109 @@ export function CollectionPanel({ log, wide }) {
         {week && <p className="mt-2 rounded-xl bg-[rgb(255_196_107/0.14)] px-3.5 py-3 text-sm leading-relaxed">{week}</p>}
       </div>
     </Panel>
+  );
+}
+
+// Watching sessions, newest first: a title and a recap to glance at, the sightings behind a tap.
+function Journal({ days, sightings }) {
+  const [shown, setShown] = useState(SESSIONS);
+  return (
+    <section aria-labelledby="journal-title" className="mt-2 flex flex-col gap-2.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <Eyebrow accent><span id="journal-title">Journal</span></Eyebrow>
+        <span className="text-xs text-soft">{sightings} sighting{sightings === 1 ? '' : 's'} in {days.length} session{days.length === 1 ? '' : 's'}</span>
+      </div>
+      <ol className="flex flex-col gap-2.5">{days.slice(0, shown).map((d) => (
+        <li key={d.key}>
+          <details className="group rounded-xl bg-tint">
+            <summary className="flex min-h-11 cursor-pointer list-none flex-col gap-1 rounded-xl p-3 [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center justify-between gap-3">
+                <span className="font-heading text-[17px] font-semibold text-ink">{d.title}</span>
+                <span className="flex items-center gap-1.5 text-xs text-soft tabular-nums">
+                  {d.when}<ChevronDown aria-hidden="true" className="size-4 shrink-0 transition-transform group-open:rotate-180" />
+                </span>
+              </span>
+              <span className="text-sm leading-relaxed text-soft">{d.recap}</span>
+            </summary>
+            <ol className="flex flex-col gap-2.5 border-t border-line px-3 py-3">{d.sightings.map((s) => (
+              <li key={s.key} className="grid grid-cols-[3.25rem_1fr] gap-2 text-sm">
+                <span className="text-soft tabular-nums">{s.when}</span>
+                <span className="flex flex-col gap-0.5">
+                  <span className="flex items-center gap-1.5 text-ink">
+                    {s.who}
+                    {s.first && <Star aria-label={`your first ${s.first}`} className="size-3.5 shrink-0 text-amber" />}
+                  </span>
+                  <span className="text-xs leading-relaxed text-soft">
+                    {[s.route ?? 'Route not on file', s.detail, s.rare && !s.first ? 'rare here' : null].filter(Boolean).join(' · ')}
+                  </span>
+                </span>
+              </li>
+            ))}</ol>
+          </details>
+        </li>
+      ))}</ol>
+      {days.length > shown && (
+        <button type="button" onClick={() => setShown(shown + MORE)} className="min-h-11 self-start rounded-full border border-line px-4 text-sm">
+          Show earlier sessions
+        </button>
+      )}
+    </section>
+  );
+}
+
+// Where they were going: the map of placed airports and legs, then the same in words.
+function Places({ where }) {
+  const top = where.airports.slice(0, 6);
+  const both = (a) => [a.to && `${a.to} heading there`, a.from && `${a.from} from there`].filter(Boolean).join(', ');
+  return (
+    <section aria-labelledby="places-title" className="mt-2 flex flex-col gap-2.5">
+      <Eyebrow accent><span id="places-title">Where they were going</span></Eyebrow>
+      {where.placed.length > 0
+        ? <RouteMap where={where} />
+        : <p className="text-sm text-soft">The map fills in once the server knows where these airports are.</p>}
+      <ul className="flex flex-col gap-1.5">{top.map((a) => (
+        <li key={a.code} className="flex justify-between gap-3 text-sm">
+          <span className="text-ink">{a.label} <span className="text-xs text-soft">{a.code}</span></span>
+          <span className="text-right text-soft">{both(a)}</span>
+        </li>
+      ))}</ul>
+      {where.placed.length > 0 && where.unknown.length > 0 && (
+        <p className="text-xs text-soft">Not on the map yet: {where.unknown.map((a) => a.code).join(', ')}.</p>
+      )}
+      {where.noRoute > 0 && (
+        <p className="text-xs text-soft">{where.noRoute === 1 ? 'One sighting has' : `${where.noRoute} sightings have`} no route on file.</p>
+      )}
+    </section>
+  );
+}
+
+// Airports as points of light and the legs between them as faint arcs, like a sky chart. No
+// coastlines: nothing is fetched for it. Each arc bows to its left, so there and back stay apart.
+const W = 340, H = 220, LABELS = 6;
+function RouteMap({ where }) {
+  const at = fit(where.placed.map((a) => a.place), W, H);
+  const xy = new Map(where.placed.map((a) => [a.code, at(a.place.lat, a.place.lon)]));
+  const most = where.placed[0].n, busiest = where.legs[0]?.n ?? 1;
+  const name = where.placed.slice(0, 3).map((a) => a.label).join(', ');
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" className="w-full rounded-xl bg-tint"
+      aria-label={`Map of ${where.placed.length} airport${where.placed.length === 1 ? '' : 's'} your planes flew between, most often ${name}`}>
+      {where.legs.map((l) => {
+        const [x1, y1] = xy.get(l.from), [x2, y2] = xy.get(l.to);
+        const qx = (x1 + x2) / 2 + (y2 - y1) * 0.18, qy = (y1 + y2) / 2 - (x2 - x1) * 0.18;
+        return <path key={l.key} d={`M${x1} ${y1}Q${qx} ${qy} ${x2} ${y2}`} fill="none" className="stroke-amber"
+          strokeOpacity={0.25 + 0.45 * (l.n / busiest)} strokeWidth={1 + Math.min(l.n, 5) * 0.3} strokeLinecap="round" />;
+      })}
+      {where.placed.map((a, i) => {
+        const [x, y] = xy.get(a.code), r = 2 + 3 * Math.sqrt(a.n / most), left = x > W - 60;
+        return (
+          <g key={a.code}>
+            <circle cx={x} cy={y} r={r} className={i < LABELS ? 'fill-amber' : 'fill-soft'} fillOpacity={i < LABELS ? 1 : 0.7} />
+            {/* ponytail: only the busiest few are labelled and labels may overlap, add collision checks if it gets crowded */}
+            {i < LABELS && <text x={left ? x - r - 4 : x + r + 4} y={y + 3.5} textAnchor={left ? 'end' : 'start'} className="fill-soft text-[10px]">{a.code}</text>}
+          </g>
+        );
+      })}
+    </svg>
   );
 }
