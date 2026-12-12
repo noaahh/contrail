@@ -13,14 +13,14 @@
 let
   root = ../.;
   # What Bun downloads, as one fixed-output derivation. The tree differs per
-  # platform even with every optional package fetched, so there is one hash
-  # for each. After changing bun.lock, set them to lib.fakeHash, build on each
+  # OS even with every optional package fetched (Linux agrees across CPUs),
+  # so there is one hash per platform. After changing bun.lock, set them to lib.fakeHash, build on each
   # platform, and paste the hash the error prints.
   nodeModulesHash =
     {
       aarch64-darwin = "sha256-Gr08SBI+MgtdFInQ31wBq+dibVG9TKnjTMuRnofltw4=";
       aarch64-linux = "sha256-hjoDOkgMFlkA0YCUhvv8TFxv0sxx6jG5m3dmgC7KLUc=";
-      x86_64-linux = lib.fakeHash;
+      x86_64-linux = "sha256-hjoDOkgMFlkA0YCUhvv8TFxv0sxx6jG5m3dmgC7KLUc=";
     }
     .${stdenvNoCC.hostPlatform.system};
   nodeModules = stdenvNoCC.mkDerivation {
