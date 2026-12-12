@@ -8,6 +8,7 @@ import { compassPossible } from '../orientation.js';
 import { touch, useStore } from './hooks.js';
 import { Button, Eyebrow, cx } from './bits.jsx';
 import { Panel } from './Panel.jsx';
+import { WhereYouStand } from './Place.jsx';
 
 // Everything that is not the sky: settings, your receiver, airports and weather, about.
 export function Menu({ wide }) {
@@ -21,6 +22,7 @@ export function Menu({ wide }) {
           <Footprints aria-hidden="true" className="size-4 text-amber" />Go outside and find planes
         </Button>
         <Status />
+        <Section id="place" title="Where you stand"><WhereYouStand /></Section>
         <Settings />
         <Weather />
         <OwnReceiver />
@@ -41,12 +43,12 @@ function Section({ id, title, children }) {
 
 function Status() {
   const s = useStore((x) => x.status), feedError = useStore((x) => x.feedError), horizon = useStore((x) => x.horizon);
-  const example = useStore((x) => x.exampleLocation);
+  const example = useStore((x) => x.exampleLocation && !x.settings.place);
   const lines = [
     s ? `${s.count || 'No'} aircraft within ${s.radiusNm} nm, updated ${s.age < 3 ? 'just now' : `${s.age} s ago`}.` : feedError ? `The aircraft feed is not answering (${feedError}). Trying again.` : 'Waiting for the first aircraft.',
     horizon === 'flat' && 'The hills around you could not be loaded, so the horizon is drawn flat. It tries again on the next visit.',
     horizon === 'none' && 'No elevation source is configured, so the horizon is drawn flat.',
-    example && 'You are looking at the sky over the example location. Set your own in config.json (see the README).',
+    example && 'You are looking at the sky over the example location. Choose where you stand below, and set home in config.json (see the README).',
   ].filter(Boolean);
   return <Section id="status" title="Right now">{lines.map((l) => <p key={l} className="mt-1 text-sm text-soft first:mt-0">{l}</p>)}</Section>;
 }

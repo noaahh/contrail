@@ -23,7 +23,9 @@ const send = (method, path, body) => getJson(path, {
   method, ...(body !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
 });
 
-export const readAircraft = () => getJson('/api/aircraft');
+// place: { lat, lon } when away from home (place.js standing().query): the server watches it then.
+const at = (place) => (place ? `?lat=${place.lat}&lon=${place.lon}` : '');
+export const readAircraft = (place) => getJson(`/api/aircraft${at(place)}`);
 export const readConfig = () => getJson('/api/config'); // home, radius, map layers, airports
 export const readFlight = (hex) => getJson(`/api/flight/${encodeURIComponent(hex)}`); // photo, owner, manufacturer
 export const readHistory = (limit = 20, since = 0) => getJson(`/api/history?limit=${limit}&since=${since}`); // recent passes over home
@@ -41,7 +43,7 @@ const RETRY_STREAM_MS = 60000; // after falling back to polling, try the stream 
 // when the stream fails, stalls or never connects (a proxy that buffers it). Both stop while
 // isActive() is false (hidden tab) and resume on visibilitychange. onData gets the full snapshot
 // ({ now, ac, sources, airports }), onError a failed poll or a lost stream.
-export function watchAircraft({ signal, isActive, onData, onError, EventSource = globalThis.EventSource, read = readAircraft }) {
+export function watchAircraft({ signal, isActive, onData, onError, place = null, EventSource = globalThis.EventSource, read = () => readAircraft(place) }) {
   let es = null, timer = null, watchdog = null, mode = EventSource ? 'stream' : 'poll', retryAt = 0, last = { airports: [] };
   const clear = () => {
     es?.close(); es = null;
@@ -60,7 +62,7 @@ export function watchAircraft({ signal, isActive, onData, onError, EventSource =
   };
 
   function stream() {
-    es = new EventSource(url('/api/stream'));
+    es = new EventSource(url(`/api/stream${at(place)}`));
     alive();
     let opened = false;
     es.addEventListener('open', () => { opened = true; });

@@ -48,6 +48,16 @@ Everything lives in `config.json`. Only the location is required.
 | `map` | Map style, or `null` for no streets | OpenFreeMap |
 | `history` | What counts as a pass over you and how long passes are kept | 8 km, kept forever |
 
+## Where you stand
+
+`location` is home: where the server watches the sky and records the passes. Each phone or browser can stand somewhere else, under Menu, Where you stand:
+
+- Home, the default.
+- Here, the device's own position, read again each time you open the app. Phones know it to a few metres. A laptop guesses from Wi-Fi or its connection and is often far off, so the app says when the position is only approximate.
+- On the map, or a pasted pair of coordinates or map link.
+
+Your eye height is set per device as well. Near home, within a quarter of `radiusNm`, the planes still come from home's watch and only the view moves. Further away, the server watches that place too while you look at it, at most two such places at once, and records nothing there. Home keeps being watched meanwhile, so the passes over home are still recorded while you are out. Like the compass, your own position needs the app opened over HTTPS.
+
 Contrail is made to run at home on your own network. It has no logins, so do not put it on the open internet as it is.
 
 ## Your own receiver

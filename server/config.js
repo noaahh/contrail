@@ -285,12 +285,16 @@ export function loadConfig(env = process.env) {
   return { ...config, file: existsSync(path) ? path : null, warnings };
 }
 
+// Within this distance of home a place is served by home's feed, the browser working out the
+// bearings from there; further away the server opens a feed around it (server/visits.js).
+export const nearHomeNm = (c) => c.radiusNm / 4;
+
 // What the browser needs: no source URLs or anything else server-side. airports: the ones in use
 // now; found automatically they arrive later, with their runways, in the /api/aircraft snapshot.
 export function publicConfig(c, airports = c.airports.auto ? [] : c.airports.list) {
   return {
     location: { lat: c.location.lat, lon: c.location.lon, alt: c.location.altGiven ? c.location.alt : null, eyeHeightM: c.location.eyeHeightM },
-    radiusNm: c.radiusNm, blocked: c.blocked, elevation: c.elevation, map: c.map,
+    radiusNm: c.radiusNm, nearHomeNm: nearHomeNm(c), blocked: c.blocked, elevation: c.elevation, map: c.map,
     // Still the example location: the app says so (and a location picker would start here).
     exampleLocation: c.location.lat === DEFAULTS.location.lat && c.location.lon === DEFAULTS.location.lon,
     airports: airports.map(({ icao, name, runways }) => ({ icao, name, runways })),

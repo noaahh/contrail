@@ -12,6 +12,7 @@ import { Menu } from './ui/Menu.jsx';
 import { Timeline, TonightPanel } from './ui/Tonight.jsx';
 import { CollectionPanel } from './ui/Collection.jsx';
 import { Outside } from './ui/Outside.jsx';
+import { PickPlace } from './ui/Place.jsx';
 
 const open = (panel) => () => store.set({ panel: store.get().panel === panel ? null : panel, menuSection: null });
 
@@ -69,6 +70,7 @@ function Desktop({ log }) {
       {panel === 'collection' && <CollectionPanel log={log} wide />}
       {panel === 'menu' && <Menu wide />}
       {panel === 'outside' && <Outside log={log} />}
+      <PickPlace />
     </>
   );
 }
@@ -126,6 +128,7 @@ function Phone({ log }) {
       {panel === 'menu' && <Menu />}
       {panel === 'collection' && <CollectionPanel log={log} />}
       {panel === 'outside' && <Outside log={log} />}
+      <PickPlace />
     </>
   );
 }
