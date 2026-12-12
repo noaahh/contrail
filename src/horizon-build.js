@@ -1,0 +1,41 @@
+// Builds the horizon of one place from elevation tiles (src/horizon.js does the maths). Runs in
+// horizon-worker.js, or on the main thread where workers cannot decode images. Three rings of
+// tiles, coarser further out: about 25 tiles (5 MB with Mapterhorn) once per place.
+import { computeHorizon, MAX_M } from './horizon.js';
+import { createSampler, decodeTile, tileUrl, tilesAround } from './elevation.js';
+
+// source: config `elevation`. ground: metres above the source's datum to use instead of the tiles
+// (config location.alt), or null. Resolves { ground, horizon, tiles, failed }; rejects when there
+// is no elevation data at home.
+// rings: [level, radius m], finest first.
+export const RINGS = [[12, 6000], [9, 55000], [7, MAX_M + 5000]];
+export async function buildHorizon({ lat, lon, eyeHeightM, ground = null, source }, { fetchFn = fetch, decode = decodeTile, concurrency = 6, rings: want = RINGS } = {}) {
+  const rings = want.map(([z, r]) => [Math.min(z, source.maximumLevel), r]);
+  const seen = new Set(), list = [];
+  for (const [z, r] of rings) for (const t of tilesAround(lat, lon, r, z)) {
+    const key = `${t.z}/${t.x}/${t.y}`;
+    if (!seen.has(key)) { seen.add(key); list.push(t); }
+  }
+  const tiles = new Map();
+  let failed = 0, next = 0;
+  async function worker() {
+    while (next < list.length) {
+      const t = list[next++];
+      try {
+        const res = await fetchFn(tileUrl(source.url, t.z, t.x, t.y));
+        if (res.status === 404) continue; // no tile here (the sea, outside a regional source)
+        if (!res.ok) throw new Error(`${res.status}`);
+        tiles.set(`${t.z}/${t.x}/${t.y}`, await decode(await res.arrayBuffer()));
+      } catch { failed++; }
+    }
+  }
+  await Promise.all(Array.from({ length: concurrency }, worker));
+  const levels = [...new Set(rings.map(([z]) => z))].sort((a, b) => b - a);
+  const heightAt = createSampler(tiles, levels);
+  const here = ground ?? heightAt(lat, lon);
+  if (!Number.isFinite(here)) throw new Error(failed ? `elevation tiles unavailable (${failed} failed)` : 'no elevation data here');
+  // Each distance from the finest ring that covers it all round (a tile edge is not a circle).
+  const zFor = (d) => (rings.find(([, r]) => d < r * 0.92) ?? rings.at(-1))[0];
+  const horizon = computeHorizon({ heightAt: (la, lo, d) => heightAt(la, lo, zFor(d)), lat, lon, eye: here + eyeHeightM });
+  return { ground: here, horizon, tiles: tiles.size, failed };
+}

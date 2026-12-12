@@ -1,0 +1,131 @@
+import { useEffect, useState } from 'react';
+import { Drawer } from 'vaul';
+import { Menu as MenuIcon } from 'lucide-react';
+import { actions, store } from './store.js';
+import { themeVars } from './theme.js';
+import { useLog, useOccupied, useStore, useWide } from './ui/hooks.js';
+import { Button, cx } from './ui/bits.jsx';
+import { AmbientNote, ConditionsPill, Fatal, HorizonNote, MapBack, MapCredits, MapNote, NextCard, Pointers, Recentre } from './ui/Sky.jsx';
+import { RadarDisc } from './ui/RadarDisc.jsx';
+import { PlaneCard } from './ui/PlaneCard.jsx';
+import { Menu } from './ui/Menu.jsx';
+import { Timeline, TonightPanel } from './ui/Tonight.jsx';
+import { CollectionPanel } from './ui/Collection.jsx';
+import { Outside } from './ui/Outside.jsx';
+
+const open = (panel) => () => store.set({ panel: store.get().panel === panel ? null : panel, menuSection: null });
+
+// The window: the sky full bleed, a few quiet controls at the edges, one question at a time.
+export default function App() {
+  const log = useLog(), wide = useWide();
+  useOccupied();
+  const lowPower = useStore((s) => s.settings.lowPower);
+  useEffect(() => { document.documentElement.classList.toggle('low-power', lowPower); }, [lowPower]);
+  // The overlay follows the light outside (theme.js); the scene works out the phase.
+  const phase = useStore((s) => s.sun?.phase ?? 'night');
+  useEffect(() => {
+    const root = document.documentElement, vars = themeVars(phase);
+    root.dataset.phase = phase;
+    for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', vars['--page']);
+  }, [phase]);
+  useEffect(() => {
+    const key = (e) => { if (e.key === 'Escape' && !store.get().panel) actions.deselect?.(); };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, []);
+  return (
+    <>
+      {wide ? <Desktop log={log} /> : <Phone log={log} />}
+      <Fatal />
+    </>
+  );
+}
+
+function Desktop({ log }) {
+  const mode = useStore((s) => s.mode), panel = useStore((s) => s.panel), selected = useStore((s) => !!s.selected);
+  useEffect(() => store.set({ insets: { top: 0, bottom: 24, rest: 24, right: panel && panel !== 'outside' ? 420 : 0 }, covered: panel === 'outside' }), [panel]);
+  return (
+    <>
+      <div className="absolute top-6 left-6 w-[340px]"><NextCard /></div>
+      {selected
+        ? <div data-interactive className="glass absolute top-6 max-h-[calc(100%-7.5rem)] w-[380px] overflow-y-auto rounded-2xl" style={{ right: panel ? 444 : 24 }}><PlaneCard log={log} /></div>
+        : !panel && <ConditionsPill className="absolute top-6 right-6 max-w-[min(520px,calc(100%-420px))] text-left" />}
+      <Pointers />
+      <AmbientNote className="absolute bottom-7 left-1/2 -translate-x-1/2" />
+      <HorizonNote className="absolute bottom-7 left-1/2 -translate-x-1/2" />
+      <MapNote className="absolute bottom-7 left-1/2 -translate-x-1/2" />
+      <MapCredits className="absolute bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap" />
+      <div className="absolute bottom-6 left-6 flex items-center gap-3">
+        {mode === 'home' ? <RadarDisc size={148} /> : <MapBack />}
+        <Recentre />
+      </div>
+      <nav aria-label="More" className={cx('absolute bottom-6 flex gap-2', panel ? 'right-[444px]' : 'right-6')}>
+        <Button aria-pressed={panel === 'tonight'} onClick={open('tonight')}>Tonight</Button>
+        <Button aria-pressed={panel === 'collection'} onClick={open('collection')}>Collection</Button>
+        <Button aria-label="Menu" aria-pressed={panel === 'menu'} className="px-3.5" onClick={open('menu')}><MenuIcon className="size-5" /></Button>
+      </nav>
+      {panel === 'tonight' && <TonightPanel log={log} wide />}
+      {panel === 'collection' && <CollectionPanel log={log} wide />}
+      {panel === 'menu' && <Menu wide />}
+      {panel === 'outside' && <Outside log={log} />}
+    </>
+  );
+}
+
+// Phones: the sky with a bottom sheet. It peeks with the next pass, holds the plane card while a
+// plane is selected, and pulled all the way up it is Tonight. Pulled up it covers the sky, which
+// then stops idle rendering (store `covered`).
+const PEEK = 236, SNAPS = [`${PEEK}px`, 0.64, 0.94];
+function Phone({ log }) {
+  const mode = useStore((s) => s.mode), panel = useStore((s) => s.panel), selectedHex = useStore((s) => s.selectedHex);
+  const [snap, setSnap] = useState(SNAPS[0]);
+  useEffect(() => setSnap(selectedHex ? SNAPS[1] : SNAPS[0]), [selectedHex]);
+  useEffect(() => { if (panel === 'tonight') { setSnap(SNAPS[2]); store.set({ panel: null }); } }, [panel]);
+  const full = panel === 'menu' || panel === 'collection' || panel === 'outside';
+  // The sky's visible part is above the sheet: with a plane's card open, that plane is framed there.
+  useEffect(() => store.set({
+    insets: { top: 64, bottom: typeof snap === 'number' ? Math.round(innerHeight * snap) : PEEK + 8, rest: PEEK + 8 }, covered: snap === SNAPS[2] || full,
+  }), [snap, full]);
+  useEffect(() => () => store.set({ covered: false }), []);
+  return (
+    <>
+      <div className="safe-top absolute inset-x-3 top-3 flex items-start gap-2">
+        <ConditionsPill className="min-w-0 flex-1 truncate text-center" />
+        <Button aria-label="Menu" className="ml-auto size-11 shrink-0 px-0" onClick={open('menu')}><MenuIcon className="size-5" /></Button>
+      </div>
+      <Pointers compact />
+      <AmbientNote className="absolute inset-x-6 top-[100px] text-center text-[13px]" />
+      <HorizonNote className="absolute inset-x-6 top-[100px] text-center text-[13px]" />
+      <MapCredits className="absolute right-3 max-w-[calc(100%-24px)] truncate" style={{ top: 'calc(62px + env(safe-area-inset-top))' }} />
+      <MapNote className="absolute inset-x-6 top-[96px] text-center text-[13px]" />
+      <div className="absolute inset-x-3.5 flex items-end justify-between gap-2" style={{ bottom: PEEK + 14 }}>
+        <div className="flex items-end gap-2">{mode === 'home' ? <RadarDisc size={92} /> : <MapBack />}<Recentre className="px-3" /></div>
+        <Button variant="amber" className="min-h-12 rounded-[14px] px-4" onClick={open('outside')}>I'm outside</Button>
+      </div>
+      <Drawer.Root open modal={false} dismissible={false} snapPoints={SNAPS} activeSnapPoint={snap} setActiveSnapPoint={setSnap}>
+        <Drawer.Portal>
+          <Drawer.Content aria-describedby={undefined}
+            className="sheet fixed inset-x-0 bottom-0 z-10 flex h-full flex-col rounded-t-[20px] border-t border-line text-ink outline-none">
+            <Drawer.Title className="sr-only">{selectedHex ? 'The selected plane' : 'Next over you and tonight'}</Drawer.Title>
+            <div aria-hidden="true" className="mx-auto mt-2.5 mb-1 h-1 w-10 shrink-0 rounded-full bg-[rgb(255_255_255/0.4)]" />
+            <div className={cx('min-h-0 flex-1 pb-8', snap === SNAPS[0] ? 'overflow-hidden' : 'overflow-y-auto')}>
+              {selectedHex
+                ? <PlaneCard log={log} />
+                : <div className="px-2">
+                  <NextCard rows={snap === SNAPS[0] ? 1 : 0} className="!bg-transparent ![backdrop-filter:none]" />
+                  {snap === SNAPS[0]
+                    ? <p className="px-4 text-center text-xs text-soft">Pull up for tonight</p>
+                    : <div className="px-2.5 pt-2"><Timeline log={log} />
+                      <Button variant="outline" className="mt-5 w-full" onClick={open('collection')}>Your collection</Button></div>}
+                </div>}
+            </div>
+          </Drawer.Content>
+        </Drawer.Portal>
+      </Drawer.Root>
+      {panel === 'menu' && <Menu />}
+      {panel === 'collection' && <CollectionPanel log={log} />}
+      {panel === 'outside' && <Outside log={log} />}
+    </>
+  );
+}

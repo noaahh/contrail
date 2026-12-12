@@ -1,0 +1,17 @@
+{
+  "location": { "lat": 47.3779, "lon": 8.5403, "eyeHeightM": 1.7 },
+  "radiusNm": 60,
+  "blocked": [],
+  "elevation": {
+    "url": "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp",
+    "tileSize": 512,
+    "maximumLevel": 12,
+    "datum": "geoid",
+    "credit": "<a href=\"https://mapterhorn.com/attribution\">© Mapterhorn</a>"
+  },
+  "map": {
+    "style": "https://tiles.openfreemap.org/styles/positron",
+    "darkStyle": "https://tiles.openfreemap.org/styles/dark"
+  },
+  "airports": { "auto": true, "maxDistanceNm": 40, "max": 4 }
+}

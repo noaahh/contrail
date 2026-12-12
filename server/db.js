@@ -1,0 +1,74 @@
+// SQLite in the data directory: bun:sqlite under Bun (`bun start`, `bun run dev`), node:sqlite
+// when Vite runs under Node. Both are built in, so no dependency. Only the small common subset
+// is used: exec, and prepared statements with positional parameters.
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+// The specifiers are variables so Vite's config bundler leaves them alone.
+const BUN_SQLITE = 'bun:sqlite', NODE_SQLITE = 'node:sqlite';
+const driver = process.versions.bun
+  ? (await import(/* @vite-ignore */ BUN_SQLITE)).Database
+  : (await import(/* @vite-ignore */ NODE_SQLITE)).DatabaseSync;
+
+// Append only: each entry runs once, in order, and bumps PRAGMA user_version.
+const MIGRATIONS = [
+  `CREATE TABLE lookups (
+     kind TEXT NOT NULL, key TEXT NOT NULL, status TEXT NOT NULL, data TEXT,
+     at INTEGER NOT NULL, retry_at INTEGER, tries INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (kind, key)) WITHOUT ROWID;`,
+  `CREATE TABLE IF NOT EXISTS passes (
+     id INTEGER PRIMARY KEY, at INTEGER NOT NULL, day TEXT NOT NULL, hour INTEGER NOT NULL,
+     first_at INTEGER NOT NULL, last_at INTEGER NOT NULL,
+     hex TEXT NOT NULL, callsign TEXT, registration TEXT, type TEXT, model TEXT,
+     origin TEXT, destination TEXT, airline TEXT,
+     dist REAL NOT NULL, elev REAL NOT NULL, max_elev REAL NOT NULL, alt REAL NOT NULL, bearing REAL NOT NULL,
+     src TEXT, own INTEGER NOT NULL DEFAULT 0);
+   CREATE INDEX IF NOT EXISTS passes_at ON passes (at);
+   CREATE INDEX IF NOT EXISTS passes_hex ON passes (hex, last_at);
+   CREATE INDEX IF NOT EXISTS passes_day ON passes (day);
+   CREATE INDEX IF NOT EXISTS passes_hour ON passes (hour);
+   CREATE INDEX IF NOT EXISTS passes_type ON passes (type, at);
+   CREATE INDEX IF NOT EXISTS passes_reg ON passes (registration, at);
+   CREATE INDEX IF NOT EXISTS passes_airline ON passes (airline);
+   CREATE INDEX IF NOT EXISTS passes_callsign ON passes (callsign, at);
+   CREATE TABLE IF NOT EXISTS seen (
+     hex TEXT PRIMARY KEY, at INTEGER NOT NULL, callsign TEXT, registration TEXT, type TEXT,
+     aircraft TEXT, airline TEXT, leg TEXT);
+   CREATE TABLE IF NOT EXISTS coverage (src TEXT NOT NULL, sector INTEGER NOT NULL, dist REAL NOT NULL, PRIMARY KEY (src, sector)) WITHOUT ROWID;
+   CREATE TABLE IF NOT EXISTS daily (day TEXT PRIMARY KEY, heard INTEGER NOT NULL DEFAULT 0, own_heard INTEGER NOT NULL DEFAULT 0, max_range REAL NOT NULL DEFAULT 0);
+   CREATE TABLE IF NOT EXISTS day_hex (day TEXT NOT NULL, hex TEXT NOT NULL, own INTEGER NOT NULL, PRIMARY KEY (day, hex, own)) WITHOUT ROWID;`,
+];
+
+// dir: the data directory, created if missing; null keeps everything in memory (tests).
+export function openDb(dir) {
+  let path = ':memory:';
+  if (dir) {
+    mkdirSync(dir, { recursive: true });
+    path = join(dir, 'plane-gazing.sqlite');
+  }
+  const raw = new driver(path);
+  raw.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 2000;');
+  const statements = new Map();
+  const q = (sql) => {
+    if (!statements.has(sql)) statements.set(sql, raw.prepare(sql));
+    return statements.get(sql);
+  };
+  const db = {
+    path,
+    exec: (sql) => raw.exec(sql),
+    all: (sql, ...args) => q(sql).all(...args),
+    get: (sql, ...args) => q(sql).get(...args) ?? null,
+    run: (sql, ...args) => q(sql).run(...args),
+    tx(fn) {
+      raw.exec('BEGIN');
+      try { const out = fn(); raw.exec('COMMIT'); return out; } catch (e) { raw.exec('ROLLBACK'); throw e; }
+    },
+    close() { statements.clear(); raw.close(); },
+  };
+  const version = db.get('PRAGMA user_version').user_version;
+  for (let v = version; v < MIGRATIONS.length; v++) db.tx(() => {
+    raw.exec(MIGRATIONS[v]);
+    raw.exec(`PRAGMA user_version = ${v + 1}`);
+  });
+  return db;
+}

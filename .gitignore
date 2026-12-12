@@ -1,0 +1,9 @@
+node_modules
+.DS_Store
+dist
+.env
+.env.local
+config.json
+/data/
+dist-*
+bench/recordings

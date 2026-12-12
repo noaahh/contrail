@@ -1,0 +1,67 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/space-grotesk/wght.css";
+
+/* Colours come from the theme phase (theme.js sets <html data-phase>): the cards stay dark and
+   translucent all day, tinted to the sky behind them, text at 4.5:1 or better in every phase. */
+@theme inline {
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-heading: 'Space Grotesk Variable', 'Inter Variable', system-ui, sans-serif;
+  --color-card: var(--card);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-tint: var(--tint);
+  --color-amber: var(--amber);
+  --color-on-amber: #1b2233;
+}
+
+:root {
+  /* Night, for the first paint; src/theme.js sets the palette for the hour (day, golden, dusk, night). */
+  --card: rgb(10 14 24 / 0.84);
+  --panel: rgb(10 14 24 / 0.95);
+  --sheet: rgb(12 16 27 / 1);
+  --ink: #f3f5f9;
+  --soft: #c3ccda;
+  --page: #05070d;
+  --line: rgb(255 255 255 / 0.2);
+  --tint: rgb(255 255 255 / 0.08);
+  --amber: #ffc46b;
+}
+
+@layer base {
+  html { font-family: var(--font-sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  button:not(:disabled), [role="button"]:not(:disabled), summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  h1, h2, h3 { font-family: var(--font-heading); }
+}
+
+/* The sky fills the window; the overlay sits on top and only its controls take pointer input. */
+html, body, #root { margin: 0; height: 100%; background: var(--page); }
+body { overflow: hidden; overscroll-behavior: none; }
+#view, #view > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+#view > [hidden] { display: none; }
+#view[data-mode="overview"] > #sky-gl, #view[data-mode="overview"] > #sky-hills { visibility: hidden; }
+#sky { touch-action: none; }
+#map { pointer-events: none; }
+#overlay { position: absolute; inset: 0; pointer-events: none; }
+#overlay :where(button, a, input, select, summary, [role="dialog"], [data-interactive]) { pointer-events: auto; }
+
+/* Cards and panels: dark glass. Blurring the sky under them costs a compositing pass every
+   frame it changes, so phones and low power get the plain translucent colour instead. */
+.glass { background: var(--card); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.glass-panel { background: var(--panel); }
+.sheet { background: var(--sheet); }
+@media (pointer: coarse) { .glass { -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.low-power .glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+.safe-top { padding-top: env(safe-area-inset-top); }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Outside: highest contrast, opaque, for a phone in daylight. */
+.outside { background: #0b111c; color: #ffffff; --soft: #dde3ee; --line: rgb(255 255 255 / 0.5); --tint: rgb(255 255 255 / 0.1); }
