@@ -1,3 +1,4 @@
+import { createPlaces, parseCodes } from './places.js';
 // The /api/* routes, shared by the production server (server/index.js) and the Vite dev server,
 // and everything behind them: the feed, the lookups, the pass recorder and the store, and the
 // feeds around places away from home (server/visits.js).
@@ -23,6 +24,7 @@ const REAP_MS = 30000;
 // store, sources, visitSource (def, area) => source, fetch, heartbeatMs, minPushMs: for tests.
 export function createApp(config, { corsOrigins = [], store, sources, visitSource = adsbApi, fetch, heartbeatMs, minPushMs } = {}) {
   const db = store ?? openStore(config.dataDir);
+  const places = createPlaces({ dir: config.dataDir });
   const allowed = new Set(corsOrigins);
   const home = config.location;
 
@@ -180,6 +182,7 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
 
   // [method, path pattern, handler(req, headers, match, url)]
   const routes = [
+    ['GET', /^\/api\/places$/, (req, headers, _, url) => json(req, headers, places(parseCodes(url.searchParams.get('codes'))))],
     ['GET', /^\/api\/config$/, (req, headers) => json(req, headers, publicConfig(config, airports.list()))],
     ['GET', /^\/api\/aircraft$/, (req, headers, _, url) => {
       const view = viewFor(url);
