@@ -9,6 +9,7 @@ import { touch, useStore } from './hooks.js';
 import { Button, Eyebrow, cx } from './bits.jsx';
 import { Panel } from './Panel.jsx';
 import { WhereYouStand } from './Place.jsx';
+import { Landmarks } from './Landmarks.jsx';
 
 // Everything that is not the sky: settings, your receiver, airports and weather, about.
 export function Menu({ wide }) {
@@ -22,7 +23,7 @@ export function Menu({ wide }) {
           <Footprints aria-hidden="true" className="size-4 text-amber" />Go outside and find planes
         </Button>
         <Status />
-        <Section id="place" title="Where you stand"><WhereYouStand /></Section>
+        <Section id="place" title="Where you stand"><WhereYouStand /><Landmarks /></Section>
         <Settings />
         <Weather />
         <OwnReceiver />

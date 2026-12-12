@@ -36,9 +36,10 @@ const stateKey = (s) => { const x = skyState(s); return x && `${x.title}|${x.lin
 // "Next over you": the next pass in plain words, and the few after it, one line each. The pass
 // worth looking up for carries its reason in amber. log: useLog(), optional, for personal reasons.
 export function NextCard({ rows = 3, className, log }) {
-  const next = useStore((s) => s.passes[0]);
   const empty = useStore(stateKey);
   const rec = useRecommendation(log);
+  const next = useStore((s) => (!rows && rec && s.passes.find((p) => p.hex === rec.hex)) || s.passes[0]);
+  const featured = !rows && rec && next?.hex === rec.hex;
   if (empty) {
     const [title, line] = empty.split('|');
     return (
@@ -53,14 +54,14 @@ export function NextCard({ rows = 3, className, log }) {
     <section aria-label="Next over you" className={cx('glass overflow-hidden rounded-2xl', className)}>
       <button type="button" onClick={() => pick(next.hex)} data-aircraft=""
         className="flex w-full flex-col gap-1.5 px-[18px] pt-4 pb-3 text-left hover:bg-tint">
-        <span className="flex items-baseline justify-between gap-3">
-          <Eyebrow accent className="shrink-0">Next over you</Eyebrow>
+        <span className="flex w-full items-baseline justify-between gap-2">
+          <Eyebrow accent className="shrink-0">{featured ? 'Worth a look' : 'Next over you'}</Eyebrow>
           {rec?.hex === next.hex && <span className="truncate text-xs text-amber">{rec.reason}</span>}
         </span>
         <span className="font-heading text-[22px] leading-tight font-semibold text-ink">{nextTitle(lookFor(next))}</span>
-        <span className="text-sm leading-snug text-soft">{nextSentence(lookFor(next))}</span>
+        <span className="text-sm leading-snug text-soft">{nextSentence({ ...lookFor(next), sunlit: next.sunlit && !(rec?.hex === next.hex && rec.key === 'sunlit') })}</span>
       </button>
-      <PassList count={rows} rec={rec} />
+      {rows > 0 && <PassList count={rows} rec={rec} />}
     </section>
   );
 }

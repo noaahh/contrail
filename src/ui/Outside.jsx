@@ -4,6 +4,7 @@ import { Check, Compass } from 'lucide-react';
 import { setSetting, store } from '../store.js';
 import { askCompass, compassPossible, guide, watchCompass } from '../orientation.js';
 import { MOTION, motion, pickTarget, timing } from '../outside.js';
+import { landmarkCue } from '../landmarks.js';
 import { height, nextTitle } from '../words.js';
 import { useStore } from './hooks.js';
 import { Button, cx } from './bits.jsx';
@@ -68,7 +69,7 @@ export function Outside({ log, hex }) {
   const lastName = useRef(null);
   if (target?.pinned) lastName.current = target.name;
   useBuzz(buzz, target);
-  const skip = (h) => setPick((p) => ({ pin: null, skipped: [...p.skipped, h] }));
+  const skip = (h) => setPick((p) => ({ pin: then?.hex ?? null, skipped: [...p.skipped, h] }));
   const thenRow = (
     <div className="flex items-center justify-between gap-3 text-[15px] text-soft">
       <span className="min-w-0 truncate">{then ? `Then: ${then.t != null ? nextTitle(then) : then.name}` : 'Nothing else coming yet'}</span>
@@ -115,6 +116,7 @@ function Guide({ target, device, status, ask, log, thenRow }) {
   const m = motion(target), when = timing(target);
   // The logbook's current sighting of this plane, where the logbook knows sightings, else any.
   const spotted = typeof log.spotted === 'function' ? !!log.spotted(target) : log.seen.has(target.hex);
+  const cue = useStore((s) => s.where?.atHome && landmarkCue(s.settings.landmarks, target.from, target.nowElev));
   const detail = [g.detail, target.now?.hidden && 'Hidden from here right now'].filter(Boolean).join('. ');
   return (
     <>
@@ -127,6 +129,7 @@ function Guide({ target, device, status, ask, log, thenRow }) {
         <p className="font-heading text-[44px] leading-[1.05] font-semibold text-amber">
           {g.action}{g.amount && <span className="tabular-nums"> {g.amount}</span>}
         </p>
+        {cue && <p className="mt-1.5 text-xl">{cue}</p>}
         {g.then && <p className="mt-1.5 text-[20px]">{g.then}</p>}
         {m && <p className={cx('mt-1.5', g.found ? 'text-[20px]' : 'text-[17px] text-soft')}>It is {MOTION[m]}</p>}
         {detail && <p className="mt-1.5 text-[14px] text-soft">{detail}</p>}
@@ -145,7 +148,7 @@ function Guide({ target, device, status, ask, log, thenRow }) {
       <Button variant="outline" className={cx('min-h-14 rounded-[14px] border-amber text-[17px] text-amber', spotted && 'border-2')} aria-pressed={spotted} onClick={() => log.toggle(target)}>
         {spotted && <Check aria-hidden="true" className="size-5" />}{spotted ? 'Spotted' : 'Spotted it'}
       </Button>
-      {spotted && <p className="-mt-2 text-center text-[14px] text-soft">In your collection. Its story waits for you inside.</p>}
+      {spotted && <p className="-mt-2 text-center text-[14px] text-soft">Saved to your logbook.</p>}
       {thenRow}
     </>
   );

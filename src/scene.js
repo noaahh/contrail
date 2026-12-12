@@ -891,6 +891,8 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
         hex: a.hex, name: p.name, dest: p.dest, callsign: callsign(a), type: a.t ?? null, registration: a.r ?? null,
         airline: (r && r !== 'error' && r.airline) || null, aircraft: a.model ?? a.desc ?? null, leg: leg(r),
         t: Math.floor(c.t), dist: Math.round(c.dist), bearing: r1(c.bearing), elevation: r1(c.elevation), alt: Math.round(c.alt),
+        track: p.fix.track, origin: r?.origin && code(r.origin), destination: r?.destination && code(r.destination),
+        originCity: r?.origin?.city, destinationCity: r?.destination?.city,
         from: r1(n.bearing), nowDist: Math.round(n.dist), nowElev: r1(n.elevation),
         turning: p.turn > TURN_DEG_S, approx: (w ? w.best : c.t) > APPROX_S || p.turn > TURN_DEG_S,
         sunlit: sunlitAbove(sunAlt, c.alt - ground),

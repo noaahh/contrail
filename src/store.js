@@ -3,6 +3,7 @@
 // from scene.js so the UI can render before the scene has started.
 const SETTINGS_KEY = 'plane-gazing:settings';
 const DEFAULTS = {
+  landmarks: [],   // names and compass bearings on this device's home skyline
   minElev: 10,      // deg: lower passes are hidden by trees and houses anyway
   ambient: true,    // when left alone, the view turns to the next plane over you
   lowPower: false,  // 30 fps, fewer pixels
