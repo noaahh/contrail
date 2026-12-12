@@ -26,6 +26,7 @@ app.start();
 
 const server = Bun.serve({
   port: process.env.PORT || 5173,
+  hostname: process.env.HOST || '0.0.0.0', // HOST=127.0.0.1 behind a reverse proxy
   async fetch(req, srv) {
     const { pathname } = new URL(req.url);
     if (pathname === '/api/stream') srv.timeout(req, 0); // Bun closes idle connections after 10 s; the heartbeat is every 15 s

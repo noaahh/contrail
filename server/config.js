@@ -243,7 +243,7 @@ export function sourcesFromEnv(env) {
   ];
 }
 
-// Env overrides for the basics, handy in containers: HOME_LAT, HOME_LON, HOME_ALT, RADIUS_NM.
+// Env overrides for the basics, handy in containers: HOME_LAT, HOME_LON, HOME_ALT, RADIUS_NM, DATA_DIR.
 function applyEnv(raw, env) {
   const out = { ...raw };
   const read = (key) => {
@@ -260,6 +260,8 @@ function applyEnv(raw, env) {
   }
   const r = read('RADIUS_NM');
   if (r !== undefined) out.radiusNm = r;
+  // A packaged install keeps the code read-only: its state goes where DATA_DIR says.
+  if (env.DATA_DIR) out.dataDir = env.DATA_DIR;
   return out;
 }
 

@@ -196,3 +196,8 @@ test('history, lookups and source idle policy: defaults and checks', () => {
   const msg = errorOf(() => validateConfig({ history: { passKm: 0, retainDays: -1 }, lookup: { url: 'ftp://x' }, sources: [{ kind: 'adsb-api', whenIdle: 'sometimes', apiKey: 3 }] }));
   for (const part of ['history.passKm', 'history.retainDays', 'lookup.url', 'sources[0].whenIdle', 'sources[0].apiKey']) assert.ok(msg.includes(part), `${part} missing from:\n${msg}`);
 });
+
+test('DATA_DIR moves the state out of the project', () => {
+  const c = loadConfig({ PLANE_GAZING_CONFIG: file('datadir.json', {}), DATA_DIR: '/var/lib/contrail' });
+  assert.equal(c.dataDir, '/var/lib/contrail');
+});

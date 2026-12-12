@@ -61,6 +61,21 @@ Out of the box the planes come from [adsb.lol](https://adsb.lol). If you run an 
 ]
 ```
 
+## NixOS
+
+The flake ships the package and a module:
+
+```nix
+inputs.contrail.url = "github:noaahh/contrail";
+# in the host: imports = [ contrail.nixosModules.default ];
+services.contrail = {
+  enable = true;
+  settings.location = { lat = 47.3779; lon = 8.5403; eyeHeightM = 11; };
+};
+```
+
+It listens on `127.0.0.1:8730` for a reverse proxy. `environmentFile` takes `HOME_LAT` and `HOME_LON` if your location should stay out of the Nix store.
+
 ## Develop
 
 `bun run dev` for the dev server, `bun test` for the tests. Every setting is in `config.example.json`.
