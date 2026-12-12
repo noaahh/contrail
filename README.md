@@ -2,7 +2,7 @@
 
 Your sky, right now.
 
-![The sky at dusk with a selected plane, its path and its card](docs/screenshots/sky-dusk.png)
+![The sky at dusk over layered ridgelines, with planes and the moon](docs/screenshots/sky-dusk.png)
 
 Contrail shows the planes over your home as the sky you would see if you stepped outside. Look around, see what is coming, tap a plane to learn what it is and where it is going. Then go out on the balcony and find it.
 
@@ -17,9 +17,9 @@ It started on a balcony in the evening, wondering what was flying over.
 - Has a mode for standing outside with your phone: which way to turn, how far to look up, a countdown.
 - Opens a simple live map when you want the overview.
 
-| Night | Map |
-|---|---|
-| ![The night sky with planes drawn as their lights](docs/screenshots/sky-night.png) | ![The live map with planes, labels and a selected flight](docs/screenshots/map.png) |
+| One plane | Night | Map |
+|---|---|---|
+| ![A selected plane with its card and its path across the sky](docs/screenshots/plane.png) | ![The night sky with planes drawn as their lights](docs/screenshots/sky-night.png) | ![The live map with planes, labels and a selected flight](docs/screenshots/map.png) |
 
 ## Run it
 
@@ -44,10 +44,9 @@ Out of the box the planes come from [adsb.lol](https://adsb.lol). If you run an 
 ]
 ```
 
-## More
+## Develop
 
-- [Reference](docs/reference.md): configuration, airports, sources, history, how the view works.
-- `bun run dev` for development, `bun test` for the tests.
+`bun run dev` for the dev server, `bun test` for the tests. Every setting is in `config.example.json`.
 
 ## Credits
 

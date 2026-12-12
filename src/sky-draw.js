@@ -41,9 +41,12 @@ export function drawHills(ctx, cam, horizon, sky, phase) {
     let started = false, first = 0, last = 0, any = false;
     ctx.beginPath();
     for (let az = a0; az <= a1 + 1e-9; az += step) {
+      // From a summit the near ground falls away steeply: it keeps its real angle, so the ridges
+      // beyond show over it. Only where a band has nothing does it fall back: the nearest and the
+      // farthest to the level horizon (there is always ground), the ones between out of sight.
       let el = bandAt(horizon, b, az);
-      if (el === NONE || el < -3) el = b === 0 ? -0.3 : -3;
-      if (el > -2.9) any = true;
+      if (el === NONE) el = b === 0 || b === horizon.bands.length - 1 ? -0.3 : -30;
+      else { any = true; el = Math.max(el, -60); }
       const p = project(cam, ...dirOf(az, el), tmp);
       if (!p.ok) continue;
       if (!started) { ctx.moveTo(p.x, bottom); ctx.lineTo(p.x, p.y); first = p.x; started = true; } else ctx.lineTo(p.x, p.y);
