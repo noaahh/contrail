@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Drawer } from 'vaul';
-import { Menu as MenuIcon } from 'lucide-react';
+import { BookOpen, History, Menu as MenuIcon } from 'lucide-react';
 import { actions, store } from './store.js';
 import { themeVars } from './theme.js';
 import { useLog, useOccupied, useStore, useWide } from './ui/hooks.js';
@@ -48,7 +48,7 @@ function Desktop({ log }) {
   useEffect(() => store.set({ insets: { top: 0, bottom: 24, rest: 24, right: panel && panel !== 'outside' ? 420 : 0 }, covered: panel === 'outside' }), [panel]);
   return (
     <>
-      <div className="absolute top-6 left-6 w-[340px]"><NextCard /></div>
+      <div className={cx('absolute top-6 left-6 w-[340px]', selected && panel && 'max-[1220px]:hidden', selected && 'max-[790px]:hidden')}><NextCard log={log} /></div>
       {selected
         ? <div data-interactive className="glass absolute top-6 max-h-[calc(100%-7.5rem)] w-[380px] overflow-y-auto rounded-2xl" style={{ right: panel ? 444 : 24 }}><PlaneCard log={log} /></div>
         : !panel && <ConditionsPill className="absolute top-6 right-6 max-w-[min(520px,calc(100%-420px))] text-left" />}
@@ -62,8 +62,8 @@ function Desktop({ log }) {
         <Recentre />
       </div>
       <nav aria-label="More" className={cx('absolute bottom-6 flex gap-2', panel ? 'right-[444px]' : 'right-6')}>
-        <Button aria-pressed={panel === 'tonight'} onClick={open('tonight')}>Tonight</Button>
-        <Button aria-pressed={panel === 'collection'} onClick={open('collection')}>Collection</Button>
+        <Button aria-pressed={panel === 'tonight'} onClick={open('tonight')}>Sky timeline</Button>
+        <Button aria-pressed={panel === 'collection'} onClick={open('collection')}>Logbook</Button>
         <Button aria-label="Menu" aria-pressed={panel === 'menu'} className="px-3.5" onClick={open('menu')}><MenuIcon className="size-5" /></Button>
       </nav>
       {panel === 'tonight' && <TonightPanel log={log} wide />}
@@ -76,7 +76,7 @@ function Desktop({ log }) {
 }
 
 // Phones: the sky with a bottom sheet. It peeks with the next pass, holds the plane card while a
-// plane is selected, and pulled all the way up it is Tonight. Pulled up it covers the sky, which
+// plane is selected, and pulled all the way up it shows the timeline. Pulled up it covers the sky, which
 // then stops idle rendering (store `covered`).
 const PEEK = 236, SNAPS = [`${PEEK}px`, 0.64, 0.94];
 function Phone({ log }) {
@@ -109,17 +109,22 @@ function Phone({ log }) {
         <Drawer.Portal>
           <Drawer.Content aria-describedby={undefined}
             className="sheet fixed inset-x-0 bottom-0 z-10 flex h-full flex-col rounded-t-[20px] border-t border-line text-ink outline-none">
-            <Drawer.Title className="sr-only">{selectedHex ? 'The selected plane' : 'Next over you and tonight'}</Drawer.Title>
+            <Drawer.Title className="sr-only">{selectedHex ? 'The selected plane' : 'Next over you and sky timeline'}</Drawer.Title>
             <div aria-hidden="true" className="mx-auto mt-2.5 mb-1 h-1 w-10 shrink-0 rounded-full bg-[rgb(255_255_255/0.4)]" />
             <div className={cx('min-h-0 flex-1 pb-8', snap === SNAPS[0] ? 'overflow-hidden' : 'overflow-y-auto')}>
               {selectedHex
                 ? <PlaneCard log={log} />
                 : <div className="px-2">
-                  <NextCard rows={snap === SNAPS[0] ? 1 : 0} className="!bg-transparent ![backdrop-filter:none]" />
-                  {snap === SNAPS[0]
-                    ? <p className="px-4 text-center text-xs text-soft">Pull up for tonight</p>
-                    : <div className="px-2.5 pt-2"><Timeline log={log} />
-                      <Button variant="outline" className="mt-5 w-full" onClick={open('collection')}>Your collection</Button></div>}
+                  <NextCard log={log} rows={0} className="!bg-transparent ![backdrop-filter:none]" />
+                  <nav className="mx-2 flex items-center justify-between border-t border-line pt-1" aria-label="Explore">
+                    <Button variant="plain" className="px-2" onClick={() => setSnap(snap === SNAPS[0] ? SNAPS[2] : SNAPS[0])}>
+                      <History className="size-4 text-amber" aria-hidden="true" />{snap === SNAPS[0] ? 'Sky timeline' : 'Back to sky'}
+                    </Button>
+                    <Button variant="plain" className="px-2" onClick={open('collection')}>
+                      <BookOpen className="size-4 text-amber" aria-hidden="true" />Logbook
+                    </Button>
+                  </nav>
+                  {snap !== SNAPS[0] && <div className="px-2.5 pt-2"><Timeline log={log} /></div>}
                 </div>}
             </div>
           </Drawer.Content>
