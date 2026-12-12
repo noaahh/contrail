@@ -28,7 +28,8 @@ const at = (place) => (place ? `?lat=${place.lat}&lon=${place.lon}` : '');
 export const readAircraft = (place) => getJson(`/api/aircraft${at(place)}`);
 export const readConfig = () => getJson('/api/config'); // home, radius, map layers, airports
 export const readFlight = (hex) => getJson(`/api/flight/${encodeURIComponent(hex)}`); // photo, owner, manufacturer
-export const readHistory = (limit = 20, since = 0) => getJson(`/api/history?limit=${limit}&since=${since}`); // recent passes over home
+export const readHistory = (limit = 20, since = 0, until) =>
+  getJson(`/api/history?limit=${limit}&since=${since}${Number.isFinite(until) ? `&until=${until}` : ''}`);
 export const readStats = () => getJson('/api/stats'); // counts per type, day and hour
 export const readSeen = () => getJson('/api/seen'); // the logbook
 export const markSeen = (entry) => send('PUT', `/api/seen/${encodeURIComponent(entry.hex)}`, entry);

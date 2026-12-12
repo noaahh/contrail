@@ -58,8 +58,8 @@ export function openStore(dataDir) {
 
   const PASS = `at, hex, callsign, registration, type, model, origin, destination, airline, dist, elev, max_elev AS maxElev,
     alt, bearing, src, own, first_at AS firstAt, last_at AS lastAt`;
-  function history({ since = 0, limit = 50 } = {}) {
-    return db.all(`SELECT ${PASS} FROM passes WHERE at >= ? ORDER BY at DESC LIMIT ?`, since, limit)
+  function history({ since = 0, until = 8.64e15, limit = 50 } = {}) {
+    return db.all(`SELECT ${PASS} FROM passes WHERE at >= ? AND at < ? ORDER BY at DESC, id DESC LIMIT ?`, since, until, limit)
       .map((r) => ({ ...r, own: !!r.own }));
   }
   const countDay = (day) => db.get('SELECT count(*) AS n FROM passes WHERE day = ?', day).n;

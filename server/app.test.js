@@ -105,6 +105,7 @@ test('passes are recorded from the feed and served by /api/history and /api/stat
   const h = await (await get('/api/history?limit=5')).json();
   assert.equal(h.passes.length, 1);
   assert.equal(h.today, 1);
+  assert.deepEqual((await (await get(`/api/history?until=${h.passes[0].at}`)).json()).passes, []);
   assert.equal(h.passes[0].callsign, 'SWR8');
   assert.ok(h.passes[0].dist < 1100);
   assert.equal(h.passes[0].originCity, undefined, 'no route on file yet');

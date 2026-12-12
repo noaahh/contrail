@@ -126,7 +126,7 @@ const server = Bun.serve({
       return json(req, { hex, status: 'ok', aircraft: { registration: 'HB-XXX', type: 'A320-214', manufacturer: 'Airbus', owner: 'Bench Air', photo: null } });
     }
     if (url.pathname === '/api/history') {
-      const passes = history.history({ since: +(url.searchParams.get('since') ?? 0), limit: +(url.searchParams.get('limit') ?? 50) });
+      const passes = history.history({ since: +(url.searchParams.get('since') ?? 0), until: +(url.searchParams.get('until') ?? 8.64e15), limit: +(url.searchParams.get('limit') ?? 50) });
       return json(req, { passes: passes.map((p) => ({ ...p, originCity: p.origin === 'ORG' ? 'Origin' : 'Destination', destinationCity: p.destination === 'ORG' ? 'Origin' : 'Destination' })), today: history.stats().totals.today });
     }
     if (url.pathname === '/api/stats') return json(req, history.stats());

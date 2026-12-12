@@ -23,6 +23,7 @@ test('history: newest first, since and limit', () => {
   assert.deepEqual(s.history().map((p) => p.callsign), ['C0', 'C1', 'C2', 'C3', 'C4']);
   assert.deepEqual(s.history({ limit: 2 }).map((p) => p.callsign), ['C0', 'C1']);
   assert.deepEqual(s.history({ since: NOW - 2.5 * 3600000 }).map((p) => p.callsign), ['C0', 'C1', 'C2']);
+  assert.deepEqual(s.history({ since: NOW - 3 * 3600000, until: NOW - 3600000, limit: 1 }).map((p) => p.callsign), ['C2']);
   const [p] = s.history();
   assert.deepEqual(Object.keys(p).sort(), ['airline', 'alt', 'at', 'bearing', 'callsign', 'destination', 'dist', 'elev', 'firstAt',
     'hex', 'lastAt', 'maxElev', 'model', 'origin', 'own', 'registration', 'src', 'type'].sort());

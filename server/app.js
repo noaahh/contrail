@@ -148,7 +148,7 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
   // A pass row stores airport codes; the cities are in the route lookup, when it is on file.
   function withCities(p) {
     const r = p.origin && lookup.peek('route', p.callsign);
-    if (r?.status !== 'ok') return p;
+    if (r?.status !== 'ok' || r.data.origin.code !== p.origin || r.data.destination.code !== p.destination) return p;
     return { ...p, originCity: r.data.origin.city ?? null, destinationCity: r.data.destination.city ?? null };
   }
 
@@ -201,7 +201,8 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
       return json(req, headers, { hex, status: e?.status ?? 'pending', aircraft: e?.status === 'ok' ? e.data : null });
     }],
     ['GET', /^\/api\/history$/, (req, headers, _, url) => json(req, headers, {
-      passes: db.history({ since: int(url.searchParams.get('since'), 0, 8.64e15), limit: int(url.searchParams.get('limit'), 50, 500) }).map(withCities),
+      passes: db.history({ since: int(url.searchParams.get('since'), 0, 8.64e15),
+        until: int(url.searchParams.get('until'), 8.64e15, 8.64e15), limit: int(url.searchParams.get('limit'), 50, 500) }).map(withCities),
       today: db.countDay(dayOf(Date.now())),
     })],
     ['GET', /^\/api\/stats$/, (req, headers) => json(req, headers, stats())],
