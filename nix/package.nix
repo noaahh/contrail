@@ -12,10 +12,17 @@
 }:
 let
   root = ../.;
-  # What Bun downloads, as one fixed-output derivation. Every platform's
-  # optional packages are fetched, so the hash is the same on each system.
-  # After changing bun.lock, set hash to lib.fakeHash, build, and paste the
-  # hash the error prints.
+  # What Bun downloads, as one fixed-output derivation. The tree differs per
+  # platform even with every optional package fetched, so there is one hash
+  # for each. After changing bun.lock, set them to lib.fakeHash, build on each
+  # platform, and paste the hash the error prints.
+  nodeModulesHash =
+    {
+      aarch64-darwin = "sha256-Gr08SBI+MgtdFInQ31wBq+dibVG9TKnjTMuRnofltw4=";
+      aarch64-linux = "sha256-hjoDOkgMFlkA0YCUhvv8TFxv0sxx6jG5m3dmgC7KLUc=";
+      x86_64-linux = lib.fakeHash;
+    }
+    .${stdenvNoCC.hostPlatform.system};
   nodeModules = stdenvNoCC.mkDerivation {
     # No version in the name: the store path then only changes with bun.lock.
     name = "contrail-node-modules";
@@ -43,7 +50,7 @@ let
     dontFixup = true;
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-Gr08SBI+MgtdFInQ31wBq+dibVG9TKnjTMuRnofltw4=";
+    outputHash = nodeModulesHash;
   };
 in
 stdenv.mkDerivation {
