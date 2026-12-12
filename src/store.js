@@ -3,6 +3,7 @@
 // from scene.js so the UI can render before the scene has started.
 const SETTINGS_KEY = 'plane-gazing:settings';
 const DEFAULTS = {
+  landmarks: [],   // names and compass bearings on this device's home skyline
   minElev: 10,      // deg: lower passes are hidden by trees and houses anyway
   ambient: true,    // when left alone, the view turns to the next plane over you
   lowPower: false,  // 30 fps, fewer pixels
@@ -40,6 +41,7 @@ export function share(prev, next) {
 
 let snap = {
   mode: 'home', ready: false, error: null, feedError: null, status: null, passes: [], sky: [], selected: null, selectedHex: null,
+  featuredHex: null, // the single pass the phone is showing
   followingHex: null, airports: [], hasAirports: false,
   horizon: 'loading', // 'loading' | 'ready' | 'flat' (no elevation data, drawn flat) | 'none' (switched off)
   view: null,     // { heading, pitch, fov (horizontal), off }: degrees, for the radar disc and the recentre control

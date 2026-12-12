@@ -1,4 +1,5 @@
 import { closestApproach, routeProgress, visible } from './predict.js';
+import { viewingWindow, keepPass } from './windows.js';
 import { store, actions, setSetting } from './store.js';
 import { attachLookControls } from './look-controls.js';
 import { loadGeoid, NO_GEOID } from './geoid.js';
@@ -66,7 +67,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
     const STALE_MS = 60000; // drop a plane whose last position is older than this
     const PASS_KM = 8;
     const PASS_HORIZON_S = 20 * 60;
-    const APPROX_S = 5 * 60; // passes further out than this are shown as approximate
+    const APPROX_S = 5 * 60; // passes further out than this (by their best moment) are shown as approximate
     const TURN_DEG_S = 0.5; // a faster track change is a turn: its straight-line prediction won't hold
     const MAX_PASSES = 12; // the next card, its list and Tonight show no more
 
@@ -866,15 +867,36 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
       };
     }
 
-    const passRow = (p, c, n) => {
+    // Can you see a point of the sky from here: above minElev, clear of the blocked sectors and the hills.
+    const see = (bearing, elevation, dist) => visible(bearing, elevation, settings.minElev, BLOCKED, (b, e) => behind(b, e, dist));
+    // The pass's viewing window (windows.js), sampled once per fix and again when the hills, minElev
+    // or the ground height change, kept in epoch ms and given out in seconds from t. null for a
+    // turning plane (its straight track is fiction) and once the window is over.
+    function windowOf(p, t) {
+      if (p.turn > TURN_DEG_S) return null;
+      const key = `${p.fix.t} ${horizonVersion} ${settings.minElev} ${HOME.alt}`;
+      if (p.winKey !== key) {
+        p.winKey = key;
+        const from = Math.max(0, (t - p.fix.t) / 1000);
+        const w = viewingWindow(HOME, p.fix, see, { from, to: from + PASS_HORIZON_S, minElev: settings.minElev });
+        p.win = w && { ...w, start: p.fix.t + w.start * 1000, end: p.fix.t + w.end * 1000, best: p.fix.t + w.best * 1000 };
+      }
+      const w = p.win, s = (ms) => Math.max(0, Math.floor((ms - t) / 1000));
+      return w && w.end > t ? { start: s(w.start), end: s(w.end), best: s(w.best), elevation: r1(w.elevation), bearing: r1(w.bearing) } : null;
+    }
+
+    const passRow = (p, c, n, w) => {
       const a = p.ac, r = route(a.flight?.trim());
       return {
         hex: a.hex, name: p.name, dest: p.dest, callsign: callsign(a), type: a.t ?? null, registration: a.r ?? null,
         airline: (r && r !== 'error' && r.airline) || null, aircraft: a.model ?? a.desc ?? null, leg: leg(r),
         t: Math.floor(c.t), dist: Math.round(c.dist), bearing: r1(c.bearing), elevation: r1(c.elevation), alt: Math.round(c.alt),
+        track: p.fix.track, origin: r?.origin && code(r.origin), destination: r?.destination && code(r.destination),
+        originCity: r?.origin?.city, destinationCity: r?.destination?.city,
         from: r1(n.bearing), nowDist: Math.round(n.dist), nowElev: r1(n.elevation),
-        turning: p.turn > TURN_DEG_S, approx: c.t > APPROX_S || p.turn > TURN_DEG_S,
+        turning: p.turn > TURN_DEG_S, approx: (w ? w.best : c.t) > APPROX_S || p.turn > TURN_DEG_S,
         sunlit: sunlitAbove(sunAlt, c.alt - ground),
+        ...(w && { window: w }),
       };
     };
 
@@ -892,13 +914,17 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
       for (const [hex, p] of planes) if (t - p.fix.t > STALE_MS) removePlane(hex); // feed gone quiet
       for (const p of planes.values()) live(p, t);
       const all = [...planes.values()].filter((p) => p.now).map((p) => ({ p, c: closestApproach(HOME, p.now), n: here(p) }));
+      // A pass comes within PASS_KM and can be seen for a while on the way (its window), or at
+      // least at its closest. In order of the best projected view.
       const passes = all
-        .filter(({ p, c }) => p.fix.known && c.t > -30 && c.t < PASS_HORIZON_S && c.dist < PASS_KM * 1000
-          && visible(c.bearing, c.elevation, settings.minElev, BLOCKED, (b, e) => behind(b, e, c.dist)))
-        .sort((a, b) => a.c.t - b.c.t)
+        .filter(({ p, c }) => p.fix.known && c.t > -300 && c.t < PASS_HORIZON_S && c.dist < PASS_KM * 1000)
+        .map((x) => ({ ...x, w: windowOf(x.p, t) }))
+        .filter(({ c, w }) => keepPass(c, w, see))
+        .sort((a, b) => (a.w?.best ?? a.c.t) - (b.w?.best ?? b.c.t))
         .slice(0, MAX_PASSES)
-        .map(({ p, c, n }) => passRow(p, c, n));
-      nextHex = passes[0]?.hex;
+        .map(({ p, c, n, w }) => passRow(p, c, n, w));
+      const featured = store.get().featuredHex;
+      nextHex = passes.some((p) => p.hex === featured) ? featured : passes[0]?.hex;
       if (updateSky()) { lastHillKey = ''; redraw(); }
       emphasize(passes, all);
       const r = ambientTick(amb, t, {

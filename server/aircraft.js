@@ -19,6 +19,7 @@ export function normalize(json, src) {
     if (!Number.isFinite(a.lat) || !Number.isFinite(a.lon) || typeof a.hex !== 'string' || (a.seen_pos ?? 0) >= MAX_SEEN_S) continue;
     const slim = { pos_at: at - (a.seen_pos ?? 0) * 1000, src };
     for (const k of FIELDS) if (a[k] != null) slim[k] = a[k];
+    slim.hex = slim.hex.toLowerCase();
     out.push(slim);
   }
   return out;

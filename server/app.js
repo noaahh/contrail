@@ -14,6 +14,9 @@ import { adsbdb, createLookup } from './lookup.js';
 import { createPassRecorder } from './passes.js';
 import { createView, ENRICH_MS } from './view.js';
 import { createVisits, placeOf } from './visits.js';
+import { createPlaces, parseCodes } from './places.js';
+import { createUpperAir, upperAirOptions, upperAirRoute } from './upper-air.js';
+import { newId } from '../src/sightings.js';
 
 const DETAILS_PRIO_M = 20000; // aircraft details queue behind the routes of planes this much closer
 const BACKFILL_MS = 12 * 3600000;
@@ -23,6 +26,7 @@ const REAP_MS = 30000;
 // store, sources, visitSource (def, area) => source, fetch, heartbeatMs, minPushMs: for tests.
 export function createApp(config, { corsOrigins = [], store, sources, visitSource = adsbApi, fetch, heartbeatMs, minPushMs } = {}) {
   const db = store ?? openStore(config.dataDir);
+  const places = createPlaces({ dir: config.dataDir });
   const allowed = new Set(corsOrigins);
   const home = config.location;
 
@@ -148,7 +152,7 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
   // A pass row stores airport codes; the cities are in the route lookup, when it is on file.
   function withCities(p) {
     const r = p.origin && lookup.peek('route', p.callsign);
-    if (r?.status !== 'ok') return p;
+    if (r?.status !== 'ok' || r.data.origin.code !== p.origin || r.data.destination.code !== p.destination) return p;
     return { ...p, originCity: r.data.origin.city ?? null, destinationCity: r.data.destination.city ?? null };
   }
 
@@ -180,6 +184,8 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
 
   // [method, path pattern, handler(req, headers, match, url)]
   const routes = [
+    upperAirRoute(createUpperAir(upperAirOptions(config.upperAir), config.location, { fetch })),
+    ['GET', /^\/api\/places$/, (req, headers, _, url) => json(req, headers, places(parseCodes(url.searchParams.get('codes'))))],
     ['GET', /^\/api\/config$/, (req, headers) => json(req, headers, publicConfig(config, airports.list()))],
     ['GET', /^\/api\/aircraft$/, (req, headers, _, url) => {
       const view = viewFor(url);
@@ -201,25 +207,44 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
       return json(req, headers, { hex, status: e?.status ?? 'pending', aircraft: e?.status === 'ok' ? e.data : null });
     }],
     ['GET', /^\/api\/history$/, (req, headers, _, url) => json(req, headers, {
-      passes: db.history({ since: int(url.searchParams.get('since'), 0, 8.64e15), limit: int(url.searchParams.get('limit'), 50, 500) }).map(withCities),
+      passes: db.history({ since: int(url.searchParams.get('since'), 0, 8.64e15),
+        until: int(url.searchParams.get('until'), 8.64e15, 8.64e15), limit: int(url.searchParams.get('limit'), 50, 500) }).map(withCities),
       today: db.countDay(dayOf(Date.now())),
     })],
     ['GET', /^\/api\/stats$/, (req, headers) => json(req, headers, stats())],
-    ['GET', /^\/api\/seen$/, (req, headers) => json(req, headers, db.seen.list())],
+    // The logbook: every sighting, newest first. PUT is idempotent (src/sightings.js): the same id,
+    // or another mark of the same encounter, answers with the sighting already kept.
+    ['GET', /^\/api\/sightings$/, (req, headers) => json(req, headers, db.sightings.list())],
+    ['PUT', /^\/api\/sightings\/([^/]+)$/, async (req, headers, [, id]) => {
+      const s = db.sightings.mark({ ...await body(req), id });
+      return s ? json(req, headers, s) : new Response(null, { status: 400, headers });
+    }],
+    ['DELETE', /^\/api\/sightings\/([^/]+)$/, (req, headers, [, id]) => {
+      db.sightings.unmark(id);
+      return new Response(null, { status: 204, headers });
+    }],
+    // One aircraft's passes over home (visits, whether or not you looked up).
+    ['GET', /^\/api\/profile\/([^/]+)$/, (req, headers, [, hex]) => {
+      if (!HEX.test(hex)) return new Response(null, { status: 404, headers });
+      return json(req, headers, { hex: hex.toLowerCase(), visits: db.visitsOf(hex) });
+    }],
+    // The API before sightings, for a browser still running an older build: one entry per
+    // aircraft (its latest sighting). PUT marks the current encounter, DELETE takes back the latest.
+    ['GET', /^\/api\/seen$/, (req, headers) => json(req, headers, db.sightings.latest())],
     // An old browser logbook (localStorage), sent once; entries already here are kept.
     ['POST', /^\/api\/seen$/, async (req, headers) => {
       const entries = await body(req);
       if (!Array.isArray(entries)) return new Response(null, { status: 400, headers });
-      const imported = db.db.tx(() => entries.filter((e) => db.seen.mark(e, false)).length);
-      return json(req, headers, { imported, seen: db.seen.list() });
+      const imported = db.db.tx(() => entries.filter((e) => db.sightings.importOld(e)).length);
+      return json(req, headers, { imported, seen: db.sightings.latest() });
     }],
     ['PUT', /^\/api\/seen\/([^/]+)$/, async (req, headers, [, hex]) => {
       const e = await body(req);
-      if (!HEX.test(hex) || !db.seen.mark({ ...e, hex })) return new Response(null, { status: 400, headers });
-      return json(req, headers, db.seen.list().find((x) => x.hex === hex.toLowerCase()));
+      const s = HEX.test(hex) && db.sightings.mark({ ...e, hex, id: newId() });
+      return s ? json(req, headers, s) : new Response(null, { status: 400, headers });
     }],
     ['DELETE', /^\/api\/seen\/([^/]+)$/, (req, headers, [, hex]) => {
-      db.seen.unmark(hex);
+      if (HEX.test(hex)) db.sightings.unmarkLatest(hex);
       return new Response(null, { status: 204, headers });
     }],
   ];

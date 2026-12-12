@@ -37,7 +37,21 @@ const MIGRATIONS = [
    CREATE TABLE IF NOT EXISTS coverage (src TEXT NOT NULL, sector INTEGER NOT NULL, dist REAL NOT NULL, PRIMARY KEY (src, sector)) WITHOUT ROWID;
    CREATE TABLE IF NOT EXISTS daily (day TEXT PRIMARY KEY, heard INTEGER NOT NULL DEFAULT 0, own_heard INTEGER NOT NULL DEFAULT 0, max_range REAL NOT NULL DEFAULT 0);
    CREATE TABLE IF NOT EXISTS day_hex (day TEXT NOT NULL, hex TEXT NOT NULL, own INTEGER NOT NULL, PRIMARY KEY (day, hex, own)) WITHOUT ROWID;`,
+  // Every sighting, not one per aircraft. The old one-per-aircraft rows come along as sightings
+  // with the id 'seen-<hex>'. The seen table stays as it was: a backup, and what an older build reads.
+  `CREATE TABLE sightings (
+     id TEXT PRIMARY KEY, hex TEXT NOT NULL, at INTEGER NOT NULL,
+     callsign TEXT, registration TEXT, type TEXT, aircraft TEXT, airline TEXT,
+     origin TEXT, destination TEXT, origin_city TEXT, destination_city TEXT, leg TEXT);
+   CREATE INDEX sightings_hex ON sightings (hex, at);
+   CREATE INDEX sightings_at ON sightings (at);
+   INSERT INTO sightings (id, hex, at, callsign, registration, type, aircraft, airline, leg, origin, destination)
+     SELECT 'seen-' || hex, hex, at, callsign, registration, type, aircraft, airline, leg,
+       CASE WHEN instr(leg, ' → ') > 1 THEN substr(leg, 1, instr(leg, ' → ') - 1) END,
+       CASE WHEN instr(leg, ' → ') > 1 THEN nullif(substr(leg, instr(leg, ' → ') + 3), '') END
+     FROM seen;`,
 ];
+export { MIGRATIONS };
 
 // dir: the data directory, created if missing; null keeps everything in memory (tests).
 export function openDb(dir) {

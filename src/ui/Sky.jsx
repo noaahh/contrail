@@ -1,15 +1,25 @@
-import { memo } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LocateFixed, Sun } from 'lucide-react';
 import { actions, store } from '../store.js';
-import { countdown, nextSentence, nextTitle, passWhere } from '../words.js';
+import { countdown, lookFor, nextSentence, nextTitle, passWhere } from '../words.js';
 import { conditions } from '../conditions.js';
 import { skyNow } from '../clock.js';
 import { pointerWords } from '../view.js';
 import { isRare } from '../collection.js';
+import { recommend, rowsAfter } from '../recommend.js';
 import { stats, useStore } from './hooks.js';
 import { Button, Eyebrow, cx } from './bits.jsx';
 
 const pick = (hex) => actions.select?.(hex, { look: true });
+
+// The pass worth looking up for (recommend.js), held steady between snapshots.
+function useRecommendation(log) {
+  const passes = useStore((s) => s.passes), st = stats.use(), prev = useRef(null), entries = log?.log;
+  const home = useStore((s) => s.where?.atHome);
+  const rec = useMemo(() => recommend(passes, { stats: home ? st : null, log: entries, prev: prev.current }), [passes, home, st, entries]);
+  useEffect(() => { prev.current = rec; }, [rec]);
+  return rec;
+}
 
 // What the sky looks like right now, for the empty and error states of the next card.
 function skyState(s) {
@@ -23,10 +33,18 @@ function skyState(s) {
 }
 const stateKey = (s) => { const x = skyState(s); return x && `${x.title}|${x.line}`; };
 
-// "Next over you": the next pass in plain words, and the few after it, one line each.
-export function NextCard({ rows = 3, className }) {
-  const next = useStore((s) => s.passes[0]);
+// "Next over you": the next pass in plain words, and the few after it, one line each. The pass
+// worth looking up for carries its reason in amber. log: useLog(), optional, for personal reasons.
+export function NextCard({ rows = 3, className, log }) {
   const empty = useStore(stateKey);
+  const rec = useRecommendation(log);
+  const next = useStore((s) => (!rows && rec && s.passes.find((p) => p.hex === rec.hex)) || s.passes[0]);
+  const featured = !rows && rec && next?.hex === rec.hex;
+  const focus = rows ? null : next?.hex ?? null;
+  useEffect(() => {
+    store.set({ featuredHex: focus });
+    return () => store.set({ featuredHex: null });
+  }, [focus]);
   if (empty) {
     const [title, line] = empty.split('|');
     return (
@@ -41,36 +59,43 @@ export function NextCard({ rows = 3, className }) {
     <section aria-label="Next over you" className={cx('glass overflow-hidden rounded-2xl', className)}>
       <button type="button" onClick={() => pick(next.hex)} data-aircraft=""
         className="flex w-full flex-col gap-1.5 px-[18px] pt-4 pb-3 text-left hover:bg-tint">
-        <Eyebrow accent>Next over you</Eyebrow>
-        <span className="font-heading text-[22px] leading-tight font-semibold text-ink">{nextTitle(next)}</span>
-        <span className="text-sm leading-snug text-soft">{nextSentence(next)}</span>
+        <span className="flex w-full items-baseline justify-between gap-2">
+          <Eyebrow accent className="shrink-0">{featured ? 'Worth a look' : 'Next over you'}</Eyebrow>
+          {rec?.hex === next.hex && <span className="truncate text-xs text-amber">{rec.reason}</span>}
+        </span>
+        <span className="font-heading text-[22px] leading-tight font-semibold text-ink">{nextTitle(lookFor(next))}</span>
+        <span className="text-sm leading-snug text-soft">{nextSentence({ ...lookFor(next), sunlit: next.sunlit && !(rec?.hex === next.hex && rec.key === 'sunlit') })}</span>
       </button>
-      {rows > 0 && <PassList from={1} count={rows} />}
+      {rows > 0 && <PassList count={rows} rec={rec} />}
     </section>
   );
 }
 
-// The passes after the next one: who, where in your sky, when. Rare visitors in amber.
-function PassList({ from, count }) {
-  const hexes = useStore((s) => s.passes.slice(from, from + count).map((p) => p.hex).join(' '));
+// The passes after the next one: who, where in your sky, when. Rare visitors in amber, and the
+// recommended pass with its reason under it.
+function PassList({ count, rec }) {
+  const hexes = useStore((s) => rowsAfter(s.passes, count, rec?.hex).join(' '));
   if (!hexes) return null;
   return (
     <ul className="border-t border-line px-2 py-1.5" aria-label="After that">
-      {hexes.split(' ').map((hex) => <PassRow key={hex} hex={hex} />)}
+      {hexes.split(' ').map((hex) => <PassRow key={hex} hex={hex} reason={hex === rec?.hex ? rec.reason : null} />)}
     </ul>
   );
 }
-const PassRow = memo(function PassRow({ hex }) {
+const PassRow = memo(function PassRow({ hex, reason }) {
   const p = useStore((s) => s.passes.find((x) => x.hex === hex));
-  const rare = isRare(p?.type, stats.use());
+  const st = stats.use();
+  const rare = useStore((s) => s.where?.atHome) && isRare(p?.type, st);
   if (!p) return null;
+  const at = lookFor(p);
   return (
     <li>
       <button type="button" onClick={() => pick(hex)}
         className="grid min-h-11 w-full grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto] items-baseline gap-x-2 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-tint">
         <span className={cx('truncate font-medium', rare ? 'text-amber' : 'text-ink')}>{p.name}{rare && <span className="sr-only">, rare here</span>}</span>
-        <span className="truncate text-soft">{passWhere(p)}</span>
-        <span className="text-ink tabular-nums">{countdown(p.t, p.approx)}</span>
+        <span className="truncate text-soft">{passWhere(at)}</span>
+        <span className="text-ink tabular-nums">{countdown(at.t, p.approx)}</span>
+        {reason && <span className="col-span-3 truncate text-[13px] leading-snug text-amber"><span className="sr-only">Worth a look. </span>{reason}</span>}
       </button>
     </li>
   );
