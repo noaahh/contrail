@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AUTO_AIRPORTS, ConfigError, DEFAULTS, loadConfig, publicConfig, validateConfig } from './config.js';
+import { AUTO_AIRPORTS, ConfigError, DEFAULTS, loadConfig, nearHomeNm, publicConfig, validateConfig } from './config.js';
 
 const tmp = mkdtempSync(join(tmpdir(), 'plane-gazing-config-'));
 const file = (name, content) => {
@@ -132,10 +132,12 @@ test('env alone can place home; it does not inherit the example height', () => {
   assert.deepEqual(c.location, { lat: 46.9, lon: 7.4, alt: 0, altGiven: false, eyeHeightM: 1.7 });
 });
 
-test('the browser gets location, radius, blocked sectors, elevation, map, runways and the example flag only', () => {
+test('the browser gets location, radius, the near-home distance, blocked sectors, elevation, map, runways and the example flag only', () => {
   const c = validateConfig({ airports: [{ icao: 'LFSB', name: 'Basel', elevFt: 885, runways: [{ id: '15', lat: 47.6, lon: 7.5, hdg: 155 }] }] });
   const pub = publicConfig({ ...c, file: '/secret/config.json' });
-  assert.deepEqual(Object.keys(pub).sort(), ['airports', 'blocked', 'elevation', 'exampleLocation', 'location', 'map', 'radiusNm']);
+  assert.deepEqual(Object.keys(pub).sort(), ['airports', 'blocked', 'elevation', 'exampleLocation', 'location', 'map', 'nearHomeNm', 'radiusNm']);
+  assert.equal(pub.nearHomeNm, 15, 'a quarter of the radius');
+  assert.equal(publicConfig(validateConfig({ radiusNm: 100 })).nearHomeNm, nearHomeNm({ radiusNm: 100 }));
   assert.deepEqual(pub.location, { lat: 47.3779, lon: 8.5403, alt: null, eyeHeightM: 1.7 });
   assert.equal(publicConfig(validateConfig({ location: { lat: 1, lon: 2, alt: 400 } })).location.alt, 400);
   assert.deepEqual(Object.keys(pub.airports[0]).sort(), ['icao', 'name', 'runways']);

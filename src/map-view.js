@@ -306,6 +306,7 @@ export function createMapView(c) {
       const q = at(view(), p.now.lat, p.now.lon);
       return q.x > 30 && q.y > 30 && q.x < W - 30 && q.y < H - 30;
     },
+    centre: () => ({ lat: cam.lat, lon: cam.lon }), // where the pin is while choosing a place
     busy: () => !!fly,
     pxPerS: () => pxPerSec,
     dispose() { map?.remove(); map = null; store.set({ mapNote: null, mapCredits: [], mapOff: false }); },

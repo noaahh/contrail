@@ -11,15 +11,18 @@ import { Panel } from './Panel.jsx';
 
 const HOURS = 12; // how far back "passed over you" goes
 
-// Passes the server recorded, refreshed every minute while shown.
-function useHistory() {
+// Passes the server recorded over home, refreshed every minute while shown. Away from home
+// there are none to show: the server records only there.
+function useHistory(away) {
   const [h, setH] = useState(null);
   useEffect(() => {
+    if (away) return setH({ away: true, passes: [] });
+    setH(null);
     const load = () => readHistory(40, Date.now() - HOURS * 3600000).then(setH, (e) => { console.warn('history unavailable', e); setH((x) => x ?? { failed: true, passes: [] }); });
     load();
     const id = setInterval(load, 60000);
     return () => clearInterval(id);
-  }, []);
+  }, [away]);
   return h;
 }
 
@@ -43,9 +46,10 @@ function useTwilight() {
 export function Timeline({ log }) {
   const passes = useStore((s) => s.passes), summary = useStore((s) => conditionsSummary(s.airports));
   const sunLine = useTwilight();
-  const history = useHistory(), st = stats.use();
+  const atHome = useStore((s) => s.where?.atHome ?? true), away = useStore((s) => !!s.where?.away);
+  const history = useHistory(away), st = stats.use();
   const t = useMemo(() => timeline({ passes, history: history?.passes ?? [], seen: log.seen, stats: st }), [passes, history, log.seen, st]);
-  const today = todayLine(st, history?.today);
+  const today = !away && todayLine(st, history?.today);
   const pick = (hex) => { actions.select?.(hex, { look: true }); if (!matchMedia('(min-width: 768px)').matches) store.set({ panel: null }); };
   return (
     <div className="flex flex-col gap-4 pt-1">
@@ -67,7 +71,7 @@ export function Timeline({ log }) {
       <div className="flex items-center gap-2.5 text-xs font-medium tracking-[0.1em] uppercase" role="separator">
         <span className="h-px flex-1 bg-line" />Now {hhmm(skyNow())}<span className="h-px flex-1 bg-line" />
       </div>
-      <Eyebrow>Passed over you</Eyebrow>
+      <Eyebrow>{atHome ? 'Passed over you' : 'Passed over home'}</Eyebrow>
       <Passed rows={t.passed} history={history} />
       {today && <p className="mt-2 text-[13px] text-soft">{today}</p>}
     </div>
@@ -77,6 +81,7 @@ export function Timeline({ log }) {
 function Passed({ rows, history }) {
   const present = useStore((s) => s.sky.map((x) => x.hex).join(' '));
   if (!history) return <p className="text-sm text-soft">Looking back…</p>;
+  if (history.away) return <p className="text-sm text-soft">Passes are recorded over home, so none are listed while you are away.</p>;
   if (history.failed) return <p className="text-sm text-soft">The pass history is not available right now.</p>;
   if (!rows.length) return <p className="text-sm text-soft">Nothing has passed over you in the last {HOURS} hours. The server records every pass while it runs.</p>;
   return (

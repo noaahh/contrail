@@ -4,6 +4,7 @@ import { constants, gunzipSync } from 'node:zlib';
 import { createApp } from './app.js';
 import { validateConfig } from './config.js';
 import { openStore } from './store.js';
+import { VISIT_IDLE_MS } from './visits.js';
 
 const HOME = { lat: 47.3779, lon: 8.5403, alt: 408 };
 const M_LAT = 111195;
@@ -31,11 +32,11 @@ const THREE = [
   { hex: 'bbbbbb', flight: 'XYZ1', lat: HOME.lat - 0.3, lon: HOME.lon, alt_baro: 20000 },
 ];
 
-function setup({ aircraft = THREE, ...opts } = {}) {
+function setup({ aircraft = THREE, config = {}, ...opts } = {}) {
   let list = aircraft;
   const source = { id: 'test', kind: 'adsb-api', own: false, intervalMs: 60000,
     pull: async () => ({ aircraft: list.map((a) => ({ pos_at: Date.now(), ...a, src: 'test' })) }) };
-  const app = createApp(validateConfig({ location: HOME, airports: [], lookup: { delayMs: 0 } }), { store: openStore(null), sources: [source], fetch: fakeFetch, ...opts });
+  const app = createApp(validateConfig({ location: HOME, airports: [], lookup: { delayMs: 0 }, ...config }), { store: openStore(null), sources: [source], fetch: fakeFetch, ...opts });
   const get = async (path, init = {}) => app.handle(new Request(`http://x${path}`, init));
   return { app, get, set: (next) => { list = next; } };
 }
@@ -200,5 +201,131 @@ test('public sources pause while no browser is watching; a request wakes them', 
   await app.handle(new Request('http://x/api/aircraft'));
   await Bun.sleep(1200);
   assert.ok(pulls > 0, 'resumed');
+  await app.stop();
+});
+
+// --- places away from home ---
+
+const GENEVA = 'lat=46.2049&lon=6.1432', MILAN = 'lat=45.4642&lon=9.19', MUNICH = 'lat=48.1351&lon=11.582';
+
+// visitSource for createApp: a public source per visited place, recording what it was built from.
+// planes(centre): what it reports, around the area's centre.
+function visitor({ intervalMs = 60000, planes = (c) => [{ hex: 'c0ffee', flight: 'SWR8', lat: c.lat + 0.01, lon: c.lon, alt_baro: 9000 }] } = {}) {
+  const made = [];
+  const visitSource = (def, area) => {
+    const s = { id: def.id, kind: def.kind, own: def.own, intervalMs, whenIdle: def.whenIdle, def, area, pulls: 0,
+      pull: async () => (s.pulls++, { aircraft: planes(area.location).map((a) => ({ pos_at: Date.now(), ...a, src: def.id })) }) };
+    made.push(s);
+    return s;
+  };
+  return { made, visitSource };
+}
+
+test('?lat=&lon=: home unless far from it; a far place gets its own feed, shared per 0.1° cell', async () => {
+  const v = visitor();
+  const { app, get } = setup({ visitSource: v.visitSource });
+  await app.feed.refresh();
+  const hexes = async (path) => JSON.parse(await (await get(path)).text()).ac.map((a) => a.hex).sort();
+  const near = `lat=${HOME.lat + 0.1}&lon=${HOME.lon}`; // 11 km, within radiusNm / 4
+  for (const q of ['', 'lat=abc&lon=1', 'lat=95&lon=7', 'lat=46.2', near]) {
+    assert.deepEqual(await hexes(`/api/aircraft?${q}`), ['4b1805', 'aaaaaa', 'bbbbbb'], q);
+  }
+  assert.equal(app.visits.list().length, 0);
+
+  const first = JSON.parse(await (await get(`/api/aircraft?${GENEVA}`)).text());
+  assert.deepEqual(Object.keys(first), ['now', 'ac', 'sources', 'airports'], 'the same shape as home');
+  assert.equal(app.visits.list().length, 1);
+  const [s] = v.made;
+  assert.deepEqual(s.area, { location: { lat: 46.2, lon: 6.1 }, radiusNm: 60 });
+  assert.deepEqual([s.def.id, s.def.url, s.def.intervalMs, s.def.own, s.def.whenIdle], ['adsb.lol', 'https://api.adsb.lol/v2', 10000, false, 'pause']);
+  await app.visits.list()[0].feed.refresh();
+  assert.deepEqual(await hexes('/api/aircraft?lat=46.17&lon=6.08'), ['c0ffee'], 'same cell, same area');
+  assert.equal(app.visits.list().length, 1);
+  assert.deepEqual(await hexes('/api/aircraft'), ['4b1805', 'aaaaaa', 'bbbbbb'], 'home unchanged');
+
+  // A lookup result reaches the area's snapshot without waiting for the next rebuild.
+  app.lookup.start();
+  await until(async () => JSON.parse(await (await get(`/api/aircraft?${GENEVA}`)).text()).ac[0].route?.airline === 'Swiss');
+  await app.stop();
+  assert.equal(app.visits.list().length, 0, 'stop closes every area');
+});
+
+test('visited places use the first adsb-api source from config, or adsb.lol with only a receiver', async () => {
+  const keyed = visitor();
+  const a = setup({ visitSource: keyed.visitSource, config: { sources: [
+    { kind: 'readsb', url: 'http://pi.local' }, { kind: 'adsb-api', url: 'https://api.airplanes.live/v2', apiKey: 'k', intervalMs: 6000 }, { kind: 'adsb-api' },
+  ] } });
+  await a.get(`/api/aircraft?${GENEVA}`);
+  assert.deepEqual([keyed.made[0].def.id, keyed.made[0].def.apiKey, keyed.made[0].def.intervalMs], ['airplanes.live', 'k', 6000]);
+  await a.app.stop();
+  const bare = visitor();
+  const b = setup({ visitSource: bare.visitSource, config: { sources: [{ kind: 'readsb', url: 'http://pi.local' }] } });
+  await b.get(`/api/aircraft?${GENEVA}`);
+  assert.deepEqual([bare.made[0].def.id, bare.made[0].def.kind, bare.made[0].def.own, bare.made[0].def.whenIdle], ['adsb.lol', 'adsb-api', false, 'pause']);
+  await b.app.stop();
+});
+
+test('/api/stream?lat=&lon=: the area streams its own snapshot; with every area streamed, a new place gets 503', async () => {
+  const v = visitor();
+  const { app, get } = setup({ visitSource: v.visitSource, minPushMs: 10, heartbeatMs: 60000 });
+  const geneva = await get(`/api/stream?${GENEVA}`);
+  setTimeout(() => app.visits.list()[0].feed.refresh(), 20);
+  const events = await readEvents(geneva, 4);
+  assert.deepEqual(events.map((e) => e.event ?? 'retry'), ['retry', 'airports', 'snapshot', 'snapshot']);
+  assert.deepEqual(JSON.parse(events[3].data).ac.map((a) => a.hex), ['c0ffee']);
+  assert.equal(app.stream.clients(), 0, "not one of home's browsers");
+
+  const a = await get(`/api/stream?${GENEVA}`), b = await get(`/api/stream?${MILAN}`);
+  assert.deepEqual(app.visits.list().map((x) => x.clients()), [1, 1]);
+  const full = await get(`/api/aircraft?${MUNICH}`);
+  assert.equal(full.status, 503);
+  assert.equal(await full.text(), 'too many places watched at once');
+  assert.equal((await get(`/api/stream?${MUNICH}`)).status, 503);
+  assert.equal((await get('/api/aircraft')).status, 200, 'home is always served');
+  await a.body.cancel();
+  assert.equal((await get(`/api/aircraft?${MUNICH}`)).status, 200, 'Geneva, no longer streamed, made room');
+  assert.deepEqual(app.visits.list().map((x) => x.centre), [{ lat: 45.5, lon: 9.2 }, { lat: 48.1, lon: 11.6 }]);
+  await b.body.cancel();
+  await app.stop();
+});
+
+test("home's public source keeps polling while a visited place is watched, so passes over home are still recorded; idle areas are closed", async () => {
+  let homePulls = 0;
+  const pub = { id: 'adsb.lol', kind: 'adsb-api', own: false, intervalMs: 20, whenIdle: 'pause', pull: async () => (homePulls++, { aircraft: [] }) };
+  const v = visitor({ intervalMs: 20 });
+  const app = createApp(validateConfig({ location: HOME, airports: [], lookup: { url: null } }), { store: openStore(null), sources: [pub], visitSource: v.visitSource });
+  app.start();
+  assert.equal((await app.handle(new Request(`http://x/api/aircraft?${GENEVA}`))).status, 200);
+  await Bun.sleep(150);
+  assert.ok(homePulls > 1, 'home polls too');
+  assert.ok(v.made[0].pulls > 1, 'the area polls');
+  app.visits.reap(Date.now() + VISIT_IDLE_MS - 1000);
+  assert.equal(app.visits.list().length, 1, 'looked at recently');
+  app.visits.reap(Date.now() + VISIT_IDLE_MS + 1);
+  assert.equal(app.visits.list().length, 0);
+  const pulls = v.made[0].pulls;
+  await Bun.sleep(60);
+  assert.equal(v.made[0].pulls, pulls, 'its feed stopped');
+  const homeNow = homePulls;
+  await Bun.sleep(1200); // home's source checks again once a second while paused
+  assert.ok(homePulls - homeNow <= 1, 'home rests again once nobody looks anywhere');
+  await app.stop();
+});
+
+test('visited places record no passes and count nothing in the daily stats', async () => {
+  // Overhead at 1 km from the area's centre, going north, as in the home pass test.
+  let y = -12000;
+  const t0 = Date.now();
+  const v = visitor({ planes: (c) => [{ hex: '4b1805', flight: 'SWR8', t: 'BCS3', lat: c.lat + y / M_LAT, lon: c.lon + 1000 / 75000, alt_baro: 9000, alt_geom: 9000, pos_at: t0 - 60000 + y * 5 }] });
+  const { app, get } = setup({ aircraft: [], visitSource: v.visitSource });
+  await get(`/api/aircraft?${GENEVA}`);
+  const [area] = app.visits.list();
+  for (; y <= 12000; y += 2000) await area.feed.refresh();
+  assert.equal(area.feed.snapshot().ac.length, 1, 'the area saw it');
+  app.recorder.sweep(t0 + 10 * 60000);
+  assert.deepEqual((await (await get('/api/history')).json()).passes, []);
+  const st = await (await get('/api/stats')).json();
+  assert.equal(st.totals.passes, 0);
+  assert.equal(st.days[0]?.heard ?? 0, 0);
   await app.stop();
 });

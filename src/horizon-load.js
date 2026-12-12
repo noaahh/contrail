@@ -1,10 +1,11 @@
-// The horizon for home: from this browser's storage when it was worked out before for the same
-// place, eye height and source, else built in a worker (horizon-worker.js) and kept. It is derived
+// The horizon where you stand: from this browser's storage when it was worked out before for the
+// same place, eye height and source, else built in a worker (horizon-worker.js) and kept, the last
+// few places at once so going between home and elsewhere does not build them again. It is derived
 // from your location, so it stays in the browser, never in the app's files.
 import { buildHorizon } from './horizon-build.js';
 import { decodeHorizon, encodeHorizon, flatHorizon } from './horizon.js';
 
-const KEY = 'plane-gazing:horizon', VERSION = 3;
+const KEY = 'plane-gazing:horizon', VERSION = 3, KEEP = 4;
 
 // config: GET /api/config. geoid: geoid.js. Resolves { ground (ellipsoidal m at home), horizon,
 // state: 'ready' | 'flat' (no data) | 'none' (no elevation source configured) }.
@@ -14,9 +15,12 @@ export async function loadHorizon(config, geoid, { storage = globalThis.localSto
   const fallback = { ground: (alt ?? 0) + N, horizon: flatHorizon(eyeHeightM) };
   if (!src) return { ...fallback, state: 'none' };
   const id = [VERSION, lat.toFixed(5), lon.toFixed(5), eyeHeightM, alt, src.url, src.maximumLevel].join('|');
+  let kept = [];
   try {
-    const kept = JSON.parse(storage?.getItem(KEY) ?? 'null');
-    if (kept?.id === id) return { ground: kept.ground + toEllipsoid, horizon: decodeHorizon(kept.horizon), state: 'ready' };
+    const v = JSON.parse(storage?.getItem(KEY) ?? 'null');
+    kept = Array.isArray(v) ? v : v ? [v] : []; // one entry before several were kept
+    const hit = kept.find((k) => k?.id === id);
+    if (hit) return { ground: hit.ground + toEllipsoid, horizon: decodeHorizon(hit.horizon), state: 'ready' };
   } catch {}
   // location.alt is above sea level; the tiles may count from the ellipsoid.
   const msg = { lat, lon, eyeHeightM, ground: alt == null ? null : alt + N - toEllipsoid, source: src };
@@ -27,7 +31,8 @@ export async function loadHorizon(config, geoid, { storage = globalThis.localSto
     console.warn('horizon unavailable, drawing it flat', e);
     return { ...fallback, state: 'flat' };
   }
-  try { storage?.setItem(KEY, JSON.stringify({ id, ground: r.ground, horizon: r.horizon })); } catch {}
+  const entries = [{ id, ground: r.ground, horizon: r.horizon }, ...kept.filter((k) => k?.id !== id)].slice(0, KEEP);
+  try { storage?.setItem(KEY, JSON.stringify(entries)); } catch {}
   return { ground: r.ground + toEllipsoid, horizon: decodeHorizon(r.horizon), state: 'ready' };
 }
 

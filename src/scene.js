@@ -959,6 +959,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
       deselect: () => select(undefined),
       zoom,
       setOrientation,
+      mapCentre: () => (mode === 'overview' ? mapView?.centre() : null),
     });
     disposers.push(() => { for (const key of Object.keys(actions)) delete actions[key]; });
 

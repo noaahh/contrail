@@ -1,25 +1,27 @@
 // The /api/* routes, shared by the production server (server/index.js) and the Vite dev server,
-// and everything behind them: the feed, the lookups, the pass recorder and the store.
+// and everything behind them: the feed, the lookups, the pass recorder and the store, and the
+// feeds around places away from home (server/visits.js).
 import { gzipSync } from 'node:zlib';
-import { publicConfig } from './config.js';
+import { nearHomeNm, publicConfig, SOURCE_KINDS } from './config.js';
 import { createFeed } from './feed.js';
 import { createSources } from './sources/index.js';
+import { adsbApi } from './sources/adsb-api.js';
 import { createAirports } from './airports.js';
 import { autoAirports } from './ourairports.js';
 import { fromHome } from './aircraft.js';
 import { dayOf, openStore } from './store.js';
 import { adsbdb, createLookup } from './lookup.js';
 import { createPassRecorder } from './passes.js';
-import { createStream } from './stream.js';
+import { createView, ENRICH_MS } from './view.js';
+import { createVisits, placeOf } from './visits.js';
 
-const IDLE_GRACE_MS = 60000; // sources that pause when idle keep going this long after the last browser
-const ENRICH_MS = 5000;
 const DETAILS_PRIO_M = 20000; // aircraft details queue behind the routes of planes this much closer
 const BACKFILL_MS = 12 * 3600000;
+const REAP_MS = 30000;
 
 // corsOrigins: web app origins allowed to use the API when it is hosted elsewhere (VITE_API_URL).
-// store, sources, fetch, heartbeatMs, minPushMs: for tests.
-export function createApp(config, { corsOrigins = [], store, sources, fetch, heartbeatMs, minPushMs } = {}) {
+// store, sources, visitSource (def, area) => source, fetch, heartbeatMs, minPushMs: for tests.
+export function createApp(config, { corsOrigins = [], store, sources, visitSource = adsbApi, fetch, heartbeatMs, minPushMs } = {}) {
   const db = store ?? openStore(config.dataDir);
   const allowed = new Set(corsOrigins);
   const home = config.location;
@@ -31,8 +33,7 @@ export function createApp(config, { corsOrigins = [], store, sources, fetch, hea
     remote: lk.url && adsbdb({ url: lk.url, timeoutMs: lk.timeoutMs, fetch }),
     delayMs: lk.delayMs,
     onResult(kind, key, e) {
-      dirty = true;
-      stream.changed();
+      for (const v of [homeView, ...visits.list().map((a) => a.view)]) v.changed();
       if (e.status !== 'ok') return;
       const since = Date.now() - BACKFILL_MS;
       if (kind === 'route') db.fillRoute(key, routeColumns(e.data), since);
@@ -43,23 +44,22 @@ export function createApp(config, { corsOrigins = [], store, sources, fetch, hea
   const aircraftColumns = (a) => ({ registration: a.registration, type: a.icaoType, model: [a.manufacturer, a.type].filter(Boolean).join(' ') || null });
   const detailsOf = (hex) => { const e = lookup.get('aircraft', hex); return e?.status === 'ok' ? e.data : null; };
 
-  // Route and owner/model of every aircraft in view, closest first in the lookup queue.
+  // Route and owner/model of every aircraft in view, closest to centre first in the lookup queue.
   // route: omitted while pending, null when not on file (or no callsign), 'error' when failing.
-  function enrich(list) {
-    return list.map((a) => {
-      const dist = fromHome(home, a.lat, a.lon).dist, cs = a.flight?.trim();
-      const out = { ...a };
-      const r = cs ? lookup.get('route', cs, dist) : { status: 'none' };
-      if (r) out.route = r.status === 'ok' ? r.data : r.status === 'error' ? 'error' : null;
-      const d = lookup.get('aircraft', a.hex, dist + DETAILS_PRIO_M);
-      if (d?.status === 'ok') {
-        if (d.data.owner) out.owner = d.data.owner;
-        const model = aircraftColumns(d.data).model;
-        if (model) out.model = model;
-      }
-      return out;
-    });
-  }
+  const enricher = (centre) => (list) => list.map((a) => {
+    const dist = fromHome(centre, a.lat, a.lon).dist, cs = a.flight?.trim();
+    const out = { ...a };
+    const r = cs ? lookup.get('route', cs, dist) : { status: 'none' };
+    if (r) out.route = r.status === 'ok' ? r.data : r.status === 'error' ? 'error' : null;
+    const d = lookup.get('aircraft', a.hex, dist + DETAILS_PRIO_M);
+    if (d?.status === 'ok') {
+      if (d.data.owner) out.owner = d.data.owner;
+      const model = aircraftColumns(d.data).model;
+      if (model) out.model = model;
+    }
+    return out;
+  });
+  const enrich = enricher(home);
 
   // --- passes and the daily summary, from every pull ---
   const h = config.history;
@@ -107,28 +107,43 @@ export function createApp(config, { corsOrigins = [], store, sources, fetch, hea
   const airports = createAirports(auto ? [] : list, {
     resolve: auto && autoAirports({ ...auto, location: config.location, overrides: list }, { dir: config.dataDir }),
   });
-  let lastWatched = 0;
-  const watched = () => { lastWatched = Date.now(); };
+  // Watched while any browser looks, home or away: home's history keeps filling while you are out.
+  // Two places then poll adsb.lol, close to its limit; a 429 backs off (server/feed.js).
   const feed = createFeed({
     area: config, sources: sources ?? createSources(config), airports,
     coverage: db.loadCoverage(),
-    isWatched: () => stream.clients() > 0 || Date.now() - lastWatched < IDLE_GRACE_MS,
+    isWatched: () => homeView.isWatched() || visits.list().some((a) => a.view.isWatched()),
     observers: [(aircraft, source, now) => recorder.observe(aircraft, source, now), daily],
   });
+  const homeView = createView({ feed, enrich, heartbeatMs, minPushMs });
 
-  // --- the snapshot, built once per change rather than per request ---
-  let cache = null, dirty = true, version = 0;
-  function current(now = Date.now()) {
-    if (cache && !dirty && now - cache.at < ENRICH_MS) return cache; // rebuilt now and then to drop stale planes
-    dirty = false;
-    const snap = feed.snapshot(now);
-    const aircraft = JSON.stringify({ now: snap.now, ac: enrich(snap.ac), sources: snap.sources });
-    const runways = JSON.stringify(snap.airports);
-    cache = { at: now, version: ++version, aircraft, airports: runways, full: `${aircraft.slice(0, -1)},"airports":${runways}}`, gz: null };
-    return cache;
+  // --- places away from home: one public source each, no passes, stats or coverage ---
+  // The first adsb-api source in config.json, or adsb.lol when there is none (only a receiver).
+  const visitDef = { ...(config.sources.find((s) => s.kind === 'adsb-api') ?? { ...SOURCE_KINDS['adsb-api'], kind: 'adsb-api', id: 'adsb.lol' }), own: false, whenIdle: 'pause' };
+  let running = false;
+  function openArea(centre) {
+    const area = { location: centre, radiusNm: config.radiusNm };
+    // Each area reads the OurAirports files once (and again only when they are refreshed).
+    const runways = auto && createAirports([], { resolve: autoAirports({ ...auto, location: centre, overrides: [] }, { dir: config.dataDir }) });
+    const feed = createFeed({ area, sources: [visitSource(visitDef, area)], airports: runways || null, isWatched: () => view.isWatched() });
+    const view = createView({ feed, enrich: enricher(centre), watchedAt: Date.now(), heartbeatMs, minPushMs });
+    if (running) feed.start();
+    console.log(`visit ${centre.lat}, ${centre.lon}: open`);
+    return {
+      centre, feed, view, clients: view.clients, lastWatched: view.lastWatched,
+      stop() { feed.stop(); view.close(); console.log(`visit ${centre.lat}, ${centre.lon}: closed`); },
+    };
   }
-  const stream = createStream({ current, heartbeatMs, minIntervalMs: minPushMs });
-  feed.onChange(() => { dirty = true; stream.changed(); });
+  const visits = createVisits({ open: openArea });
+  // The view a request is for: home's, or that of the place in ?lat=&lon=. null: too many places.
+  function viewFor(url) {
+    const at = placeOf(url.searchParams, home, nearHomeNm(config));
+    return at ? visits.get(at)?.view ?? null : homeView;
+  }
+  function busy(headers) {
+    headers.set('Content-Type', 'text/plain; charset=utf-8');
+    return new Response('too many places watched at once', { status: 503, headers });
+  }
 
   // A pass row stores airport codes; the cities are in the route lookup, when it is on file.
   function withCities(p) {
@@ -166,12 +181,19 @@ export function createApp(config, { corsOrigins = [], store, sources, fetch, hea
   // [method, path pattern, handler(req, headers, match, url)]
   const routes = [
     ['GET', /^\/api\/config$/, (req, headers) => json(req, headers, publicConfig(config, airports.list()))],
-    ['GET', /^\/api\/aircraft$/, (req, headers) => {
-      watched();
-      const c = current();
+    ['GET', /^\/api\/aircraft$/, (req, headers, _, url) => {
+      const view = viewFor(url);
+      if (!view) return busy(headers);
+      view.watched();
+      const c = view.current();
       return send(req, headers, c.full, () => (c.gz ??= gzipSync(c.full)));
     }],
-    ['GET', /^\/api\/stream$/, (req, headers) => { watched(); return stream.connect(req, headers); }],
+    ['GET', /^\/api\/stream$/, (req, headers, _, url) => {
+      const view = viewFor(url);
+      if (!view) return busy(headers);
+      view.watched();
+      return view.stream.connect(req, headers);
+    }],
     ['GET', /^\/api\/flight\/([^/]+)$/, async (req, headers, [, hex]) => {
       if (!HEX.test(hex)) return new Response(null, { status: 404, headers });
       hex = hex.toLowerCase();
@@ -235,7 +257,9 @@ export function createApp(config, { corsOrigins = [], store, sources, fetch, hea
   // --- lifecycle ---
   const timers = [];
   function start() {
+    running = true;
     feed.start();
+    for (const a of visits.list()) a.feed.start();
     lookup.start();
     db.prune(h.retainDays);
     timers.push(
@@ -243,14 +267,17 @@ export function createApp(config, { corsOrigins = [], store, sources, fetch, hea
       setInterval(() => recorder.sweep(), 30000), // passes end even if every source went quiet
       setInterval(saveCoverage, 60000),
       setInterval(() => db.prune(h.retainDays), 6 * 3600000),
+      setInterval(() => visits.reap(), REAP_MS),
     );
   }
   function saveCoverage() {
     for (const s of feed.snapshot().sources) if (s.coverage) db.saveCoverage(s.id, s.coverage);
   }
   async function stop() {
+    running = false;
     feed.stop();
-    stream.close();
+    homeView.close();
+    visits.close();
     for (const id of timers) clearInterval(id);
     timers.length = 0;
     recorder.flush();
@@ -259,7 +286,7 @@ export function createApp(config, { corsOrigins = [], store, sources, fetch, hea
     if (!store) db.close();
   }
 
-  return { feed, lookup, recorder, store: db, stream, handle, start, stop, current };
+  return { feed, lookup, recorder, store: db, stream: homeView.stream, visits, handle, start, stop, current: homeView.current };
 }
 
 export const corsFromEnv = (env = process.env) => (env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);

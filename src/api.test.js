@@ -39,6 +39,13 @@ test('watchAircraft: snapshots from the stream, airports merged in', () => {
   expect(es.closed).toBe(true);
 });
 
+test('watchAircraft: away from home, the stream asks for that place', () => {
+  const controller = new AbortController();
+  watchAircraft({ signal: controller.signal, isActive: () => true, onData() {}, place: { lat: 46.20441, lon: 6.14321 }, EventSource: FakeSource, read: () => Promise.reject() });
+  expect(FakeSource.last.url).toBe('/api/stream?lat=46.20441&lon=6.14321');
+  controller.abort();
+});
+
 test('watchAircraft: falls back to polling when the stream cannot connect', async () => {
   const got = [], controller = new AbortController();
   let reads = 0;

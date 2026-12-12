@@ -10,8 +10,8 @@ const enc = new TextEncoder();
 const frame = (event, data) => `event: ${event}\ndata: ${data}\n\n`;
 const MAX_BACKLOG = 32; // chunks queued for a client that stopped reading; it is dropped after that
 
-// current(): { version, aircraft (JSON), airports (JSON) }, see server/app.js.
-export function createStream({ current, minIntervalMs = 1000, heartbeatMs = 15000 }) {
+// current(): { version, aircraft (JSON), airports (JSON) }, see server/view.js. onLeave: a browser left.
+export function createStream({ current, minIntervalMs = 1000, heartbeatMs = 15000, onLeave }) {
   const clients = new Set();
   let lastPush = 0, timer = null, beat = null;
 
@@ -39,7 +39,7 @@ export function createStream({ current, minIntervalMs = 1000, heartbeatMs = 1500
           },
           close() { gz?.destroy(); try { controller.close(); } catch {} },
         };
-        const drop = () => { clients.delete(client); client.close(); if (!clients.size) stopBeat(); };
+        const drop = () => { clients.delete(client); client.close(); if (!clients.size) stopBeat(); onLeave?.(); };
         clients.add(client);
         req.signal?.addEventListener('abort', drop, { once: true });
         client.send('retry: 3000\n\n'); // reconnect after 3 s, not the browser default
@@ -49,7 +49,7 @@ export function createStream({ current, minIntervalMs = 1000, heartbeatMs = 1500
         client.send(frame('snapshot', snap.aircraft));
         beat ??= setInterval(() => { for (const c of clients) c.send(frame('ping', Date.now())); }, heartbeatMs);
       },
-      cancel() { clients.delete(client); client.close(); if (!clients.size) stopBeat(); },
+      cancel() { clients.delete(client); client.close(); if (!clients.size) stopBeat(); onLeave?.(); },
     });
     headers.set('Content-Type', 'text/event-stream; charset=utf-8');
     // no-transform and X-Accel-Buffering: proxies (nginx, Cloudflare) must not buffer or recompress it.

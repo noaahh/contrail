@@ -9,6 +9,8 @@ const DEFAULTS = {
   orient: false,    // aim the home view with the phone's compass
   headingOffset: 0, // deg: compass calibration, phones are often off by 5-20°
   buzz: false,      // Outside: vibrate a minute before the closest approach
+  place: null,      // where this device stands, place.js: null (home) or { kind: 'device' | 'picked', lat, lon }
+  eyeHeightM: null, // m above the ground here; null: config.json's
 };
 const load = (key, fallback) => {
   try { return { ...fallback, ...JSON.parse(localStorage.getItem(key)) }; } catch { return fallback; }
@@ -48,6 +50,8 @@ let snap = {
   covered: false, // a sheet or Outside covers the sky: the scene stops idle rendering
   panel: null,    // 'tonight' | 'collection' | 'menu' | 'outside'
   menuSection: null, exampleLocation: false,
+  where: null,    // place.js standing().where, plus nearHomeNm: home, across town or away
+  picking: false, // choosing where you stand on the map
   ambient: null,  // { hex, name } while the view is watching a plane by itself (ambient.js)
   sun: null, home: null,
   settings: load(SETTINGS_KEY, DEFAULTS),
@@ -71,5 +75,5 @@ export function setSetting(key, value) {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(snap.settings)); } catch {}
 }
 
-// setMode, recentre, select, lookAt, follow, unfollow, deselect, zoom, setOrientation: filled in by scene.js
+// setMode, recentre, select, lookAt, follow, unfollow, deselect, zoom, setOrientation, mapCentre: filled in by scene.js
 export const actions = {};
