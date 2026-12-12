@@ -76,6 +76,8 @@ export function planeSentence(s) {
 }
 
 // The "Next over you" card. p: a row of store.passes.
+export const lookFor = (p) => p.window ? { ...p, t: p.window.best, bearing: p.window.bearing, elevation: p.window.elevation } : p;
+
 export function nextTitle(p) {
   const when = inTime(p.t, p.approx);
   return when === 'now' ? `${p.name}, passing now` : `${p.name} ${when}`;

@@ -41,3 +41,10 @@ export function viewingWindow(home, p, see, { from = 0, to = 1200, minElev = 0, 
   }
   return best;
 }
+
+// Keep a late opening even after closest approach. A receding plane with an
+// unobstructed view must not keep jumping ahead of all the upcoming passes.
+export function keepPass(c, w, see) {
+  if (c.t <= -30) return w?.best > 0;
+  return !!w || see(c.bearing, c.elevation, c.dist);
+}

@@ -22,7 +22,7 @@ const LIMIT = 500; // the most passes /api/history sends at once
 function useHistory(away, back) {
   const [h, setH] = useState(null);
   useEffect(() => {
-    if (away) return setH({ away: true, passes: [] });
+    if (away) { setH({ away: true, passes: [] }); return; }
     setH(null);
     let live = true;
     const load = () => {
@@ -67,7 +67,8 @@ export function Timeline({ log, conditions }) {
   const [back, setBack] = useState(0);
   const [tab, setTab] = useState('Upcoming');
   const history = useHistory(away || tab !== 'History', back), st = stats.use();
-  const t = useMemo(() => timeline({ passes, history: history?.passes ?? [], log: log.log, stats: st }), [passes, history, log.log, st]);
+  const coming = useMemo(() => timeline({ passes, stats: atHome ? st : null }).coming, [passes, atHome, st]);
+  const passed = useMemo(() => timeline({ history: history?.passes, log: log.log, stats: st }).passed, [history, log.log, st]);
   const today = !away && !back && todayLine(st, history?.today);
   return (
     <div className="flex flex-col gap-4 pt-1">
@@ -81,8 +82,8 @@ export function Timeline({ log, conditions }) {
       {tab === 'Upcoming' && <>
       {(summary || sunLine) && <p className="text-sm leading-relaxed text-soft">{[summary, sunLine].filter(Boolean).join(' ')}</p>}
       <Eyebrow accent>Coming up</Eyebrow>
-      {t.coming.length
-        ? <ul className="flex flex-col gap-1">{t.coming.map((p) => (
+      {coming.length
+        ? <ul className="flex flex-col gap-1">{coming.map((p) => (
           <li key={p.hex}>
             <button type="button" onClick={() => pick(p.hex)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl bg-tint px-3.5 py-3 text-left hover:brightness-125">
               <span className="min-w-0">
@@ -100,7 +101,7 @@ export function Timeline({ log, conditions }) {
         <span className="h-px flex-1 bg-line" />Now {hhmm(skyNow())}<span className="h-px flex-1 bg-line" />
       </div>
       <Eyebrow>{atHome ? 'Passed over you' : 'Passed over home'}</Eyebrow>
-      <Archive rows={t.passed} history={history} back={back} setBack={setBack} st={st} log={log} atHome={atHome} conditions={conditions} />
+      <Archive rows={passed} history={history} back={back} setBack={setBack} st={st} log={log} atHome={atHome} conditions={conditions} />
       {today && <p className="mt-2 text-[13px] text-soft">{today}</p>}
       </>}
     </div>
@@ -141,7 +142,7 @@ function Archive({ rows, history, back, setBack, st, log, atHome, conditions }) 
           : !rows.length ? <p className="text-sm text-soft">{empty(back, day)}</p>
             : <>
               <SkyPlot rows={shown} openKey={open?.key} onPick={setOpen} fromHome={!atHome} />
-              <Hours strip={strip} hour={hour} setHour={setHour} now={now} />
+              <Hours strip={strip} hour={hour} setHour={(value) => { setOpen(null); setHour(value); }} now={now} />
               {open && (
                 <PassSnapshot row={open} log={log.log} now={now} live={sky.some((x) => x.hex === open.hex)} conditions={conditions}
                   onShow={() => pick(open.hex)} onClose={close} />

@@ -1,5 +1,5 @@
 import { closestApproach, routeProgress, visible } from './predict.js';
-import { viewingWindow } from './windows.js';
+import { viewingWindow, keepPass } from './windows.js';
 import { store, actions, setSetting } from './store.js';
 import { attachLookControls } from './look-controls.js';
 import { loadGeoid, NO_GEOID } from './geoid.js';
@@ -915,15 +915,16 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
       for (const p of planes.values()) live(p, t);
       const all = [...planes.values()].filter((p) => p.now).map((p) => ({ p, c: closestApproach(HOME, p.now), n: here(p) }));
       // A pass comes within PASS_KM and can be seen for a while on the way (its window), or at
-      // least at its closest. In order of the closest approach.
+      // least at its closest. In order of the best projected view.
       const passes = all
-        .filter(({ p, c }) => p.fix.known && c.t > -30 && c.t < PASS_HORIZON_S && c.dist < PASS_KM * 1000)
+        .filter(({ p, c }) => p.fix.known && c.t > -300 && c.t < PASS_HORIZON_S && c.dist < PASS_KM * 1000)
         .map((x) => ({ ...x, w: windowOf(x.p, t) }))
-        .filter(({ c, w }) => w || see(c.bearing, c.elevation, c.dist))
-        .sort((a, b) => a.c.t - b.c.t)
+        .filter(({ c, w }) => keepPass(c, w, see))
+        .sort((a, b) => (a.w?.best ?? a.c.t) - (b.w?.best ?? b.c.t))
         .slice(0, MAX_PASSES)
         .map(({ p, c, n, w }) => passRow(p, c, n, w));
-      nextHex = passes[0]?.hex;
+      const featured = store.get().featuredHex;
+      nextHex = passes.some((p) => p.hex === featured) ? featured : passes[0]?.hex;
       if (updateSky()) { lastHillKey = ''; redraw(); }
       emphasize(passes, all);
       const r = ambientTick(amb, t, {

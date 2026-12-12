@@ -164,3 +164,10 @@ test('coverage and the daily summary survive a restart; migrations run once', ()
   assert.equal(b.history().length, 0);
   b.close();
 });
+
+test('legacy aircraft with a tilde survive import', () => {
+  const s = openStore(null);
+  assert.ok(s.sightings.importOld({ hex: '~abc123' }));
+  assert.equal(s.sightings.list()[0].hex, '~abc123');
+  s.close();
+});

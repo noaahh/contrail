@@ -121,7 +121,7 @@ export function openStore(dataDir) {
   const SIGHTING = `id, hex, at, callsign, registration, type, aircraft, airline, origin, destination,
     origin_city AS originCity, destination_city AS destinationCity, leg`;
   const str = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 200) : null);
-  const ID = /^[\w-]{1,64}$/, HEX = /^[0-9a-f~]{1,10}$/i;
+  const ID = /^[\w~-]{1,64}$/, HEX = /^[0-9a-f~]{1,10}$/i;
   // What the browser sent, checked: null when it is not a sighting.
   function clean(e, now) {
     if (typeof e?.hex !== 'string' || !HEX.test(e.hex) || typeof e.id !== 'string' || !ID.test(e.id)) return null;

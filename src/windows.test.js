@@ -1,6 +1,6 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { viewingWindow } from './windows.js';
+import { viewingWindow, keepPass } from './windows.js';
 
 const home = { lat: 47.3779, lon: 8.5403, alt: 450 };
 const M_LAT = 111195, M_LON = M_LAT * Math.cos(home.lat * Math.PI / 180);
@@ -45,4 +45,12 @@ test('the work is bounded, and none at all for a plane that never rises above mi
 test('sampling starts at `from`', () => {
   const w = viewingWindow(home, plane(), above10, { minElev: 10, from: 50 });
   assert.ok(w.start >= 50, w.start);
+});
+
+test('the first clear view may be more than half a minute after closest approach', () => {
+  const see = (az, el) => el >= 10 && az < 25;
+  const w = viewingWindow(home, plane(2000), see, { minElev: 10, from: 135 });
+  assert.ok(w.best > 140);
+  assert.ok(keepPass({ t: -35 }, { best: w.best - 135 }, see));
+  assert.equal(keepPass({ t: -60 }, { best: 0 }, see), false);
 });

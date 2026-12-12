@@ -14,6 +14,7 @@ export const DEFAULTS = {
   // Zurich main station. The ground height comes from the elevation tiles; eyeHeightM above it.
   location: { lat: 47.3779, lon: 8.5403, eyeHeightM: 1.7 },
   radiusNm: 60,
+  upperAir: false, // opt in to pressure-level weather for the home station
   blocked: [],
   // The hills on the horizon, worked out once in the browser and kept there. Mapterhorn: worldwide
   // 512 px Terrarium tiles to z12, heights above sea level. null: a flat horizon.

@@ -1,7 +1,7 @@
-import { memo, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LocateFixed, Sun } from 'lucide-react';
 import { actions, store } from '../store.js';
-import { countdown, nextSentence, nextTitle, passWhere } from '../words.js';
+import { countdown, lookFor, nextSentence, nextTitle, passWhere } from '../words.js';
 import { conditions } from '../conditions.js';
 import { skyNow } from '../clock.js';
 import { pointerWords } from '../view.js';
@@ -12,13 +12,13 @@ import { Button, Eyebrow, cx } from './bits.jsx';
 
 const pick = (hex) => actions.select?.(hex, { look: true });
 
-// When and where to look for a pass: the best moment of its viewing window, else its closest point.
-const lookFor = (p) => (p.window ? { ...p, t: p.window.best, bearing: p.window.bearing, elevation: p.window.elevation } : p);
-
 // The pass worth looking up for (recommend.js), held steady between snapshots.
 function useRecommendation(log) {
   const passes = useStore((s) => s.passes), st = stats.use(), prev = useRef(null), entries = log?.log;
-  return useMemo(() => (prev.current = recommend(passes, { stats: st, log: entries, prev: prev.current })), [passes, st, entries]);
+  const home = useStore((s) => s.where?.atHome);
+  const rec = useMemo(() => recommend(passes, { stats: home ? st : null, log: entries, prev: prev.current }), [passes, home, st, entries]);
+  useEffect(() => { prev.current = rec; }, [rec]);
+  return rec;
 }
 
 // What the sky looks like right now, for the empty and error states of the next card.
@@ -40,6 +40,11 @@ export function NextCard({ rows = 3, className, log }) {
   const rec = useRecommendation(log);
   const next = useStore((s) => (!rows && rec && s.passes.find((p) => p.hex === rec.hex)) || s.passes[0]);
   const featured = !rows && rec && next?.hex === rec.hex;
+  const focus = rows ? null : next?.hex ?? null;
+  useEffect(() => {
+    store.set({ featuredHex: focus });
+    return () => store.set({ featuredHex: null });
+  }, [focus]);
   if (empty) {
     const [title, line] = empty.split('|');
     return (
@@ -79,7 +84,8 @@ function PassList({ count, rec }) {
 }
 const PassRow = memo(function PassRow({ hex, reason }) {
   const p = useStore((s) => s.passes.find((x) => x.hex === hex));
-  const rare = isRare(p?.type, stats.use());
+  const st = stats.use();
+  const rare = useStore((s) => s.where?.atHome) && isRare(p?.type, st);
   if (!p) return null;
   const at = lookFor(p);
   return (

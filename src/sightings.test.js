@@ -1,6 +1,6 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { createLogbook, ENCOUNTER_MS, sameEncounter, sightingOf, spottedIn } from './sightings.js';
+import { logCache, createLogbook, ENCOUNTER_MS, sameEncounter, sightingOf, spottedIn } from './sightings.js';
 
 const NOW = 1_800_000_000_000;
 const plane = { hex: 'abc123', callsign: 'SWR8', type: 'A320', route: { origin: { code: 'ZRH', city: 'Zurich' }, destination: { code: 'JFK', city: 'New York' }, airline: 'Swiss' } };
@@ -118,4 +118,41 @@ test('logbook: a refused mark is dropped; a mark the server merged is undone by 
   await s.settle();
   assert.equal(book.get().log.length, 0);
   assert.equal(s.rows.size, 0);
+});
+
+test('a late callsign still recognizes an earlier registration or hex label', () => {
+  for (const callsign of ['ABC123', 'HB-AAA']) {
+    const e = { hex: 'ABC123', registration: 'HB-AAA', callsign, at: NOW };
+    assert.equal(spottedIn([e], plane, NOW + 10000), e);
+    assert.equal(sightingOf(e).callsign, null);
+  }
+});
+
+test('two offline tabs keep their own marks until acknowledged', () => {
+  const data = new Map();
+  const storage = () => ({ get length() { return data.size; }, key: (i) => [...data.keys()][i],
+    setItem: (k, v) => data.set(k, v), getItem: (k) => data.get(k), removeItem: (k) => data.delete(k) });
+  const a = logCache('book', storage), b = logCache('book', storage);
+  a.load(); b.load();
+  a.save({ server: [], outbox: [{ op: 'mark', entry: { id: 'a' } }] });
+  b.save({ server: [], outbox: [{ op: 'mark', entry: { id: 'b' } }] });
+  const ids = () => logCache('book', storage).load().outbox.map((o) => o.entry.id);
+  assert.deepEqual(ids(), ['a', 'b']);
+  a.save({ server: [], outbox: [] });
+  assert.deepEqual(ids(), ['b']);
+});
+
+test('rate limited sightings remain pending for retry', async () => {
+  let retry = true;
+  const book = createLogbook({ api: { put: async (e) => {
+    if (retry) throw Object.assign(new Error('busy'), { status: 429 });
+    return e;
+  } }, cache: memory() });
+  book.toggle(plane);
+  await book.send();
+  assert.equal(book.get().pending, 1);
+  retry = false;
+  await book.send();
+  assert.equal(book.get().pending, 0);
+  assert.equal(book.get().log.length, 1);
 });

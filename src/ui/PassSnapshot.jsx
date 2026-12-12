@@ -9,8 +9,11 @@ import { Button, Eyebrow } from './bits.jsx';
 // conditions(pass): optional, the conditions at the time of the pass.
 export function PassSnapshot({ row, log, live, onShow, onClose, conditions, now }) {
   const heading = useRef(null);
-  useEffect(() => { heading.current?.focus(); }, [row.key]);
-  const s = passStory(row.pass, log, now);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.closest('article')?.scrollIntoView({ block: 'center' });
+  }, [row.key]);
+  const s = passStory(row.pass, log, now, row.sighting);
   return (
     <article aria-labelledby="pass-title" className="flex flex-col gap-3 rounded-2xl bg-tint px-4 py-4">
       <header className="flex items-start justify-between gap-3">

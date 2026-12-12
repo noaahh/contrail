@@ -52,6 +52,7 @@ export function CollectionPanel({ log, wide }) {
             </div>
           ))}
         </div>
+        {log.pending > 0 && <p role="status" className="text-sm text-soft">Waiting to sync {log.pending} {log.pending === 1 ? 'change' : 'changes'} with home.</p>}
         {!c.counts.planes && (
           <p className="text-[15px] leading-relaxed">Nothing here yet. When you see a plane for real, open it and press <span className="font-semibold">Spotted it</span>. Each new type becomes a tile here.</p>
         )}
@@ -112,7 +113,7 @@ function Journal({ days, sightings }) {
               <span className="text-sm leading-relaxed text-soft">{d.recap}</span>
             </summary>
             <ol className="flex flex-col gap-2.5 border-t border-line px-3 py-3">{d.sightings.map((s) => (
-              <li key={s.key} className="grid grid-cols-[3.25rem_1fr] gap-2 text-sm">
+              <li key={s.key} className="grid grid-cols-[auto_1fr] gap-2 text-sm">
                 <span className="text-soft tabular-nums">{s.when}</span>
                 <span className="flex flex-col gap-0.5">
                   <span className="flex items-center gap-1.5 text-ink">

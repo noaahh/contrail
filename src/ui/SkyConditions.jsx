@@ -28,7 +28,7 @@ function useUpperAir() {
 // The sky after sunset, for Tonight: how long planes at each height catch the sun, and whether
 // they draw contrails.
 export function SkyConditions() {
-  const home = useStore((s) => s.home), away = useStore((s) => !!s.where?.away);
+  const home = useStore((s) => s.home), away = useStore((s) => !s.where?.atHome);
   const minute = useStore(() => Math.floor(skyNow() / 60000));
   const light = useMemo(() => home && eveningLight(skyNow(), home.lat, home.lon, hhmm), [home, minute]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!light) return null;

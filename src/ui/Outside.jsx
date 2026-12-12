@@ -5,7 +5,7 @@ import { setSetting, store } from '../store.js';
 import { askCompass, compassPossible, guide, watchCompass } from '../orientation.js';
 import { MOTION, motion, pickTarget, timing } from '../outside.js';
 import { landmarkCue } from '../landmarks.js';
-import { height, nextTitle } from '../words.js';
+import { height, lookFor, nextTitle } from '../words.js';
 import { useStore } from './hooks.js';
 import { Button, cx } from './bits.jsx';
 import { Switch } from './Menu.jsx';
@@ -63,7 +63,7 @@ export function Outside({ log, hex }) {
   const { device, status, ask } = useCompass();
   const passes = useStore((s) => s.passes), selected = useStore((s) => s.selected);
   const buzz = useStore((s) => s.settings.buzz);
-  const [first] = useState(() => hex ?? store.get().selectedHex ?? null);
+  const [first] = useState(() => hex ?? store.get().selectedHex ?? store.get().featuredHex ?? null);
   const [pick, setPick] = useState({ pin: first, skipped: [] });
   const { target, then, lost } = pickTarget(pick, passes, selected);
   const lastName = useRef(null);
@@ -72,7 +72,7 @@ export function Outside({ log, hex }) {
   const skip = (h) => setPick((p) => ({ pin: then?.hex ?? null, skipped: [...p.skipped, h] }));
   const thenRow = (
     <div className="flex items-center justify-between gap-3 text-[15px] text-soft">
-      <span className="min-w-0 truncate">{then ? `Then: ${then.t != null ? nextTitle(then) : then.name}` : 'Nothing else coming yet'}</span>
+      <span className="min-w-0 truncate">{then ? `Then: ${then.t != null ? nextTitle(lookFor(then)) : then.name}` : 'Nothing else coming yet'}</span>
       {then && (target || lost) && (
         <button type="button" onClick={() => skip(target?.hex ?? pick.pin)} className="min-h-11 shrink-0 text-white underline">
           {target && !target.leaving && !lost ? 'Skip to it' : 'Next plane'}
@@ -82,7 +82,7 @@ export function Outside({ log, hex }) {
     </div>
   );
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Outside" className="outside safe-top safe-bottom fixed inset-0 z-30 flex flex-col gap-4 overflow-y-auto px-5 pt-5 pb-6">
+    <div role="dialog" aria-modal="true" aria-label="Outside" className="outside fixed inset-0 z-30 flex flex-col gap-3 overflow-y-auto px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div className="flex items-center justify-between">
         <span className="text-[13px] font-medium tracking-[0.1em] text-amber uppercase">Outside</span>
         <button type="button" autoFocus onClick={close} className="min-h-11 rounded-full border border-line px-4 text-sm">Back inside</button>
@@ -114,15 +114,14 @@ export function Outside({ log, hex }) {
 function Guide({ target, device, status, ask, log, thenRow }) {
   const g = guide(device, target.from, target.nowElev);
   const m = motion(target), when = timing(target);
-  // The logbook's current sighting of this plane, where the logbook knows sightings, else any.
-  const spotted = typeof log.spotted === 'function' ? !!log.spotted(target) : log.seen.has(target.hex);
+  const spotted = !!log.spotted(target);
   const cue = useStore((s) => s.where?.atHome && landmarkCue(s.settings.landmarks, target.from, target.nowElev));
   const detail = [g.detail, target.now?.hidden && 'Hidden from here right now'].filter(Boolean).join('. ');
   return (
     <>
       <div>
         <h1 className="text-[26px] leading-tight font-semibold">{target.name}</h1>
-        <p className="mt-1 text-[16px] text-soft">{[target.dest && `To ${target.dest}`, target.elevation != null && !target.leaving && `passes ${height(target.elevation)}`].filter(Boolean).join(', ')}</p>
+        <p className="mt-1 text-[16px] text-soft">{[target.dest && `To ${target.dest}`, target.elevation != null && !target.leaving && `passes ${height(lookFor(target).elevation)}`].filter(Boolean).join(', ')}</p>
       </div>
       <p className="sr-only" aria-live="polite">{`${target.name}. ${g.action}${m ? `, ${MOTION[m]}` : ''}`}</p>
       <div className={cx('rounded-[18px] bg-tint px-5 py-4', g.found && 'ring-2 ring-amber')}>
@@ -135,7 +134,6 @@ function Guide({ target, device, status, ask, log, thenRow }) {
         {detail && <p className="mt-1.5 text-[14px] text-soft">{detail}</p>}
       </div>
       <Dial g={g} device={device} target={target} />
-      <CompassNote status={status} ask={ask} />
       {when && (
         <div className="rounded-[14px] bg-tint px-4 py-3.5">
           <div className="flex items-center justify-between gap-3">
@@ -148,7 +146,8 @@ function Guide({ target, device, status, ask, log, thenRow }) {
       <Button variant="outline" className={cx('min-h-14 rounded-[14px] border-amber text-[17px] text-amber', spotted && 'border-2')} aria-pressed={spotted} onClick={() => log.toggle(target)}>
         {spotted && <Check aria-hidden="true" className="size-5" />}{spotted ? 'Spotted' : 'Spotted it'}
       </Button>
-      {spotted && <p className="-mt-2 text-center text-[14px] text-soft">Saved to your logbook.</p>}
+      {spotted && <p className="-mt-2 text-center text-[14px] text-soft">{log.pending ? 'Waiting to sync with home.' : 'Saved to your logbook.'}</p>}
+      <CompassNote status={status} ask={ask} />
       {thenRow}
     </>
   );
@@ -174,7 +173,7 @@ function Dial({ g, device, target }) {
   const x = 150 + Math.sin(angle) * k, y = 150 - Math.cos(angle) * k;
   const label = [`${g.action}${g.amount ? ` ${g.amount}` : ''}`, g.then].filter(Boolean).join(', ');
   return (
-    <svg role="img" aria-label={label} viewBox="0 0 300 300" className="mx-auto w-full max-w-[260px]">
+    <svg role="img" aria-label={label} viewBox="0 0 300 300" className="mx-auto w-[min(22dvh,220px)] shrink-0">
       <circle cx="150" cy="150" r="138" fill="none" stroke="rgb(255 255 255 / 0.3)" strokeWidth="2" />
       <circle cx="150" cy="150" r="92" fill="none" stroke="rgb(255 255 255 / 0.18)" strokeWidth="1.5" />
       <circle cx="150" cy="150" r="46" fill="none" stroke="rgb(255 255 255 / 0.18)" strokeWidth="1.5" />

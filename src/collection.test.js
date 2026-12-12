@@ -72,7 +72,7 @@ test('tonight: coming up and passed over, in words', () => {
     { hex: 'a', at: NOW - 16 * 60000, callsign: 'SWR1', type: 'BCS3', dist: 600, bearing: 0, maxElev: 70 },
     { hex: 'h3', at: STATS.newTypes[0].first, callsign: 'HBVVA', type: 'PC24', dist: 4000, bearing: 270, maxElev: 9 },
   ];
-  const t = timeline({ passes, history, seen: new Set(['a']), stats: STATS });
+  const t = timeline({ passes, history, log: [history[1]], stats: STATS });
   assert.deepEqual(t.coming[0], { hex: 'x', who: 'Swiss A220 to Geneva', where: 'South east, halfway up', when: '1:38', rare: false, sunlit: false });
   assert.equal(t.coming[1].when, 'about 7 min');
   assert.equal(t.coming[1].rare, true);

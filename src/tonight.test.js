@@ -36,7 +36,7 @@ test('a sighting is a logbook entry during that pass, not just the same aircraft
   assert.ok(sightingOf(PASS, [{ hex: 'abc', at: NOW - 38 * MIN }]));
   assert.equal(sightingOf(PASS, [{ hex: 'abc', at: NOW - 3 * HOUR }]), null);
   assert.equal(sightingOf(PASS, [{ hex: 'xyz', at: PASS.at }]), null);
-  assert.ok(sightingOf(PASS, [{ hex: 'abc' }])); // no time: counts
+  assert.equal(sightingOf(PASS, [{ hex: 'abc' }]), null);
   const later = { ...PASS, at: NOW, firstAt: NOW - 2 * MIN, lastAt: NOW + 2 * MIN };
   const rows = timeline({ history: [later, PASS], log: [{ hex: 'abc', at: NOW - 39 * MIN }] }).passed;
   assert.deepEqual(rows.map((r) => r.sighted), [false, true]);
@@ -67,4 +67,21 @@ test('sky map places north up, east right, zenith in the middle', () => {
   near(skyXY(270, -5, 100), -100, 0); // below the horizon stays on the edge
   assert.equal(mostlyFrom([{ bearing: 300 }, { bearing: 310 }, { bearing: 90 }]), 'north west');
   assert.equal(mostlyFrom([]), null);
+});
+
+test('one mark belongs to the nearest compatible visit, including in the detail view', () => {
+  const at = PASS.at;
+  const history = [8, 1, 0].map((n) => ({ ...PASS, at: at + n * MIN, firstAt: null, lastAt: null }));
+  history[1].callsign = 'SWR99';
+  const log = [{ hex: 'ABC', at: at + MIN, callsign: 'SWR12' }];
+  const rows = timeline({ history, log }).passed;
+  assert.deepEqual(rows.map((r) => r.sighted), [false, false, true]);
+  assert.equal(passStory(rows[0].pass, log, NOW, rows[0].sighting).sighted, false);
+});
+
+test('upcoming points to the clear window when the closest point is hidden', () => {
+  const p = { ...PASS, t: 100, window: { bearing: 140, elevation: 45, best: 72 } };
+  const [row] = timeline({ passes: [p] }).coming;
+  assert.equal(row.where, 'South east, halfway up');
+  assert.equal(row.when, '1:12');
 });

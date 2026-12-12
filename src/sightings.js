@@ -7,10 +7,17 @@
 // longer than this can be marked twice. Tie it to the pass recorder if that ever matters.
 export const ENCOUNTER_MS = 3600000;
 
-const callsignOf = (x) => (x.callsign ?? x.flight)?.trim() || null;
-export function sameEncounter(a, b) {
+// Older cards used a registration or hex as the callsign while waiting for the feed.
+function callsignOf(x) {
+  const name = (x.callsign ?? x.flight)?.trim().toUpperCase();
+  return !name || name === x.registration?.toUpperCase() || name === x.hex?.toUpperCase() ? null : name;
+}
+export function compatibleFlight(a, b) {
   const ca = callsignOf(a), cb = callsignOf(b);
-  return a.hex === b.hex && Math.abs(a.at - b.at) < ENCOUNTER_MS && (!ca || !cb || ca === cb);
+  return a.hex.toLowerCase() === b.hex.toLowerCase() && (!ca || !cb || ca === cb);
+}
+export function sameEncounter(a, b) {
+  return Math.abs(a.at - b.at) < ENCOUNTER_MS && compatibleFlight(a, b);
 }
 
 // Random, so a mark sent twice (a retry after a lost reply) is still one sighting.
@@ -46,6 +53,43 @@ export function withOutbox(server, outbox) {
   return [...list].sort(newest);
 }
 
+// Each pending operation has its own key. A second tab saving its own queue cannot
+// erase an offline mark made in this tab. The last confirmed list is only a cache.
+export function logCache(key, storage = () => localStorage) {
+  const prefix = key + ':pending:';
+  let previous = new Map(), last = 0;
+  const items = (ops) => new Map(ops.map((op) => [prefix + op.key, JSON.stringify(op)]));
+  return {
+    load() {
+      try {
+        const s = storage(), outbox = [];
+        for (let i = 0; i < s.length; i++) {
+          const k = s.key(i);
+          if (k?.startsWith(prefix)) outbox.push(JSON.parse(s.getItem(k)));
+        }
+        outbox.sort((a, b) => a.order - b.order);
+        previous = items(outbox);
+        last = outbox.at(-1)?.order ?? 0;
+        return { server: JSON.parse(s.getItem(key) ?? '[]'), outbox };
+      } catch { return null; }
+    },
+    save({ server, outbox }) {
+      try {
+        const s = storage();
+        for (const op of outbox) if (!op.key) {
+          op.key = newId();
+          op.order = last = Math.max(last + 1, Date.now());
+        }
+        const current = items(outbox);
+        for (const [k, value] of current) if (previous.get(k) !== value) s.setItem(k, value);
+        for (const k of previous.keys()) if (!current.has(k)) s.removeItem(k);
+        previous = current;
+        s.setItem(key, JSON.stringify(server));
+      } catch { /* Private browsing and storage limits can leave only the in-memory copy. */ }
+    },
+  };
+}
+
 const RETRY_MS = 30000;
 
 // The logbook in the browser. Marks and unmarks go into an outbox, kept in storage, and are sent
@@ -64,6 +108,7 @@ export function createLogbook({ api, cache, now = Date.now }) {
       log,
       seen: new Set(log.map((e) => e.hex)),
       spotted: (f) => spottedIn(log, f, now()),
+      pending: outbox.length,
       toggle,
     };
     subs.forEach((fn) => fn());
@@ -78,6 +123,7 @@ export function createLogbook({ api, cache, now = Date.now }) {
 
   function send() {
     sending ??= (async () => {
+      clearTimeout(timer);
       while (outbox.length) {
         const op = outbox[0];
         try {
@@ -93,7 +139,7 @@ export function createLogbook({ api, cache, now = Date.now }) {
           writes++;
         } catch (e) {
           // Offline or the server in trouble: keep it and try again. Refused: it never will be.
-          if (!(e.status >= 400 && e.status < 500)) { clearTimeout(timer); timer = setTimeout(send, RETRY_MS); break; }
+          if (e.status !== 400) { clearTimeout(timer); timer = setTimeout(send, RETRY_MS); break; }
           console.warn('logbook entry refused', e);
         }
         outbox = outbox.filter((o) => o !== op);

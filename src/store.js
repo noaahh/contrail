@@ -41,6 +41,7 @@ export function share(prev, next) {
 
 let snap = {
   mode: 'home', ready: false, error: null, feedError: null, status: null, passes: [], sky: [], selected: null, selectedHex: null,
+  featuredHex: null, // the single pass the phone is showing
   followingHex: null, airports: [], hasAirports: false,
   horizon: 'loading', // 'loading' | 'ready' | 'flat' (no elevation data, drawn flat) | 'none' (switched off)
   view: null,     // { heading, pitch, fov (horizontal), off }: degrees, for the radar disc and the recentre control

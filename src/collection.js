@@ -1,4 +1,4 @@
-// The collection: what you have spotted (the logbook, /api/seen), set against what passes over
+// The collection: what you have spotted (the logbook, /api/sightings), set against what passes over
 // you (the server's pass history, /api/stats), and the story of it: a journal of watching
 // sessions and the places the planes flew between. All plain data in, plain data out.
 import { airlineName, placeName, typeNames } from './names.js';

@@ -96,7 +96,7 @@ function Phone({ log }) {
         <ConditionsPill className="min-w-0 flex-1 truncate text-center" />
         <Button aria-label="Menu" className="ml-auto size-11 shrink-0 px-0" onClick={open('menu')}><MenuIcon className="size-5" /></Button>
       </div>
-      <Pointers compact />
+      {snap !== SNAPS[2] && !full && <Pointers compact />}
       <AmbientNote className="absolute inset-x-6 top-[100px] text-center text-[13px]" />
       <HorizonNote className="absolute inset-x-6 top-[100px] text-center text-[13px]" />
       <MapCredits className="absolute right-3 max-w-[calc(100%-24px)] truncate" style={{ top: 'calc(62px + env(safe-area-inset-top))' }} />
@@ -111,11 +111,11 @@ function Phone({ log }) {
             className="sheet fixed inset-x-0 bottom-0 z-10 flex h-full flex-col rounded-t-[20px] border-t border-line text-ink outline-none">
             <Drawer.Title className="sr-only">{selectedHex ? 'The selected plane' : 'Next over you and sky timeline'}</Drawer.Title>
             <div aria-hidden="true" className="mx-auto mt-2.5 mb-1 h-1 w-10 shrink-0 rounded-full bg-[rgb(255_255_255/0.4)]" />
-            <div className={cx('min-h-0 flex-1 pb-8', snap === SNAPS[0] ? 'overflow-hidden' : 'overflow-y-auto')}>
+            <div key={selectedHex ?? String(snap)} className="min-h-0 flex-1 overflow-y-auto pb-8" style={{ maxHeight: typeof snap === 'number' ? `calc(${snap * 100}dvh - 18px)` : PEEK - 18 }}>
               {selectedHex
                 ? <PlaneCard log={log} />
                 : <div className="px-2">
-                  <NextCard log={log} rows={0} className="!bg-transparent ![backdrop-filter:none]" />
+                  {snap === SNAPS[0] && <NextCard log={log} rows={0} className="!bg-transparent ![backdrop-filter:none]" />}
                   <nav className="mx-2 flex items-center justify-between border-t border-line pt-1" aria-label="Explore">
                     <Button variant="plain" className="px-2" onClick={() => setSnap(snap === SNAPS[0] ? SNAPS[2] : SNAPS[0])}>
                       <History className="size-4 text-amber" aria-hidden="true" />{snap === SNAPS[0] ? 'Sky timeline' : 'Back to sky'}

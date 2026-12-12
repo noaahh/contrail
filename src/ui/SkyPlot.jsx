@@ -29,13 +29,13 @@ export function SkyPlot({ rows, openKey, onPick, fromHome }) {
             <g key={r.key} onClick={() => onPick(r)} className="cursor-pointer">
               <circle cx={p.x} cy={p.y} r="9" fill="transparent" />
               {open && <circle cx={p.x} cy={p.y} r="8" fill="none" stroke="var(--amber)" strokeWidth="1.5" />}
-              <circle cx={p.x} cy={p.y} r={open ? 4.5 : 3} fill={r.sighted || open ? 'var(--amber)' : 'rgb(255 255 255 / 0.85)'} />
+              <circle cx={p.x} cy={p.y} r={open ? 4.5 : 3} fill={r.sighted ? 'var(--amber)' : 'rgb(255 255 255 / 0.85)'} />
             </g>
           );
         })}
       </svg>
       <figcaption className="text-center text-[13px] leading-relaxed text-soft">
-        Each dot is where a plane came closest {fromHome ? 'to home' : 'to you'}. The middle is straight up and the edge is the horizon. Amber ones you spotted.
+        Each dot is where a plane came closest {fromHome ? 'to home' : 'to you'}. The middle is straight up and the edge is the horizon. Amber dots are planes you spotted.
       </figcaption>
     </figure>
   );

@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { store } from '../store.js';
 import { deleteSighting, importSeen, putSighting, readProfile, readSightings, readStats } from '../api.js';
-import { createLogbook } from '../sightings.js';
+import { createLogbook, logCache } from '../sightings.js';
 
 // One slice of the store. A component re-renders only when its slice changes; the store keeps
 // unchanged parts identical between snapshots (store.js share()).
@@ -43,10 +43,7 @@ const logbook = createLogbook({
       try { localStorage.setItem(IMPORTED_KEY, String(Date.now())); } catch {}
     },
   },
-  cache: {
-    load: () => { try { return JSON.parse(localStorage.getItem(BOOK_KEY)); } catch { return null; } },
-    save: (v) => { try { localStorage.setItem(BOOK_KEY, JSON.stringify(v)); } catch {} },
-  },
+  cache: logCache(BOOK_KEY),
 });
 let started = false;
 // log: every sighting, newest first. seen: a Set of every hex ever spotted. spotted(f): the

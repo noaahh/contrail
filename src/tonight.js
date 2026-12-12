@@ -1,7 +1,8 @@
 // Tonight: one timeline of what is coming over you (the scene's passes) and what already passed
 // (the server's history), as rows of plain words. The archive helpers below page through that
 // history a day at a time and tell each recorded pass back, from what the server kept.
-import { aircraftName, countdown, direction, height, km, norm, passWhere } from './words.js';
+import { aircraftName, countdown, direction, height, km, norm, passWhere, lookFor } from './words.js';
+import { compatibleFlight } from './sightings.js';
 import { isRare } from './collection.js';
 
 const HOUR = 3600000, DAY = 24 * HOUR, FT = 0.3048;
@@ -39,12 +40,27 @@ export function hourStrip(passes, slice, now) {
   return out;
 }
 
-// The logbook entry for this very pass: same aircraft, marked while it was near (SIGHT_MS either
-// side of the pass). An entry without a time (an old logbook) counts for every pass of that hex.
-export function sightingOf(h, log = []) {
-  const from = (h.firstAt ?? h.at) - SIGHT_MS, to = (h.lastAt ?? h.at) + SIGHT_MS;
-  return log.find((e) => e.hex === h.hex && (e.at == null || (e.at >= from && e.at <= to))) ?? null;
+// Match each timestamped sighting to just the nearest compatible visit in this archive.
+function matchSightings(history, log) {
+  const visits = new Map(), matches = new Map();
+  for (const h of history) {
+    const hex = h.hex.toLowerCase();
+    if (!visits.has(hex)) visits.set(hex, []);
+    visits.get(hex).push(h);
+  }
+  for (const e of log) {
+    if (!Number.isFinite(e.at)) continue;
+    let best, distance = Infinity;
+    for (const h of visits.get(e.hex.toLowerCase()) ?? []) {
+      if (!compatibleFlight(h, e) || e.at < (h.firstAt ?? h.at) - SIGHT_MS || e.at > (h.lastAt ?? h.at) + SIGHT_MS) continue;
+      const d = Math.abs(e.at - h.at);
+      if (d < distance) { best = h; distance = d; }
+    }
+    if (best && !matches.has(best)) matches.set(best, e);
+  }
+  return matches;
 }
+export const sightingOf = (h, log = []) => matchSightings([h], log).get(h) ?? null;
 
 // Where a closest point sits on the sky map: the zenith in the centre, the horizon at radius r,
 // north up and east to the right, as on the radar disc.
@@ -61,10 +77,9 @@ export function mostlyFrom(passes) {
 }
 
 // passes: store.passes; history: /api/history passes (newest first); log: logbook entries
-// ({ hex, at }), to tell sightings from records; seen: Set of spotted hexes, for callers without
-// times; stats: /api/stats or null.
-export function timeline({ passes = [], history = [], seen = new Set(), log = null, stats = null }) {
-  const coming = passes.map((p) => ({
+// ({ hex, at }), to tell sightings from records. stats: /api/stats or null.
+export function timeline({ passes = [], history = [], log = [], stats = null }) {
+  const coming = passes.map(lookFor).map((p) => ({
     hex: p.hex,
     who: p.dest ? `${p.name} to ${p.dest}` : p.name,
     where: passWhere(p),
@@ -73,16 +88,16 @@ export function timeline({ passes = [], history = [], seen = new Set(), log = nu
     sunlit: !!p.sunlit,
   }));
   const firstSeen = new Map((stats?.newTypes ?? []).map((t) => [t.type, t.first]));
-  const sightings = log ?? [...seen].map((hex) => ({ hex }));
+  const sightings = matchSightings(history, log);
   const passed = history.map((h) => {
     const name = aircraftName({ callsign: h.callsign, airline: h.airline, type: h.type, model: h.model, registration: h.registration });
     const from = h.originCity ?? h.origin, to = h.destinationCity ?? h.destination;
     const route = from && to ? `${from} to ${to}` : null;
-    const sighted = !!sightingOf(h, sightings);
+    const sighted = sightings.has(h);
     const note = sighted ? 'spotted' : firstSeen.get(h.type) === h.at ? 'first time seen' : isRare(h.type, stats) ? 'rare here' : null;
     const where = h.dist < 1500 ? `Overhead, ${Math.round(h.maxElev)}° up` : `${km(h.dist)} ${direction(h.bearing)}, ${height(h.maxElev, true)}`;
     return {
-      key: `${h.hex} ${h.at}`, hex: h.hex, pass: h, sighted,
+      key: `${h.hex} ${h.at}`, hex: h.hex, pass: h, sighted, sighting: sightings.get(h) ?? null,
       who: name, route, where: [route, where, note].filter(Boolean).join(' · '),
       when: hhmm(h.at), note,
     };
@@ -92,8 +107,7 @@ export function timeline({ passes = [], history = [], seen = new Set(), log = nu
 
 // A recorded pass told back in sentences, from the row alone: nothing is replayed or guessed.
 // h: a history row; log: logbook entries; now: epoch ms.
-export function passStory(h, log = [], now = Date.now()) {
-  const sighting = sightingOf(h, log);
+export function passStory(h, log = [], now = Date.now(), sighting = sightingOf(h, log)) {
   const before = !sighting && log.find((e) => e.hex === h.hex);
   const near = h.firstAt && h.lastAt && h.lastAt - h.firstAt >= 60000 ? ` It was near you from ${hhmm(h.firstAt)} to ${hhmm(h.lastAt)}.` : '';
   const up = h.alt != null ? `, flying at ${number.format(Math.round(h.alt / 100) * 100)} m (${number.format(Math.round(h.alt / FT / 100) * 100)} ft)` : '';
