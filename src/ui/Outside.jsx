@@ -72,10 +72,10 @@ export function Outside({ log, hex }) {
   const skip = (h) => setPick((p) => ({ pin: then?.hex ?? null, skipped: [...p.skipped, h] }));
   const thenRow = (
     <div className="flex items-center justify-between gap-3 text-[15px] text-soft">
-      <span className="min-w-0 truncate">{then ? `Then: ${then.t != null ? nextTitle(lookFor(then)) : then.name}` : 'Nothing else coming yet'}</span>
+      <span className="min-w-0 truncate">{then ? (then.t != null ? nextTitle(lookFor(then)) : then.name) : 'Nothing else coming yet'}</span>
       {then && (target || lost) && (
         <button type="button" onClick={() => skip(target?.hex ?? pick.pin)} className="min-h-11 shrink-0 text-white underline">
-          {target && !target.leaving && !lost ? 'Skip to it' : 'Next plane'}
+          {target && !target.leaving && !lost ? 'Switch plane' : 'Next plane'}
         </button>
       )}
       {!then && pick.skipped.length > 0 && <button type="button" onClick={() => setPick({ pin: first, skipped: [] })} className="min-h-11 shrink-0 text-white underline">Back to the first</button>}

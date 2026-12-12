@@ -54,3 +54,13 @@ test('the first clear view may be more than half a minute after closest approach
   assert.ok(keepPass({ t: -35 }, { best: w.best - 135 }, see));
   assert.equal(keepPass({ t: -60 }, { best: 0 }, see), false);
 });
+
+test('a late opening stays listed while visible without retaining ordinary receding planes', () => {
+  const c = { t: -60, bearing: 90, elevation: 56, dist: 2000 };
+  const window = { start: 0, best: 0, end: 42 };
+  const obstructed = (az, el) => el >= 10 && az < 25;
+  assert.equal(keepPass(c, window, obstructed), true);
+  assert.equal(keepPass(c, window, above10), false);
+  assert.equal(keepPass(c, { ...window, end: 0 }, obstructed), false);
+  assert.equal(keepPass(c, null, obstructed), false);
+});
