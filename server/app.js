@@ -1,4 +1,3 @@
-import { createPlaces, parseCodes } from './places.js';
 // The /api/* routes, shared by the production server (server/index.js) and the Vite dev server,
 // and everything behind them: the feed, the lookups, the pass recorder and the store, and the
 // feeds around places away from home (server/visits.js).
@@ -15,6 +14,8 @@ import { adsbdb, createLookup } from './lookup.js';
 import { createPassRecorder } from './passes.js';
 import { createView, ENRICH_MS } from './view.js';
 import { createVisits, placeOf } from './visits.js';
+import { createPlaces, parseCodes } from './places.js';
+import { createUpperAir, upperAirOptions, upperAirRoute } from './upper-air.js';
 import { newId } from '../src/sightings.js';
 
 const DETAILS_PRIO_M = 20000; // aircraft details queue behind the routes of planes this much closer
@@ -183,6 +184,7 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
 
   // [method, path pattern, handler(req, headers, match, url)]
   const routes = [
+    upperAirRoute(createUpperAir(upperAirOptions(config.upperAir), config.location, { fetch })),
     ['GET', /^\/api\/places$/, (req, headers, _, url) => json(req, headers, places(parseCodes(url.searchParams.get('codes'))))],
     ['GET', /^\/api\/config$/, (req, headers) => json(req, headers, publicConfig(config, airports.list()))],
     ['GET', /^\/api\/aircraft$/, (req, headers, _, url) => {

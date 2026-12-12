@@ -37,7 +37,7 @@ export function SkyConditions() {
       <Eyebrow accent>Sky after sunset</Eyebrow>
       <p className="text-sm leading-relaxed text-soft">{light.line}</p>
       {light.sunset != null && <LitChart light={light} />}
-      <Contrails away={away} minute={minute} />
+      {!away && <Contrails minute={minute} />}
     </section>
   );
 }
@@ -49,7 +49,7 @@ function LitChart({ light }) {
   const glow = `linear-gradient(to right, rgb(255 196 107 / 0.22), rgb(255 196 107 / 0.08) ${light.civil}%, transparent ${light.nautical}%)`;
   return (
     <figure className="m-0">
-      <div aria-hidden="true" className="grid grid-cols-[2.75rem_1fr_3rem] items-center gap-x-2 gap-y-2 text-[13px] text-soft tabular-nums">
+      <div aria-hidden="true" className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-2 text-[13px] text-soft tabular-nums">
         <div className="relative col-start-2 h-full rounded-md" style={{ gridRow: `1 / span ${n}`, background: glow }}>
           {light.now != null && <div className="absolute inset-y-0 w-px bg-ink" style={{ left: `${light.now}%` }} />}
         </div>
@@ -73,11 +73,10 @@ function LitChart({ light }) {
   );
 }
 
-function Contrails({ away, minute }) {
+function Contrails({ minute }) {
   const data = useUpperAir();
   const outlook = useMemo(() => (data?.status === 'ok' ? contrailOutlook(data.hours, skyNow(), hhmm) : null), [data, minute]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!data || data.status === 'off') return null;
-  if (away) return <p className="text-[13px] text-soft">The contrail outlook is for home, so it is left out while you are away.</p>;
   if (!outlook) return <p className="text-[13px] text-soft">The contrail outlook is not available right now.</p>;
   return (
     <div className="flex flex-col gap-2 pt-1">

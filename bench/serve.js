@@ -129,6 +129,18 @@ const server = Bun.serve({
       const passes = history.history({ since: +(url.searchParams.get('since') ?? 0), until: +(url.searchParams.get('until') ?? 8.64e15), limit: +(url.searchParams.get('limit') ?? 50) });
       return json(req, { passes: passes.map((p) => ({ ...p, originCity: p.origin === 'ORG' ? 'Origin' : 'Destination', destinationCity: p.destination === 'ORG' ? 'Origin' : 'Destination' })), today: history.stats().totals.today });
     }
+    if (url.pathname === '/api/upper-air') return json(req, { status: 'off' });
+    if (url.pathname === '/api/places') return json(req, { ORG: ROUTES[0].origin, DST: ROUTES[0].destination });
+    if (url.pathname === '/api/sightings') return json(req, history.sightings.list());
+    if (url.pathname.startsWith('/api/sightings/')) {
+      const id = url.pathname.split('/').pop();
+      if (req.method === 'DELETE') { history.sightings.unmark(id); return new Response(null, { status: 204 }); }
+      if (req.method === 'PUT') return json(req, history.sightings.mark({ ...await req.json(), id }));
+    }
+    if (url.pathname.startsWith('/api/profile/')) {
+      const hex = url.pathname.split('/').pop();
+      return json(req, { hex, visits: history.visitsOf(hex) });
+    }
     if (url.pathname === '/api/stats') return json(req, history.stats());
     if (url.pathname.startsWith('/api/seen')) {
       if (req.method === 'DELETE') return new Response(null, { status: 204 });

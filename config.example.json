@@ -1,6 +1,7 @@
 {
   "location": { "lat": 47.3779, "lon": 8.5403, "eyeHeightM": 1.7 },
   "radiusNm": 60,
+  "upperAir": false,
   "blocked": [],
   "elevation": {
     "url": "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp",

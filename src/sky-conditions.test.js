@@ -72,7 +72,7 @@ test('the outlook: now, each level in words, and the next change', () => {
   const o = contrailOutlook(hours, t0 + 10 * 60000, fmt);
   assert.equal(o.kind, 'short');
   assert.equal(o.at, t0);
-  assert.deepEqual(o.levels.map((l) => l.label), ['9.2 km up, \u221238°C, probably no trails', '10 km up,\u221256°C, short trails likely']);
+  assert.deepEqual(o.levels.map((l) => l.label), ['9.2 km up, \u221238°C, probably no trails', '10 km up, \u221256°C, short trails likely']);
   assert.equal(o.later, 'From about 21:00, lasting trails look likely.');
   assert.equal(contrailOutlook([], t0, fmt), null);
   assert.equal(contrailOutlook([{ t: t0 + 5 * hour, levels: lv(-56, 30) }], t0, fmt), null, 'nothing for now yet');

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { actions, store } from '../store.js';
+import { SkyConditions } from './SkyConditions.jsx';
 import { readHistory } from '../api.js';
 import { dayName, daySlice, furthestBack, hourStrip, timeline, todayLine } from '../tonight.js';
 import { conditionsSummary } from '../conditions.js';
@@ -39,7 +40,7 @@ function useHistory(away, back) {
 }
 
 // title: the panel's heading. conditions(pass): optional, rendered in a pass's detail.
-export function TonightPanel({ log, wide, title = 'Tonight', conditions }) {
+export function TonightPanel({ log, wide, title = 'Sky timeline', conditions }) {
   return <Panel title={title} wide={wide}><Timeline log={log} conditions={conditions} /></Panel>;
 }
 
@@ -64,11 +65,20 @@ export function Timeline({ log, conditions }) {
   const sunLine = useTwilight();
   const atHome = useStore((s) => s.where?.atHome ?? true), away = useStore((s) => !!s.where?.away);
   const [back, setBack] = useState(0);
-  const history = useHistory(away, back), st = stats.use();
+  const [tab, setTab] = useState('Upcoming');
+  const history = useHistory(away || tab !== 'History', back), st = stats.use();
   const t = useMemo(() => timeline({ passes, history: history?.passes ?? [], log: log.log, stats: st }), [passes, history, log.log, st]);
   const today = !away && !back && todayLine(st, history?.today);
   return (
     <div className="flex flex-col gap-4 pt-1">
+      <div role="group" aria-label="Timeline view" className="flex rounded-xl bg-tint p-1">
+        {['Upcoming', 'History', 'Light & sky'].map((name) => (
+          <button key={name} type="button" className="min-h-11 flex-1 rounded-lg text-sm text-soft aria-pressed:bg-tint aria-pressed:text-amber"
+            aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>
+        ))}
+      </div>
+      {tab === 'Light & sky' && <SkyConditions />}
+      {tab === 'Upcoming' && <>
       {(summary || sunLine) && <p className="text-sm leading-relaxed text-soft">{[summary, sunLine].filter(Boolean).join(' ')}</p>}
       <Eyebrow accent>Coming up</Eyebrow>
       {t.coming.length
@@ -84,12 +94,15 @@ export function Timeline({ log, conditions }) {
           </li>
         ))}</ul>
         : <p className="text-sm text-soft">Nothing is heading over you in the next 20 minutes.</p>}
+      </>}
+      {tab === 'History' && <>
       <div className="flex items-center gap-2.5 text-xs font-medium tracking-[0.1em] uppercase" role="separator">
         <span className="h-px flex-1 bg-line" />Now {hhmm(skyNow())}<span className="h-px flex-1 bg-line" />
       </div>
       <Eyebrow>{atHome ? 'Passed over you' : 'Passed over home'}</Eyebrow>
       <Archive rows={t.passed} history={history} back={back} setBack={setBack} st={st} log={log} atHome={atHome} conditions={conditions} />
       {today && <p className="mt-2 text-[13px] text-soft">{today}</p>}
+      </>}
     </div>
   );
 }
@@ -97,7 +110,7 @@ export function Timeline({ log, conditions }) {
 // What passed: a day at a time, as a sky map, passes per hour and a list. Any row opens the pass
 // as it was recorded, and it stays open while the list refreshes underneath.
 function Archive({ rows, history, back, setBack, st, log, atHome, conditions }) {
-  const present = useStore((s) => s.sky.map((x) => x.hex).join(' '));
+  const sky = useStore((s) => s.sky);
   const [hour, setHour] = useState(null), [open, setOpen] = useState(null);
   const now = Date.now();
   if (history?.away) return <p className="text-sm text-soft">Passes are recorded over home, so none are listed while you are away.</p>;
@@ -130,7 +143,7 @@ function Archive({ rows, history, back, setBack, st, log, atHome, conditions }) 
               <SkyPlot rows={shown} openKey={open?.key} onPick={setOpen} fromHome={!atHome} />
               <Hours strip={strip} hour={hour} setHour={setHour} now={now} />
               {open && (
-                <PassSnapshot row={open} log={log.log} now={now} live={present.includes(open.hex)} conditions={conditions}
+                <PassSnapshot row={open} log={log.log} now={now} live={sky.some((x) => x.hex === open.hex)} conditions={conditions}
                   onShow={() => pick(open.hex)} onClose={close} />
               )}
               {history.capped && <p className="text-[13px] text-soft">The server sends at most {LIMIT} passes at a time, so earlier ones from this day are not shown.</p>}

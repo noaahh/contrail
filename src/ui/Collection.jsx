@@ -15,7 +15,7 @@ const SESSIONS = 6, MORE = 10; // journal sessions shown at first, and added per
 const known = new Map();
 function usePlaces(codes) {
   const [version, setVersion] = useState(0);
-  const missing = codes.filter((c) => !known.has(c)).join(',');
+  const missing = codes.filter((c) => !known.has(c)).slice(0, 500).join(',');
   useEffect(() => {
     if (!missing) return;
     let live = true;
@@ -42,7 +42,7 @@ export function CollectionPanel({ log, wide }) {
   const where = useMemo(() => destinations(log.log, places), [log.log, places]);
   const week = weekLine(st);
   return (
-    <Panel title="Collection" wide={wide}>
+    <Panel title="Logbook" wide={wide}>
       <div className="flex flex-col gap-4 pt-2">
         <div className="grid grid-cols-3 gap-2.5">
           {[['planes spotted', c.counts.planes], ['aircraft types', c.counts.types], ['airlines', c.counts.airlines]].map(([label, n]) => (
