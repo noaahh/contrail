@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { store } from '../store.js';
-import { importSeen, markSeen, readSeen, readStats, unmarkSeen } from '../api.js';
+import { deleteSighting, importSeen, putSighting, readProfile, readSightings, readStats } from '../api.js';
+import { createLogbook } from '../sightings.js';
 
 // One slice of the store. A component re-renders only when its slice changes; the store keeps
 // unchanged parts identical between snapshots (store.js share()).
@@ -27,33 +28,50 @@ function shared(load, everyMs) {
 }
 export const stats = shared(readStats, 5 * 60000);
 
-// Spotting log: aircraft you marked as spotted, kept by the server (/api/seen). A logbook from
-// before, in this browser's localStorage, is sent to the server once and kept there as it was.
-const LOG_KEY = 'plane-gazing:seen', IMPORTED_KEY = 'plane-gazing:seen-imported';
-const localLog = () => { try { return localStorage.getItem(IMPORTED_KEY) ? [] : JSON.parse(localStorage.getItem(LOG_KEY)) ?? []; } catch { return []; } };
-export function useLog() {
-  const [log, setLog] = useState(localLog);
-  useEffect(() => {
-    const old = localLog();
-    const load = old.length
-      ? importSeen(old).then((r) => { try { localStorage.setItem(IMPORTED_KEY, String(Date.now())); } catch {} return r.seen; })
-      : readSeen();
-    load.then(setLog, (e) => console.warn('logbook unavailable', e));
-  }, []);
-  return useMemo(() => ({
-    log,
-    seen: new Set(log.map((e) => e.hex)),
-    // f: the selected snapshot or a pass row: { hex, callsign, registration, type, aircraft, airline, leg | route }
-    toggle(f) {
-      const had = log.some((e) => e.hex === f.hex);
-      const entry = {
-        hex: f.hex, callsign: f.callsign, registration: f.registration, type: f.type, aircraft: f.aircraft, airline: f.airline,
-        leg: f.leg ?? (f.route?.origin ? `${f.route.origin.code} → ${f.route.destination.code}` : null), at: Date.now(),
-      };
-      setLog(had ? log.filter((e) => e.hex !== f.hex) : [entry, ...log]);
-      (had ? unmarkSeen(f.hex) : markSeen(entry)).then(() => stats.refresh(), (e) => { console.warn('logbook not saved', e); setLog(log); });
+// The logbook: every sighting, kept by the server (/api/sightings), with a copy and the marks
+// not yet sent in localStorage, so it opens and takes marks offline (src/sightings.js).
+// A logbook from before sightings, in localStorage, is sent to the server once.
+const LOG_KEY = 'plane-gazing:seen', IMPORTED_KEY = 'plane-gazing:seen-imported', BOOK_KEY = 'plane-gazing:logbook';
+const logbook = createLogbook({
+  api: {
+    list: readSightings, put: putSighting, remove: deleteSighting,
+    async importOld() {
+      let old = [];
+      try { old = localStorage.getItem(IMPORTED_KEY) ? [] : JSON.parse(localStorage.getItem(LOG_KEY)) ?? []; } catch {}
+      if (!old.length) return;
+      await importSeen(old);
+      try { localStorage.setItem(IMPORTED_KEY, String(Date.now())); } catch {}
     },
-  }), [log]);
+  },
+  cache: {
+    load: () => { try { return JSON.parse(localStorage.getItem(BOOK_KEY)); } catch { return null; } },
+    save: (v) => { try { localStorage.setItem(BOOK_KEY, JSON.stringify(v)); } catch {} },
+  },
+});
+let started = false;
+// log: every sighting, newest first. seen: a Set of every hex ever spotted. spotted(f): the
+// sighting of f's current encounter, or null. toggle(f): mark or take back that one sighting.
+// f: the selected snapshot or a pass row.
+export function useLog() {
+  useEffect(() => {
+    if (started) return;
+    started = true;
+    logbook.load();
+    addEventListener('online', () => logbook.load());
+  }, []);
+  return useSyncExternalStore(logbook.subscribe, logbook.get);
+}
+
+// One aircraft's passes over home: { hex, visits: { count, first, last } }, null while loading.
+export function useProfile(hex) {
+  const [profile, setProfile] = useState(null);
+  useEffect(() => {
+    if (!hex) return;
+    let live = true;
+    readProfile(hex).then((p) => live && setProfile(p), (e) => console.warn(e.message));
+    return () => { live = false; };
+  }, [hex]);
+  return hex && profile?.hex === hex.toLowerCase() ? profile : null;
 }
 
 // What the overlay covers on the sky: the rectangles of its cards, pills and buttons, in the store

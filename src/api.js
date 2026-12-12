@@ -16,7 +16,7 @@ const url = (path) => apiUrl(path, import.meta.env.VITE_API_URL);
 
 async function getJson(path, init) {
   const response = await fetch(url(path), { signal: AbortSignal.timeout(10000), ...init });
-  if (!response.ok) throw new Error(`${path} returned ${response.status}`);
+  if (!response.ok) throw Object.assign(new Error(`${path} returned ${response.status}`), { status: response.status });
   return response.status === 204 ? null : response.json();
 }
 const send = (method, path, body) => getJson(path, {
@@ -31,10 +31,11 @@ export const readFlight = (hex) => getJson(`/api/flight/${encodeURIComponent(hex
 export const readHistory = (limit = 20, since = 0, until) =>
   getJson(`/api/history?limit=${limit}&since=${since}${Number.isFinite(until) ? `&until=${until}` : ''}`);
 export const readStats = () => getJson('/api/stats'); // counts per type, day and hour
-export const readSeen = () => getJson('/api/seen'); // the logbook
-export const markSeen = (entry) => send('PUT', `/api/seen/${encodeURIComponent(entry.hex)}`, entry);
-export const unmarkSeen = (hex) => send('DELETE', `/api/seen/${encodeURIComponent(hex)}`);
-export const importSeen = (list) => send('POST', '/api/seen', list);
+export const readSightings = () => getJson('/api/sightings'); // the logbook, every sighting
+export const putSighting = (s) => send('PUT', `/api/sightings/${encodeURIComponent(s.id)}`, s); // idempotent
+export const deleteSighting = (id) => send('DELETE', `/api/sightings/${encodeURIComponent(id)}`); // this one only
+export const importSeen = (list) => send('POST', '/api/seen', list); // a logbook from before, in localStorage
+export const readProfile = (hex) => getJson(`/api/profile/${encodeURIComponent(hex)}`); // its passes over home
 
 const POLL_MS = 2000; // fallback: /api/aircraft is the server's cached snapshot, so this is cheap
 const SILENT_MS = 35000; // the stream sends a ping every 15 s; nothing for this long means it stalled

@@ -1,8 +1,9 @@
 // What the server keeps between restarts (server/db.js has the schema): the lookup cache, the
-// passes over home, the "seen" logbook, own receiver coverage and a summary per day.
+// passes over home, the logbook of sightings, own receiver coverage and a summary per day.
 // Days and hours are the server's local time (set TZ if the machine runs on UTC).
 import { openDb } from './db.js';
 import { QUIET_MS } from './passes.js';
+import { ENCOUNTER_MS, sameEncounter, sightingOf } from '../src/sightings.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 export const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -115,20 +116,62 @@ export function openStore(dataDir) {
     }));
   }
 
-  // --- the "seen" logbook ---
-  const SEEN = ['hex', 'at', 'callsign', 'registration', 'type', 'aircraft', 'airline', 'leg'];
-  const str = (v) => (typeof v === 'string' && v ? v.slice(0, 200) : null);
-  const seen = {
-    list: () => db.all(`SELECT ${SEEN.join(', ')} FROM seen ORDER BY at DESC`),
-    // replace: false keeps an existing entry (importing an old browser logbook).
-    mark(e, replace = true) {
-      if (typeof e?.hex !== 'string' || !/^[0-9a-f~]{1,10}$/i.test(e.hex)) return false;
-      const at = Number.isFinite(e.at) ? e.at : Date.now();
-      return db.run(`INSERT OR ${replace ? 'REPLACE' : 'IGNORE'} INTO seen (${SEEN.join(', ')}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        e.hex.toLowerCase(), at, ...SEEN.slice(2).map((k) => str(e[k]))).changes > 0;
+  // --- the logbook: one row per sighting, many per aircraft (src/sightings.js) ---
+  const COLS = ['id', 'hex', 'at', 'callsign', 'registration', 'type', 'aircraft', 'airline', 'origin', 'destination', 'origin_city', 'destination_city', 'leg'];
+  const SIGHTING = `id, hex, at, callsign, registration, type, aircraft, airline, origin, destination,
+    origin_city AS originCity, destination_city AS destinationCity, leg`;
+  const str = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 200) : null);
+  const ID = /^[\w-]{1,64}$/, HEX = /^[0-9a-f~]{1,10}$/i;
+  // What the browser sent, checked: null when it is not a sighting.
+  function clean(e, now) {
+    if (typeof e?.hex !== 'string' || !HEX.test(e.hex) || typeof e.id !== 'string' || !ID.test(e.id)) return null;
+    const fields = ['callsign', 'registration', 'type', 'aircraft', 'airline', 'origin', 'destination', 'originCity', 'destinationCity', 'leg'];
+    const at = Number.isFinite(e.at) && e.at > 0 && e.at < now + DAY_MS ? Math.round(e.at) : now;
+    return sightingOf({ ...Object.fromEntries(fields.map((k) => [k, str(e[k])])), hex: e.hex }, at, e.id);
+  }
+  const byId = (id) => db.get(`SELECT ${SIGHTING} FROM sightings WHERE id = ?`, id);
+  const insert = (s, ignore = false) => db.run(`INSERT ${ignore ? 'OR IGNORE ' : ''}INTO sightings (${COLS.join(', ')}) VALUES (${COLS.map(() => '?').join(', ')})`,
+    s.id, s.hex, s.at, s.callsign, s.registration, s.type, s.aircraft, s.airline, s.origin, s.destination, s.originCity, s.destinationCity, s.leg).changes > 0;
+  const list = (hex) => (hex
+    ? db.all(`SELECT ${SIGHTING} FROM sightings WHERE hex = ? ORDER BY at DESC, id`, hex.toLowerCase())
+    : db.all(`SELECT ${SIGHTING} FROM sightings ORDER BY at DESC, id`));
+  const sightings = {
+    list,
+    // Idempotent: the same id again, or another mark of the same encounter (two phones, a retry),
+    // gives back the sighting already kept. null: not a sighting.
+    mark(e, now = Date.now()) {
+      const s = clean(e, now);
+      if (!s) return null;
+      return db.tx(() => {
+        const kept = byId(s.id) ?? db.all(`SELECT ${SIGHTING} FROM sightings WHERE hex = ? AND at > ? AND at < ? ORDER BY at DESC`,
+          s.hex, s.at - ENCOUNTER_MS, s.at + ENCOUNTER_MS).find((x) => sameEncounter(x, s));
+        if (kept) return kept;
+        insert(s);
+        return byId(s.id);
+      });
     },
-    unmark: (hex) => db.run('DELETE FROM seen WHERE hex = ?', hex.toLowerCase()).changes > 0,
+    // This sighting only. The aircraft's other sightings stay.
+    unmark: (id) => db.run('DELETE FROM sightings WHERE id = ?', id).changes > 0,
+
+    // The API before sightings (/api/seen): one entry per aircraft, its latest sighting.
+    latest() {
+      const out = new Map();
+      for (const s of list()) if (!out.has(s.hex)) out.set(s.hex, s);
+      return [...out.values()];
+    },
+    // An old browser logbook entry: one per aircraft, so sent twice it is kept once.
+    importOld(e, now = Date.now()) {
+      const s = typeof e?.hex === 'string' && clean({ ...e, id: `seen-${e.hex.toLowerCase()}` }, now);
+      return !!s && insert(s, true);
+    },
+    unmarkLatest(hex) {
+      const s = db.get('SELECT id FROM sightings WHERE hex = ? ORDER BY at DESC LIMIT 1', hex.toLowerCase());
+      return !!s && sightings.unmark(s.id);
+    },
   };
+
+  // How often an aircraft passed over home, as far back as the history goes: visits, not sightings.
+  const visitsOf = (hex) => db.get('SELECT count(*) AS count, min(at) AS first, max(at) AS last FROM passes WHERE hex = ?', hex.toLowerCase());
 
   // --- retention ---
   function prune(retainDays, now = Date.now()) {
@@ -137,5 +180,5 @@ export function openStore(dataDir) {
     if (retainDays) db.run('DELETE FROM passes WHERE at < ?', now - retainDays * DAY_MS);
   }
 
-  return { db, lookups, recordPass, fillRoute, fillAircraft, history, countDay, stats, heard, heardToday, loadCoverage, saveCoverage, seen, prune, close: () => db.close() };
+  return { db, lookups, recordPass, fillRoute, fillAircraft, history, countDay, stats, heard, heardToday, loadCoverage, saveCoverage, sightings, visitsOf, prune, close: () => db.close() };
 }

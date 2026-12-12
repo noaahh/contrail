@@ -120,19 +120,42 @@ test('passes are recorded from the feed and served by /api/history and /api/stat
   await app.stop();
 });
 
-test('seen logbook endpoints: mark, unmark, one-time import, JSON only', async () => {
+test('sightings endpoints: idempotent PUT, DELETE this one only, profile, JSON only', async () => {
   const { app, get } = setup({ corsOrigins: ['https://web.example'] });
   const send = (method, path, body, type = 'application/json') => get(path, { method, headers: { 'Content-Type': type }, body: JSON.stringify(body) });
-  assert.equal((await send('PUT', '/api/seen/abc123', { callsign: 'SWR8', at: 5 })).status, 200);
-  assert.equal((await send('PUT', '/api/seen/abc123', { callsign: 'SWR8' }, 'text/plain')).status, 415);
-  const imported = await (await send('POST', '/api/seen', [{ hex: 'abc123', callsign: 'OLD', at: 1 }, { hex: 'def456', type: 'A320', at: 2 }])).json();
-  assert.equal(imported.imported, 1);
-  assert.deepEqual(imported.seen.map((e) => [e.hex, e.callsign]), [['abc123', 'SWR8'], ['def456', null]]);
-  assert.equal((await get('/api/seen/abc123', { method: 'DELETE' })).status, 204);
-  assert.deepEqual((await (await get('/api/seen')).json()).map((e) => e.hex), ['def456']);
-  const pre = await get('/api/seen/abc123', { method: 'OPTIONS', headers: { Origin: 'https://web.example' } });
+  const now = Date.now(), DAY = 86400000;
+  const put = (id, e) => send('PUT', `/api/sightings/${id}`, e);
+  const a = await (await put('s1', { hex: 'abc123', callsign: 'SWR8', at: now - DAY })).json();
+  assert.deepEqual([a.id, a.hex, a.callsign], ['s1', 'abc123', 'SWR8']);
+  assert.equal((await (await put('s1', { hex: 'abc123', at: now })).json()).at, now - DAY); // a retry changes nothing
+  assert.equal((await put('s2', { hex: 'abc123', callsign: 'SWR8', at: now })).status, 200);
+  assert.equal((await put('bad id', { hex: 'abc123' })).status, 400);
+  assert.equal((await put('s3', { hex: 'nope!' })).status, 400);
+  assert.equal((await send('PUT', '/api/sightings/s4', { hex: 'abc123' }, 'text/plain')).status, 415);
+  assert.deepEqual((await (await get('/api/sightings')).json()).map((e) => e.id), ['s2', 's1']);
+  assert.equal((await get('/api/sightings/s2', { method: 'DELETE' })).status, 204);
+  assert.equal((await get('/api/sightings/s2', { method: 'DELETE' })).status, 204); // again: still fine
+  assert.deepEqual((await (await get('/api/sightings')).json()).map((e) => e.id), ['s1']);
+  assert.deepEqual(await (await get('/api/profile/ABC123')).json(), { hex: 'abc123', visits: { count: 0, first: null, last: null } });
+  assert.equal((await get('/api/profile/nope!')).status, 404);
+  const pre = await get('/api/sightings/s1', { method: 'OPTIONS', headers: { Origin: 'https://web.example' } });
   assert.equal(pre.status, 204);
   assert.equal(pre.headers.get('access-control-allow-methods'), 'PUT, DELETE');
+  await app.stop();
+});
+
+test('the seen API from before sightings still works for an older build', async () => {
+  const { app, get } = setup();
+  const send = (method, path, body) => get(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  assert.equal((await send('PUT', '/api/seen/abc123', { callsign: 'SWR8', at: 5 })).status, 200);
+  assert.equal((await send('PUT', '/api/seen/abc123', { callsign: 'SWR8', at: 6 })).status, 200); // same encounter: still one
+  const imported = await (await send('POST', '/api/seen', [{ hex: 'abc123', callsign: 'OLD', at: 1 }, { hex: 'def456', type: 'A320', at: 2 }])).json();
+  assert.equal(imported.imported, 2);
+  assert.deepEqual(imported.seen.map((e) => [e.hex, e.callsign]), [['abc123', 'SWR8'], ['def456', null]]); // the latest per aircraft
+  assert.equal((await send('POST', '/api/seen', [{ hex: 'def456', at: 2 }])).status, 200);
+  assert.equal((await (await get('/api/sightings')).json()).length, 3); // imported once
+  assert.equal((await get('/api/seen/abc123', { method: 'DELETE' })).status, 204); // takes back the latest only
+  assert.deepEqual((await (await get('/api/seen')).json()).map((e) => [e.hex, e.callsign]), [['def456', null], ['abc123', 'OLD']]);
   await app.stop();
 });
 
