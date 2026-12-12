@@ -1,3 +1,5 @@
+import { timeoutSignal } from './signal.js';
+
 // The aircraft server. Same origin by default; set VITE_API_URL at build time to host the
 // web app and the Bun server separately (the server then needs CORS_ORIGINS, see server/app.js).
 export function apiUrl(path, origin = '') {
@@ -15,7 +17,7 @@ export function apiUrl(path, origin = '') {
 const url = (path) => apiUrl(path, import.meta.env.VITE_API_URL);
 
 async function getJson(path, init) {
-  const response = await fetch(url(path), { signal: AbortSignal.timeout(10000), ...init });
+  const response = await fetch(url(path), { signal: timeoutSignal(10000), ...init });
   if (!response.ok) throw Object.assign(new Error(`${path} returned ${response.status}`), { status: response.status });
   return response.status === 204 ? null : response.json();
 }

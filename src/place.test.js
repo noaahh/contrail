@@ -89,6 +89,15 @@ test('a new GPS fix replaces the place only when sure and moved', () => {
   expect(nextDevicePlace(null, { lat: 47.39, lon: 8.54, accuracy: 20 }, 5)?.kind).toBe('device');
 });
 
+test('malformed place or eye height falls back to home', () => {
+  for (const bad of [{}, { kind: 'picked' }, { lat: 999, lon: 8 }, 'here']) {
+    const c = standing(config, bad, 'tall');
+    expect(c.location).toEqual(config.location);
+    expect(c.where).toEqual({ atHome: true, away: false, dist: 0 });
+    expect(c.query).toBeNull();
+  }
+});
+
 test('distance from home in words', () => {
   expect(fromHomeText(340)).toBe('340 m from home');
   expect(fromHomeText(2449)).toBe('2.4 km from home');

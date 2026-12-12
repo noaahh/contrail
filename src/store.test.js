@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { share, store } from './store.js';
+import { parseSettings, share, store } from './store.js';
 
 describe('share', () => {
   test('returns the previous value when nothing changed', () => {
@@ -38,5 +38,40 @@ describe('store', () => {
     expect(store.get().airports).toBe(airports);
     expect(store.get().passes).not.toBe(passes);
     off();
+  });
+});
+
+describe('parseSettings', () => {
+  test('keeps valid 0.1.0 settings and fills in newer defaults', () => {
+    const s = parseSettings(JSON.stringify({ minElev: 20, ambient: false, lowPower: true, orient: true, headingOffset: -12, buzz: true }));
+    expect(s).toEqual({
+      landmarks: [], minElev: 20, ambient: false, lowPower: true, orient: true, headingOffset: -12, buzz: true, place: null, eyeHeightM: null,
+    });
+  });
+
+  test('keeps valid place, eye height and landmarks and drops malformed fields', () => {
+    const good = parseSettings(JSON.stringify({
+      place: { kind: 'device', lat: 47.4, lon: 8.5, accuracy: 18, at: 1000 },
+      eyeHeightM: 13.5,
+      landmarks: [{ name: 'Uetliberg', bearing: 245 }, { name: '', bearing: 10 }, { name: 'Bad', bearing: 'north' }],
+    }));
+    expect(good.place).toEqual({ kind: 'device', lat: 47.4, lon: 8.5, accuracy: 18, at: 1000 });
+    expect(good.eyeHeightM).toBe(13.5);
+    expect(good.landmarks).toEqual([{ name: 'Uetliberg', bearing: 245 }]);
+
+    const bad = parseSettings(JSON.stringify({
+      place: { kind: 'picked' }, eyeHeightM: '11', landmarks: null, minElev: 999, ambient: 'yes',
+    }));
+    expect(bad.place).toBeNull();
+    expect(bad.eyeHeightM).toBeNull();
+    expect(bad.landmarks).toEqual([]);
+    expect(bad.minElev).toBe(10);
+    expect(bad.ambient).toBe(true);
+
+    for (const raw of [null, '', '{bad', '"string"', '[]', '42']) {
+      expect(parseSettings(raw)).toEqual({
+        landmarks: [], minElev: 10, ambient: true, lowPower: false, orient: false, headingOffset: 0, buzz: false, place: null, eyeHeightM: null,
+      });
+    }
   });
 });

@@ -21,10 +21,13 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
   if (e.request.mode === 'navigate') {
     // Network first, so a new deploy shows up on the next load; the cached page when offline.
-    e.respondWith(fetch(e.request).catch(() => caches.match('/', { cacheName: CACHE })));
+    e.respondWith(fetch(e.request).catch((err) => caches.open(CACHE).then((c) => c.match('/')).then((hit) => {
+      if (hit) return hit;
+      throw err;
+    })));
     return;
   }
-  e.respondWith(caches.match(e.request, { cacheName: CACHE }).then((hit) => hit || fetch(e.request).then((res) => {
+  e.respondWith(caches.open(CACHE).then((c) => c.match(e.request)).then((hit) => hit || fetch(e.request).then((res) => {
     // Hashed build files never change under the same name, so they are safe to keep.
     if (res.ok && url.pathname.startsWith('/assets/')) {
       const copy = res.clone();

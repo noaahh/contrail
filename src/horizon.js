@@ -111,11 +111,18 @@ export function encodeHorizon(h) {
   return { azStep: h.azStep, ranges: h.bands.map((b) => [b.from, b.to]), data: btoa(s), flat: !!h.flat };
 }
 export function decodeHorizon(e) {
+  if (!e || typeof e !== 'object' || !(typeof e.azStep === 'number' && Number.isFinite(e.azStep) && e.azStep > 0)
+    || !Array.isArray(e.ranges) || !e.ranges.length || typeof e.data !== 'string' || !e.data.length
+    || !e.ranges.every((r) => Array.isArray(r) && r.length === 2 && Number.isFinite(r[0]) && Number.isFinite(r[1]))) {
+    throw new Error('corrupt horizon cache');
+  }
   const bin = atob(e.data), bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  const all = new Int16Array(bytes.buffer), at = new Uint16Array(bytes.buffer), m = e.ranges.length, n = all.length / m / 2;
+  const m = e.ranges.length;
+  if (!bytes.length || bytes.length % (m * 4) !== 0) throw new Error('corrupt horizon cache');
+  const all = new Int16Array(bytes.buffer), at = new Uint16Array(bytes.buffer), n = all.length / m / 2;
   return {
-    azStep: e.azStep, flat: e.flat,
+    azStep: e.azStep, flat: !!e.flat,
     bands: e.ranges.map(([from, to], i) => ({
       from, to, angle: Float32Array.from(all.subarray(i * n, (i + 1) * n), (v) => v / 100), at: at.slice((m + i) * n, (m + i + 1) * n),
     })),

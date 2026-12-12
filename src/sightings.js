@@ -42,13 +42,21 @@ export function sightingOf(f, at = Date.now(), id = newId()) {
 // The sighting of f's current encounter in log (newest first), or null.
 export const spottedIn = (log, f, now = Date.now()) => log.find((e) => sameEncounter(e, { hex: f.hex, callsign: callsignOf(f), at: now })) ?? null;
 
+const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
+const validSighting = (e) => isObj(e) && typeof e.id === 'string' && e.id.length > 0 && typeof e.hex === 'string' && e.hex.length > 0 && typeof e.at === 'number' && Number.isFinite(e.at);
+const validStoredOp = (o) => isObj(o) && (
+  (o.op === 'unmark' && typeof o.id === 'string' && o.id.length > 0)
+  || (o.op === 'mark' && isObj(o.entry) && typeof o.entry.id === 'string' && o.entry.id.length > 0)
+);
+
 const newest = (a, b) => b.at - a.at;
 // The log as it will be once the outbox is sent: marks not yet confirmed shown, unmarks hidden.
 export function withOutbox(server, outbox) {
-  let list = server;
-  for (const o of outbox) {
-    if (o.op === 'unmark') list = list.filter((e) => e.id !== o.id);
-    else if (!list.some((e) => e.id === o.entry.id || sameEncounter(e, o.entry))) list = [o.entry, ...list];
+  let list = Array.isArray(server) ? server.filter(validSighting) : [];
+  for (const o of Array.isArray(outbox) ? outbox : []) {
+    if (!isObj(o)) continue;
+    if (o.op === 'unmark' && typeof o.id === 'string') list = list.filter((e) => e.id !== o.id);
+    else if (o.op === 'mark' && validSighting(o.entry) && !list.some((e) => e.id === o.entry.id || sameEncounter(e, o.entry))) list = [o.entry, ...list];
   }
   return [...list].sort(newest);
 }
@@ -61,17 +69,31 @@ export function logCache(key, storage = () => localStorage) {
   const items = (ops) => new Map(ops.map((op) => [prefix + op.key, JSON.stringify(op)]));
   return {
     load() {
+      let s;
+      try { s = storage(); } catch { return null; }
+      if (!s) return null;
+      const outbox = [], bad = [];
       try {
-        const s = storage(), outbox = [];
         for (let i = 0; i < s.length; i++) {
           const k = s.key(i);
-          if (k?.startsWith(prefix)) outbox.push(JSON.parse(s.getItem(k)));
+          if (!k?.startsWith(prefix)) continue;
+          try {
+            const op = JSON.parse(s.getItem(k));
+            if (validStoredOp(op)) outbox.push(op);
+            else bad.push(k);
+          } catch { bad.push(k); }
         }
-        outbox.sort((a, b) => a.order - b.order);
-        previous = items(outbox);
-        last = outbox.at(-1)?.order ?? 0;
-        return { server: JSON.parse(s.getItem(key) ?? '[]'), outbox };
       } catch { return null; }
+      for (const k of bad) { try { s.removeItem(k); } catch {} }
+      outbox.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      previous = items(outbox);
+      last = outbox.at(-1)?.order ?? 0;
+      let server = [];
+      try {
+        const parsed = JSON.parse(s.getItem(key) ?? '[]');
+        if (Array.isArray(parsed)) server = parsed.filter(validSighting);
+      } catch {}
+      return { server, outbox };
     },
     save({ server, outbox }) {
       try {

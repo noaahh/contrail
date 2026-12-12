@@ -13,8 +13,42 @@ const DEFAULTS = {
   place: null,      // where this device stands, place.js: null (home) or { kind: 'device' | 'picked', lat, lon }
   eyeHeightM: null, // m above the ground here; null: config.json's
 };
+const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
+const finite = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+const cleanPlace = (p) => {
+  if (!isObj(p) || (p.kind !== 'device' && p.kind !== 'picked')) return null;
+  if (!finite(p.lat, -90, 90) || !finite(p.lon, -180, 180)) return null;
+  return {
+    kind: p.kind, lat: p.lat, lon: p.lon,
+    ...(finite(p.accuracy, 0, Infinity) && { accuracy: p.accuracy }),
+    ...(finite(p.at, 0, Infinity) && { at: p.at }),
+  };
+};
+const cleanLandmarks = (list) => (Array.isArray(list) ? list
+  .filter((p) => isObj(p) && typeof p.name === 'string' && p.name.trim() && typeof p.bearing === 'number' && Number.isFinite(p.bearing))
+  .map((p) => ({ name: p.name.trim(), bearing: ((p.bearing % 360) + 360) % 360 })) : []);
+
+// Keeps valid fields from older or partial stored settings and drops corrupt ones back to defaults.
+export function parseSettings(raw, fallback = DEFAULTS) {
+  let v = raw;
+  if (typeof raw === 'string') {
+    try { v = JSON.parse(raw); } catch { return { ...fallback }; }
+  }
+  if (!isObj(v)) return { ...fallback };
+  return {
+    landmarks: cleanLandmarks(v.landmarks),
+    minElev: finite(v.minElev, 0, 90) ? v.minElev : fallback.minElev,
+    ambient: typeof v.ambient === 'boolean' ? v.ambient : fallback.ambient,
+    lowPower: typeof v.lowPower === 'boolean' ? v.lowPower : fallback.lowPower,
+    orient: typeof v.orient === 'boolean' ? v.orient : fallback.orient,
+    headingOffset: finite(v.headingOffset, -180, 180) ? v.headingOffset : fallback.headingOffset,
+    buzz: typeof v.buzz === 'boolean' ? v.buzz : fallback.buzz,
+    place: cleanPlace(v.place),
+    eyeHeightM: finite(v.eyeHeightM, 0, 500) ? v.eyeHeightM : fallback.eyeHeightM,
+  };
+}
 const load = (key, fallback) => {
-  try { return { ...fallback, ...JSON.parse(localStorage.getItem(key)) }; } catch { return fallback; }
+  try { return parseSettings(localStorage.getItem(key), fallback); } catch { return { ...fallback }; }
 };
 
 // Structural sharing: `next` with every part that equals the matching part of `prev` replaced by

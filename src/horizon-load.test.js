@@ -24,3 +24,12 @@ test('the single horizon kept before still counts', async () => {
   const h = await loadHorizon(at(47.3779, 8.5403), geoid, { storage: store(entry(47.3779, 8.5403, 410)) });
   expect(h.ground).toBe(410);
 });
+
+test('a corrupt cached horizon is discarded instead of returned', async () => {
+  const bad = [{ id: idOf(47.3779, 8.5403), ground: 410, horizon: { azStep: 0.25, ranges: [], data: '' } }];
+  const ac = new AbortController();
+  ac.abort();
+  const h = await loadHorizon(at(47.3779, 8.5403), geoid, { storage: store(bad), signal: ac.signal });
+  expect(h.state).toBe('flat');
+  expect(h.horizon.bands.length).toBeGreaterThan(0);
+});

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiUrl } from '../api.js';
+import { timeoutSignal } from '../signal.js';
 import { contrailOutlook, eveningLight } from '../sky-conditions.js';
 import { skyNow } from '../clock.js';
 import { useStore } from './hooks.js';
@@ -14,7 +15,7 @@ function useUpperAir() {
   const [data, setData] = useState(null);
   useEffect(() => {
     let alive = true;
-    const load = () => fetch(apiUrl('/api/upper-air', import.meta.env.VITE_API_URL), { signal: AbortSignal.timeout(10000) })
+    const load = () => fetch(apiUrl('/api/upper-air', import.meta.env.VITE_API_URL), { signal: timeoutSignal(10000) })
       .then((r) => (r.ok ? r.json() : { status: r.status === 404 ? 'off' : 'unavailable' }))
       .catch(() => ({ status: 'unavailable' }))
       .then((d) => alive && setData(d));

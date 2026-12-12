@@ -72,3 +72,9 @@ test('the cache form keeps angles to a hundredth of a degree', () => {
   for (const az of [12.3, 99.489, 180.858]) expect(Math.abs(skylineAt(back, az) - skylineAt(horizon, az))).toBeLessThan(0.006);
   expect([...back.bands[3].at]).toEqual([...horizon.bands[3].at]);
 });
+
+test('decodeHorizon rejects corrupt cache payloads', () => {
+  for (const bad of [null, {}, { azStep: 0.25, ranges: [], data: '' }, { azStep: 0, ranges: [[0, 10]], data: 'AAAA' }, { azStep: 0.25, ranges: [[0, 10]], data: 'AA==' }]) {
+    expect(() => decodeHorizon(bad)).toThrow();
+  }
+});
