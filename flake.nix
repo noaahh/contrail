@@ -13,8 +13,8 @@
         "aarch64-darwin"
       ];
       forAllSystems = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
-      # No release tags yet: the commit tells deployed builds apart.
-      version = "0.1.0+${self.shortRev or self.dirtyShortRev or "dirty"}";
+      # Include the commit to distinguish builds between releases.
+      version = "0.2.0+${self.shortRev or self.dirtyShortRev or "dirty"}";
     in
     {
       packages = forAllSystems (pkgs: rec {

@@ -13,13 +13,28 @@ It started on a balcony in the evening, wondering what was flying over.
 - Draws your real sky: the colour from the sun, the moon in its phase, the stars where they are, and your own horizon worked out from elevation data.
 - Puts every plane at its true bearing and height, with a contrail behind it and its lights on after dusk.
 - Says it in plain words: "Iberia A319 in 3:41, from the south west, about halfway up the sky. Madrid bound."
-- Tells you what comes next, what passed tonight, and keeps a collection of what you have spotted.
+- Highlights a pass worth watching and keeps a timeline of what flew over home.
+- Records each sighting in your logbook, with spotting sessions and a diagram of the routes you saw.
 - Has a mode for standing outside with your phone: which way to turn, how far to look up, a countdown.
 - Opens a simple live map when you want the overview.
 
 | One plane | Night | Map |
 |---|---|---|
 | ![A selected plane with its card and its path across the sky](docs/screenshots/plane.png) | ![The night sky with planes drawn as their lights](docs/screenshots/sky-night.png) | ![The live map with planes, their names and the airports](docs/screenshots/map.png) |
+
+## Watching from the balcony
+
+Tap a plane to see its route, earlier sightings and recorded visits. Choose `Find this plane` to keep following it outside. On a phone, `I'm outside` opens the featured plane. To get directions relative to a landmark, centre it in the sky view and open `Menu` → `Where you stand` → `Landmarks at home`. Check the bearing and give it a name. Landmarks stay on that device.
+
+`Sky timeline` has three views.
+
+- `Upcoming` gives the best projected time and direction to look. The app samples a straight track against your terrain, blocked sectors and minimum elevation. Turns, clouds and gaps in coverage can change what you see.
+- `History` shows recorded passes over home. Pick a day, filter by hour and tap a dot or row for the closest recorded position. The archive browses up to 30 days back and shows the latest 500 passes per page. Today's page includes at least the last 12 hours.
+- `Light & sky` estimates when planes at different heights enter Earth's shadow. Enable `upperAir` for an optional contrail outlook.
+
+`Spotted it` adds a sighting. Tap again to undo that sighting. Marks of the same aircraft within an hour count as one encounter unless the flight changes. The shared logbook groups sightings into sessions with a 45-minute gap. Its route diagram uses cached airport coordinates from automatic airport discovery. Unknown airports keep their codes.
+
+On first start the server copies earlier marks to the new sightings table and retains the old table. Back up your data directory before upgrading. An older server will only see the old table. Use one server version at a time. Browsers cache the shared logbook locally and retry pending changes when back online.
 
 ## Run it
 
@@ -46,7 +61,10 @@ Everything lives in `config.json`. Only the location is required.
 | `sources` | Where planes come from, see below | adsb.lol |
 | `elevation` | Terrain tiles for your horizon | Mapterhorn |
 | `map` | Map style, or `null` for no streets | OpenFreeMap |
+| `upperAir` | Enable the estimated contrail outlook for home | `false` |
 | `history` | What counts as a pass over you and how long passes are kept | 8 km, kept forever |
+
+With `"upperAir": true`, the server requests pressure-level weather from [Open-Meteo](https://open-meteo.com/) for the home coordinates rounded to a 0.25° grid. It never uses the phone's location for this request. A compatible self-hosted forecast endpoint can be configured with `"upperAir": { "url": "https://weather.example/v1/forecast" }`. The estimate assumes humidity relative to liquid water and typical engine efficiency. Actual trails can differ.
 
 ## Where you stand
 
