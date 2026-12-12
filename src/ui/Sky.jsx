@@ -3,6 +3,7 @@ import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LocateFix
 import { actions, store } from '../store.js';
 import { countdown, nextSentence, nextTitle, passWhere } from '../words.js';
 import { conditions } from '../conditions.js';
+import { skyNow } from '../clock.js';
 import { pointerWords } from '../view.js';
 import { isRare } from '../collection.js';
 import { stats, useStore } from './hooks.js';
@@ -77,7 +78,7 @@ const PassRow = memo(function PassRow({ hex }) {
 
 // One sentence about why the traffic is where it is. Hidden without airports or weather.
 export function ConditionsPill({ className }) {
-  const line = useStore((s) => conditions(s.airports, { hour: new Date().getHours() }));
+  const line = useStore((s) => conditions(s.airports, { hour: new Date(skyNow()).getHours() }));
   if (!line) return null;
   return (
     <button type="button" onClick={() => store.set({ panel: 'menu', menuSection: 'weather' })}

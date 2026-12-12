@@ -177,8 +177,9 @@ export function drawBearingMark(ctx, cam, bearing, shift) {
   ctx.beginPath(); ctx.moveTo(p.x, y - 1); ctx.lineTo(p.x - 5, y - 9); ctx.lineTo(p.x + 5, y - 9); ctx.fill();
 }
 
-// A quiet marker where an airport lies on the horizon: a short stem and its name, small.
-export function drawAirportMark(ctx, cam, { az, el, name }) {
+// A quiet marker where an airport lies on the horizon: a short stem and its name, small. taken:
+// the [left, right] of names already drawn; a name that would run into one is left out, the stem stays.
+export function drawAirportMark(ctx, cam, { az, el, name }, taken = []) {
   const p = project(cam, ...dirOf(az, el), {});
   if (!p.ok || p.x < 0 || p.x > cam.width || p.y < 0 || p.y > cam.height) return;
   ctx.save();
@@ -186,10 +187,14 @@ export function drawAirportMark(ctx, cam, { az, el, name }) {
   ctx.fillStyle = INK;
   ctx.fillRect(p.x - 0.5, p.y - 10, 1, 8);
   ctx.font = '500 11px "Inter Variable", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.shadowColor = 'rgba(5, 8, 16, 0.8)';
-  ctx.shadowBlur = 4;
-  ctx.fillText(name, p.x, p.y - 14);
+  const half = ctx.measureText(name).width / 2 + 8, l = p.x - half, r = p.x + half;
+  if (!taken.some(([a, b]) => l < b && r > a)) {
+    taken.push([l, r]);
+    ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(5, 8, 16, 0.8)';
+    ctx.shadowBlur = 4;
+    ctx.fillText(name, p.x, p.y - 14);
+  }
   ctx.restore();
 }
 
@@ -274,8 +279,9 @@ export function drawPlane(ctx, s) {
       ctx.drawImage(l.red, -s.size * 0.42 - g / 2, s.size * 0.12 - g / 2, g, g);
       ctx.drawImage(l.green, s.size * 0.42 - g / 2, s.size * 0.12 - g / 2, g, g);
       ctx.drawImage(l.white, -g * 0.35, s.size * 0.45 - g * 0.35, g * 0.7, g * 0.7);
-      if (s.landing) { const L = Math.max(14, s.size * 0.9); ctx.drawImage(l.landing, -L / 2, -s.size * 0.45 - L / 2, L, L); }
-      if (s.strobe) { const S = Math.max(16, s.size * 1.1); ctx.drawImage(l.strobe, -S / 2, -S / 2, S, S); }
+      // Lights stay small as the plane grows: a near plane is a shape with lights on it, not a glare.
+      if (s.landing) { const L = Math.min(18, Math.max(9, s.size * 0.45)); ctx.drawImage(l.landing, -L / 2, -s.size * 0.45 - L / 2, L, L); }
+      if (s.strobe) { const S = Math.min(22, Math.max(11, s.size * 0.6)); ctx.drawImage(l.strobe, -S / 2, -S / 2, S, S); }
     }
   } else {
     ctx.scale(k, k); ctx.translate(-11.5, -12);

@@ -19,7 +19,7 @@ It started on a balcony in the evening, wondering what was flying over.
 
 | One plane | Night | Map |
 |---|---|---|
-| ![A selected plane with its card and its path across the sky](docs/screenshots/plane.png) | ![The night sky with planes drawn as their lights](docs/screenshots/sky-night.png) | ![The live map with planes, labels and a selected flight](docs/screenshots/map.png) |
+| ![A selected plane with its card and its path across the sky](docs/screenshots/plane.png) | ![The night sky with planes drawn as their lights](docs/screenshots/sky-night.png) | ![The live map with planes, their names and the airports](docs/screenshots/map.png) |
 
 ## Run it
 
@@ -32,6 +32,23 @@ bun run build && bun start           # http://localhost:5173
 ```
 
 No accounts and no API keys. Open it on your phone over your network and add it to the home screen.
+
+## Settings
+
+Everything lives in `config.json`. Only the location is required.
+
+| Key | What it does | Default |
+|---|---|---|
+| `location` | `lat`, `lon`, and `eyeHeightM` for how high above the ground you stand, e.g. 11 on a third floor balcony | 1.7 m |
+| `radiusNm` | How far out planes are shown | 60 |
+| `blocked` | Parts of your sky that a building or trees hide, as `[fromDeg, toDeg, belowDeg]` | none |
+| `airports` | Airports and runways nearby, found automatically, or listed by hand | nearest 4 within 40 nm |
+| `sources` | Where planes come from, see below | adsb.lol |
+| `elevation` | Terrain tiles for your horizon | Mapterhorn |
+| `map` | Map style, or `null` for no streets | OpenFreeMap |
+| `history` | What counts as a pass over you and how long passes are kept | 8 km, kept forever |
+
+Contrail is made to run at home on your own network. It has no logins, so do not put it on the open internet as it is.
 
 ## Your own receiver
 

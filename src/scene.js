@@ -482,7 +482,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
       if (moon.apparent[1] > -1) draw.drawMoon(hctx, cam, moon, sunDir, dark);
       draw.drawHills(hctx, cam, horizon, sky, phase);
       draw.drawBlocked(hctx, cam, BLOCKED, sky);
-      for (const ap of airportMarks()) draw.drawAirportMark(hctx, cam, ap);
+      const names = []; for (const ap of airportMarks()) draw.drawAirportMark(hctx, cam, ap, names);
       const { top = 0, bottom = 0 } = store.get().insets;
       compassShift = draw.drawCompass(hctx, cam, { lo: top + 40, hi: H - bottom - 8, avoid: [store.get().discRect].filter(Boolean) });
     }
@@ -499,8 +499,8 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
         const v = obs.toEnu(lat, lon, ground), hd = Math.hypot(v[0], v[1]);
         if (hd > 60000 || hd < 1500) return [];
         const az = azOf(v[0], v[1]);
-        return [{ az, el: Math.max(skylineAt(horizon, az, hd), elOf(...v)) + 0.2, name: ap.name }];
-      });
+        return [{ az, el: Math.max(skylineAt(horizon, az, hd), elOf(...v)) + 0.2, name: ap.name, hd }];
+      }).sort((a, b) => a.hd - b.hd); // the nearest keeps its name where two would collide
       return apMarks;
     }
 
