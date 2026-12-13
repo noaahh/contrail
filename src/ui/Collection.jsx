@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Star } from 'lucide-react';
 import { apiUrl } from '../api.js';
+import { timeoutSignal } from '../signal.js';
 import { collection, destinations, fit, journal, legCodes, weekLine } from '../collection.js';
 import { stats } from './hooks.js';
 import { Eyebrow } from './bits.jsx';
@@ -19,7 +20,7 @@ function usePlaces(codes) {
   useEffect(() => {
     if (!missing) return;
     let live = true;
-    fetch(apiUrl(`/api/places?codes=${missing}`, import.meta.env.VITE_API_URL), { signal: AbortSignal.timeout(10000) })
+    fetch(apiUrl(`/api/places?codes=${missing}`, import.meta.env.VITE_API_URL), { signal: timeoutSignal(10000) })
       .then((r) => { if (!r.ok) throw new Error(`/api/places returned ${r.status}`); return r.json(); })
       .then((found) => {
         for (const c of missing.split(',')) known.set(c, found?.[c] ?? null);

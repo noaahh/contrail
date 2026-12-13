@@ -156,3 +156,25 @@ test('rate limited sightings remain pending for retry', async () => {
   assert.equal(book.get().pending, 0);
   assert.equal(book.get().log.length, 1);
 });
+
+test('corrupt logbook or pending entries are discarded without breaking startup', () => {
+  const data = new Map([
+    ['book', '{}'],
+    ['book:pending:badjson', '{not json'],
+    ['book:pending:badop', JSON.stringify({ op: 'mark' })],
+    ['book:pending:good', JSON.stringify({ key: 'good', order: 1, op: 'mark', entry: sightingOf(plane, NOW, 'ok1') })],
+  ]);
+  const storage = () => ({
+    get length() { return data.size; },
+    key: (i) => [...data.keys()][i],
+    setItem: (k, v) => data.set(k, v),
+    getItem: (k) => data.get(k) ?? null,
+    removeItem: (k) => data.delete(k),
+  });
+  const cache = logCache('book', storage);
+  const book = createLogbook({ api: { list: async () => [], put: async (e) => e, remove: async () => {} }, cache, now: () => NOW });
+  assert.equal(book.get().log.length, 1);
+  assert.equal(book.get().log[0].id, 'ok1');
+  assert.equal(data.has('book:pending:badjson'), false);
+  assert.equal(data.has('book:pending:badop'), false);
+});

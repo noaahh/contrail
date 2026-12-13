@@ -4,6 +4,7 @@ import { setSetting, store } from './store.js';
 import { readConfig, readFlight, watchAircraft } from './api.js';
 import { startScene } from './scene.js';
 import { locate, nextDevicePlace, sceneKey, standing } from './place.js';
+import { anySignal } from './signal.js';
 import './index.css';
 
 // Owns one scene per mount. React StrictMode and Fast Refresh remount it, so the abort
@@ -25,7 +26,7 @@ export default function PlaneGazing() {
       key = sceneKey(c);
       scene?.abort();
       scene = new AbortController();
-      const signal = AbortSignal.any([controller.signal, scene.signal]);
+      const signal = anySignal([controller.signal, scene.signal]);
       store.set({ ready: false, feedError: null, selected: null, selectedHex: null, passes: [], sky: [] });
       startScene({
         config: c,

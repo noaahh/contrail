@@ -18,10 +18,17 @@ export async function loadHorizon(config, geoid, { storage = globalThis.localSto
   let kept = [];
   try {
     const v = JSON.parse(storage?.getItem(KEY) ?? 'null');
-    kept = Array.isArray(v) ? v : v ? [v] : []; // one entry before several were kept
-    const hit = kept.find((k) => k?.id === id);
-    if (hit) return { ground: hit.ground + toEllipsoid, horizon: decodeHorizon(hit.horizon), state: 'ready' };
-  } catch {}
+    const raw = Array.isArray(v) ? v : v ? [v] : []; // one entry before several were kept
+    kept = raw.filter((k) => k && typeof k === 'object' && typeof k.id === 'string' && typeof k.ground === 'number' && Number.isFinite(k.ground) && k.horizon && typeof k.horizon === 'object');
+    const hit = kept.find((k) => k.id === id);
+    if (hit) {
+      try {
+        return { ground: hit.ground + toEllipsoid, horizon: decodeHorizon(hit.horizon), state: 'ready' };
+      } catch {
+        kept = kept.filter((k) => k !== hit);
+      }
+    }
+  } catch { kept = []; }
   // location.alt is above sea level; the tiles may count from the ellipsoid.
   const msg = { lat, lon, eyeHeightM, ground: alt == null ? null : alt + N - toEllipsoid, source: src };
   let r;

@@ -14,7 +14,7 @@
       ];
       forAllSystems = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
       # Include the commit to distinguish builds between releases.
-      version = "0.2.0+${self.shortRev or self.dirtyShortRev or "dirty"}";
+      version = "0.2.1+${self.shortRev or self.dirtyShortRev or "dirty"}";
     in
     {
       packages = forAllSystems (pkgs: rec {

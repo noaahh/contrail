@@ -37,7 +37,10 @@ const logbook = createLogbook({
     list: readSightings, put: putSighting, remove: deleteSighting,
     async importOld() {
       let old = [];
-      try { old = localStorage.getItem(IMPORTED_KEY) ? [] : JSON.parse(localStorage.getItem(LOG_KEY)) ?? []; } catch {}
+      try {
+        const parsed = localStorage.getItem(IMPORTED_KEY) ? [] : JSON.parse(localStorage.getItem(LOG_KEY));
+        if (Array.isArray(parsed)) old = parsed;
+      } catch {}
       if (!old.length) return;
       await importSeen(old);
       try { localStorage.setItem(IMPORTED_KEY, String(Date.now())); } catch {}

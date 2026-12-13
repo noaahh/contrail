@@ -24,18 +24,20 @@ const nearHomeM = (config) => (config.nearHomeNm ?? config.radiusNm / 4) * NM;
 // away, else null.
 export function standing(config, place, eyeHeightM = null) {
   const home = config.location;
-  const eye = eyeHeightM ?? home.eyeHeightM;
-  const dist = place ? distance(home, place) : 0;
+  const eye = typeof eyeHeightM === 'number' && Number.isFinite(eyeHeightM) && eyeHeightM >= 0 && eyeHeightM <= 500 ? eyeHeightM : home.eyeHeightM;
+  const p = place && typeof place === 'object' && typeof place.lat === 'number' && typeof place.lon === 'number'
+    && Number.isFinite(place.lat) && Number.isFinite(place.lon) && Math.abs(place.lat) <= 90 && Math.abs(place.lon) <= 180 ? place : null;
+  const dist = p ? distance(home, p) : 0;
   const atHome = dist < AT_HOME_M, away = dist > nearHomeM(config);
   return {
     ...config,
-    location: atHome ? { ...home, eyeHeightM: eye } : { lat: place.lat, lon: place.lon, alt: null, eyeHeightM: eye },
+    location: atHome ? { ...home, eyeHeightM: eye } : { lat: p.lat, lon: p.lon, alt: null, eyeHeightM: eye },
     // The houses and trees in `blocked` stand around home; elsewhere the sky is open.
     blocked: atHome ? config.blocked : [],
     // Away, the airports come from the server's watch of that place.
     airports: away ? [] : config.airports,
     where: { atHome, away, dist: Math.round(dist) },
-    query: away ? { lat: round(place.lat), lon: round(place.lon) } : null,
+    query: away ? { lat: round(p.lat), lon: round(p.lon) } : null,
   };
 }
 
