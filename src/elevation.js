@@ -34,10 +34,15 @@ export function tilesAround(lat, lon, radiusM, z) {
 // Decoded tiles by "z/x/y" -> height (above the source's datum) at a point, from the finest of
 // `levels` that has it. NaN where none does.
 export function createSampler(tiles, levels) {
+  // The last tile looked up per level: a ray stays in one tile for many samples, so most skip the key.
+  const last = {};
   return (lat, lon, z0 = levels[0]) => {
     for (const z of levels) {
       if (z > z0) continue;
-      const t = tileAt(lon, lat, z), d = tiles.get(`${z}/${t.x}/${t.y}`);
+      const t = tileAt(lon, lat, z);
+      let c = last[z];
+      if (c?.x !== t.x || c.y !== t.y) c = last[z] = { x: t.x, y: t.y, d: tiles.get(`${z}/${t.x}/${t.y}`) };
+      const d = c.d;
       if (d) return sampleAt(d.heights, d.size, t.u * d.size - 0.5, t.v * d.size - 0.5);
     }
     return NaN;

@@ -43,6 +43,7 @@ test('tiles around a place cover the circle, and the sampler takes the finest le
   assert.equal(at(47.3779, 8.5403), 408);
   assert.equal(at(47.3779, 8.5403, 9), 500);
   assert.ok(Number.isNaN(at(10, 10)));
+  assert.equal(at(47.3779, 8.5403), 408); // back in the first tile after another
 });
 
 // A fake tile server: flat ground at 400 m everywhere, one tile missing (404), one failing.
