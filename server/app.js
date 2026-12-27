@@ -17,6 +17,7 @@ import { createVisits, placeOf } from './visits.js';
 import { createPlaces, parseCodes } from './places.js';
 import { createUpperAir, upperAirOptions, upperAirRoute } from './upper-air.js';
 import { newId } from '../core/sightings.js';
+import { createOverhead } from './overhead.js';
 
 const DETAILS_PRIO_M = 20000; // aircraft details queue behind the routes of planes this much closer
 const BACKFILL_MS = 12 * 3600000;
@@ -121,6 +122,9 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
   });
   const homeView = createView({ feed, enrich, heartbeatMs, minPushMs });
 
+  // --- what is coming over home ---
+  const overhead = createOverhead({ config, fetch, aircraft: (now) => { const s = feed.snapshot(now); return { ac: enrich(s.ac), sources: s.sources }; } });
+
   // --- places away from home: one public source each, no passes, stats or coverage ---
   // The first adsb-api source in config.json, or adsb.lol when there is none (only a receiver).
   const visitDef = { ...(config.sources.find((s) => s.kind === 'adsb-api') ?? { ...SOURCE_KINDS['adsb-api'], kind: 'adsb-api', id: 'adsb.lol' }), own: false, whenIdle: 'pause' };
@@ -205,6 +209,13 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
       hex = hex.toLowerCase();
       const e = await lookup.wait('aircraft', hex, 4000);
       return json(req, headers, { hex, status: e?.status ?? 'pending', aircraft: e?.status === 'ok' ? e.data : null });
+    }],
+    // The passes predicted for home, as in the web app: t and window in seconds from now. Asking
+    // counts as looking, so the first answer after a quiet time can be empty for a few seconds.
+    ['GET', /^\/api\/passes$/, (req, headers) => {
+      homeView.watched();
+      const now = Date.now(), passes = overhead.passes(now);
+      return json(req, headers, { now, horizon: overhead.horizon(), passes });
     }],
     ['GET', /^\/api\/history$/, (req, headers, _, url) => json(req, headers, {
       passes: db.history({ since: int(url.searchParams.get('since'), 0, 8.64e15),
@@ -311,7 +322,7 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
     if (!store) db.close();
   }
 
-  return { feed, lookup, recorder, store: db, stream: homeView.stream, visits, handle, start, stop, current: homeView.current };
+  return { feed, lookup, recorder, overhead, store: db, stream: homeView.stream, visits, handle, start, stop, current: homeView.current };
 }
 
 export const corsFromEnv = (env = process.env) => (env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
