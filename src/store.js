@@ -88,6 +88,8 @@ let snap = {
   menuSection: null, exampleLocation: false,
   where: null,    // place.js standing().where, plus nearHomeNm: home, across town or away
   picking: false, // choosing where you stand on the map
+  seenAt: null,   // { lat, lon, when, back: mode }: a sighting's place shown on the map, and where to go back to
+  logbookLeft: null, // what was open in the logbook when that was asked for, Collection.jsx
   ambient: null,  // { hex, name } while the view is watching a plane by itself (ambient.js)
   push: { state: 'checking', permission: null, alerts: null }, // alerts to this browser, push.js
   linked: null,   // { hex, state } of the plane an alert opened the app at, plane-link.js

@@ -130,7 +130,7 @@ export function journal(log, { stats = null, places = {}, gap = SESSION_GAP } = 
     const f = familyOf(e.type, e.aircraft), l = parseLeg(e.leg);
     const from = l?.from && placeLabel(l.from, places), to = l?.to && placeLabel(l.to, places);
     cur.sightings.unshift({
-      key: `${e.hex} ${e.at}`, hex: e.hex, at: e.at, when: hhmm(e.at), to: l?.to ?? null,
+      key: `${e.hex} ${e.at}`, id: e.id, place: e.place ?? null, placePending: !!e.placePending, hex: e.hex, at: e.at, when: hhmm(e.at), to: l?.to ?? null,
       who: aircraftName({ ...e, model: e.aircraft }),
       route: from && to ? `${from} to ${to}` : to ? `To ${to}` : from ? `From ${from}` : null,
       detail: [typeNames(e.type, e.aircraft)?.full, e.registration, e.callsign].filter(Boolean).join(' · '),

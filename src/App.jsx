@@ -10,7 +10,7 @@ import { RadarDisc } from './ui/RadarDisc.jsx';
 import { PlaneCard } from './ui/PlaneCard.jsx';
 import { Menu } from './ui/Menu.jsx';
 import { Timeline, TonightPanel } from './ui/Tonight.jsx';
-import { CollectionPanel } from './ui/Collection.jsx';
+import { CollectionPanel, SeenOnMap } from './ui/Collection.jsx';
 import { Outside } from './ui/Outside.jsx';
 import { PickPlace } from './ui/Place.jsx';
 
@@ -18,7 +18,7 @@ const open = (panel) => () => store.set({ panel: store.get().panel === panel ? n
 
 // The window: the sky full bleed, a few quiet controls at the edges, one question at a time.
 export default function App() {
-  const log = useLog(), wide = useWide();
+  const log = useLog(), wide = useWide(), seenAt = useStore((s) => s.seenAt);
   useOccupied();
   const lowPower = useStore((s) => s.settings.lowPower);
   useEffect(() => { document.documentElement.classList.toggle('low-power', lowPower); }, [lowPower]);
@@ -31,13 +31,13 @@ export default function App() {
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', vars['--page']);
   }, [phase]);
   useEffect(() => {
-    const key = (e) => { if (e.key === 'Escape' && !store.get().panel) actions.deselect?.(); };
+    const key = (e) => { if (e.key === 'Escape' && !store.get().panel && !store.get().seenAt) actions.deselect?.(); };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
   }, []);
   return (
     <>
-      {wide ? <Desktop log={log} /> : <Phone log={log} />}
+      {seenAt ? <SeenOnMap at={seenAt} /> : wide ? <Desktop log={log} /> : <Phone log={log} />}
       <Fatal />
     </>
   );

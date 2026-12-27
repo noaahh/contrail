@@ -642,7 +642,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
         mapLoading ??= import('./map-view.js').then(({ createMapView }) => createMapView({
           container: root.querySelector('#map'), canvas, home: HOME, radiusNm: RADIUS_NM, phone, still,
           planes, live, reckon, redraw,
-          get: () => ({ selectedHex, nextHex, view: store.get().view, phase, insets: store.get().insets, airports: feed?.airports?.length ? feed.airports : AIRPORTS, mapStyle: config.map, night }),
+          get: () => ({ selectedHex, nextHex, seenAt: store.get().seenAt, view: store.get().view, phase, insets: store.get().insets, airports: feed?.airports?.length ? feed.airports : AIRPORTS, mapStyle: config.map, night }),
           onSelect: (hex) => select(hex),
         }));
         mapView = await mapLoading;

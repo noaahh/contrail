@@ -8,7 +8,7 @@ const closePanel = () => store.set({ panel: null, menuSection: null });
 
 // A side drawer on desktop, the whole screen on a phone. Focus moves to its heading when it opens
 // and back to whatever opened it when it closes; Escape closes it.
-export function Panel({ title, wide, children, className, onClose = closePanel }) {
+export function Panel({ title, wide, children, className, scroller, onClose = closePanel }) {
   const heading = useRef(null);
   useEffect(() => {
     const opener = document.activeElement;
@@ -27,7 +27,7 @@ export function Panel({ title, wide, children, className, onClose = closePanel }
           ? <button type="button" aria-label="Close" onClick={onClose} className="grid size-11 place-items-center rounded-xl hover:bg-tint"><X className="size-5" /></button>
           : <button type="button" onClick={onClose} className="flex min-h-11 items-center gap-1.5 rounded-full border border-line px-4 text-sm"><ArrowLeft aria-hidden="true" className="size-4" />Back to the sky</button>}
       </header>
-      <div className={cx('min-h-0 flex-1 overflow-y-auto', wide ? 'px-[22px] pb-6' : 'safe-bottom px-[18px] pb-6')}>{children}</div>
+      <div ref={scroller} className={cx('min-h-0 flex-1 overflow-y-auto', wide ? 'px-[22px] pb-6' : 'safe-bottom px-[18px] pb-6')}>{children}</div>
     </div>
   );
   return wide ? panel : createPortal(panel, document.body);
