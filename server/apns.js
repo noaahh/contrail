@@ -4,7 +4,7 @@
 import { createPrivateKey, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import http2 from 'node:http2';
-import { passWords } from './alert-copy.js';
+import { alertView, passWords } from './alert-copy.js';
 import { createDelivery, retryAfterMs, signJwt } from './deliver.js';
 
 const HOSTS = { production: 'https://api.push.apple.com', sandbox: 'https://api.sandbox.push.apple.com' };
@@ -102,12 +102,12 @@ export function createApns(apns, { hosts = HOSTS, backoffMs, requestMs = REQUEST
   // pass: server/alerts.js passOf(). device: { environment }. t: epoch ms. Each resolves { ok, dead, reason } (server/deliver.js).
   return {
     alert: (device, token, pass, t) => deliver({ environment: device.environment, token }, {
-      type: 'alert', topic: apns.bundleId, expiresAt: pass.bestAt, collapseId: pass.id,
-      payload: { aps: { alert: passWords(pass, t), sound: 'default' }, pass },
+      type: 'alert', topic: apns.bundleId, expiresAt: pass.startAt, collapseId: pass.id,
+      payload: { aps: { alert: passWords(pass, t), sound: 'default' }, pass: alertView(pass) },
     }),
     // The alert above makes the sound; Apple wants words with a start as well.
     startActivity: (device, token, pass, t) => deliver({ environment: device.environment, token }, {
-      type: 'liveactivity', topic: activity, expiresAt: pass.bestAt,
+      type: 'liveactivity', topic: activity, expiresAt: pass.startAt,
       payload: { aps: {
         timestamp: seconds(t), event: 'start', 'content-state': contentState(pass),
         'attributes-type': ATTRIBUTES_TYPE, attributes: attributesOf(pass), 'input-push-token': 1,

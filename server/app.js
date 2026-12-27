@@ -20,6 +20,7 @@ import { newId } from '../core/sightings.js';
 import { createDevices } from './devices.js';
 import { createOverhead } from './overhead.js';
 import { createAlerts, TICK_MS } from './alerts.js';
+import { alertView } from './alert-copy.js';
 import { createApns } from './apns.js';
 import { createWebPush, loadVapidKey } from './web-push.js';
 
@@ -129,12 +130,12 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
   const homeView = createView({ feed, enrich, heartbeatMs, minPushMs });
 
   // --- what is coming over home, and the alerts for it ---
-  const devices = createDevices(db.db, webPushOptions);
+  const devices = createDevices(db.db, { ...webPushOptions, timeZone: config.timeZone });
   // The key belongs with the subscriptions made for it, so it is kept where they are.
   let vapid = null;
   if (config.webPush) try { vapid = loadVapidKey(db.db.path === ':memory:' ? null : config.dataDir); } catch (e) { console.warn(`web push is off, vapid.pem in the data directory: ${e.code ?? e.message}`); }
   const overhead = createOverhead({ config, fetch, aircraft: (now) => { const s = feed.snapshot(now); return { ac: enrich(s.ac), sources: s.sources }; } });
-  const alerts = createAlerts({ devices, overhead, 
+  const alerts = createAlerts({ devices, overhead, log: () => db.sightings.list(), stats: () => stats(), timeZone: config.timeZone,
     apns: config.apns ? createApns(config.apns, apnsOptions) : null,
     web: vapid && createWebPush({ vapid, contact: config.webPush.contact }, webPushOptions) });
 
@@ -235,6 +236,11 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
     ['DELETE', /^\/api\/devices\/([^/]+)$/, (req, headers, [, id]) => {
       devices.remove(id);
       return new Response(null, { status: 204, headers });
+    }],
+    // The pass an alert was about, by the id in it, for a day: { startAt, bestAt, endAt, ... } in epoch ms.
+    ['GET', /^\/api\/alerts\/([^/]+)$/, (req, headers, [, id]) => {
+      const pass = devices.sent.get(id);
+      return pass ? json(req, headers, alertView(pass)) : new Response(null, { status: 404, headers });
     }],
     // The update token of the Live Activity a push started; pass: the id in its attributes.
     ['PUT', /^\/api\/devices\/([^/]+)\/activities\/([^/]+)$/, async (req, headers, [, id, pass]) =>

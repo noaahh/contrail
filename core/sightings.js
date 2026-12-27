@@ -78,16 +78,17 @@ export function createLogbook({ api, cache, now = Date.now }) {
     state = {
       log,
       seen: new Set(log.map((e) => e.hex)),
-      spotted: (f) => spottedIn(log, f, now()),
+      spotted: (f, at = now()) => spottedIn(log, f, at),
       pending: outbox.length,
       toggle,
     };
     subs.forEach((fn) => fn());
   }
 
-  function toggle(f) {
-    const had = spottedIn(state.log, f, now());
-    outbox = [...outbox, had ? { op: 'unmark', id: had.id } : { op: 'mark', entry: sightingOf(f, now()) }];
+  // at: when it was seen, for a pass already over.
+  function toggle(f, at = now()) {
+    const had = spottedIn(state.log, f, at);
+    outbox = [...outbox, had ? { op: 'unmark', id: had.id } : { op: 'mark', entry: sightingOf(f, at) }];
     changed();
     send();
   }
