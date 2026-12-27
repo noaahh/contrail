@@ -9,13 +9,33 @@ import { createSampler, tileUrl, tilesAround } from './elevation.js';
 // is no elevation data at home.
 // decode: image bytes => { heights, size }. rings: [level, radius m], finest first.
 export const RINGS = [[12, 6000], [9, 55000], [7, MAX_M + 5000]];
-export async function buildHorizon({ lat, lon, eyeHeightM, ground = null, source }, { decode, fetchFn = fetch, concurrency = 6, rings: want = RINGS } = {}) {
-  const rings = want.map(([z, r]) => [Math.min(z, source.maximumLevel), r]);
+const levelled = (rings, source) => rings.map(([z, r]) => [Math.min(z, source.maximumLevel), r]);
+
+// The tiles a place needs, each once.
+export function horizonTiles({ lat, lon, source }, want = RINGS) {
   const seen = new Set(), list = [];
-  for (const [z, r] of rings) for (const t of tilesAround(lat, lon, r, z)) {
+  for (const [z, r] of levelled(want, source)) for (const t of tilesAround(lat, lon, r, z)) {
     const key = `${t.z}/${t.x}/${t.y}`;
     if (!seen.has(key)) { seen.add(key); list.push(t); }
   }
+  return list;
+}
+
+// The horizon from decoded tiles ("z/x/y" -> { heights, size }): all the work and no waiting, so the
+// phone can run it on another thread. failed: how many tiles could not be had.
+export function horizonFrom({ lat, lon, eyeHeightM, ground = null, source }, tiles, failed = 0, want = RINGS) {
+  const rings = levelled(want, source), levels = [...new Set(rings.map(([z]) => z))].sort((a, b) => b - a);
+  const heightAt = createSampler(tiles, levels);
+  const here = ground ?? heightAt(lat, lon);
+  if (!Number.isFinite(here)) throw new Error(failed ? `elevation tiles unavailable (${failed} failed)` : 'no elevation data here');
+  // Each distance from the finest ring that covers it all round (a tile edge is not a circle).
+  const zFor = (d) => (rings.find(([, r]) => d < r * 0.92) ?? rings[rings.length - 1])[0];
+  const horizon = computeHorizon({ heightAt: (la, lo, d) => heightAt(la, lo, zFor(d)), lat, lon, eye: here + eyeHeightM });
+  return { ground: here, horizon, tiles: tiles.size, failed };
+}
+
+export async function buildHorizon(place, { decode, fetchFn = fetch, concurrency = 6, rings = RINGS } = {}) {
+  const { source } = place, list = horizonTiles(place, rings);
   const tiles = new Map();
   let failed = 0, next = 0;
   async function worker() {
@@ -30,12 +50,5 @@ export async function buildHorizon({ lat, lon, eyeHeightM, ground = null, source
     }
   }
   await Promise.all(Array.from({ length: concurrency }, worker));
-  const levels = [...new Set(rings.map(([z]) => z))].sort((a, b) => b - a);
-  const heightAt = createSampler(tiles, levels);
-  const here = ground ?? heightAt(lat, lon);
-  if (!Number.isFinite(here)) throw new Error(failed ? `elevation tiles unavailable (${failed} failed)` : 'no elevation data here');
-  // Each distance from the finest ring that covers it all round (a tile edge is not a circle).
-  const zFor = (d) => (rings.find(([, r]) => d < r * 0.92) ?? rings.at(-1))[0];
-  const horizon = computeHorizon({ heightAt: (la, lo, d) => heightAt(la, lo, zFor(d)), lat, lon, eye: here + eyeHeightM });
-  return { ground: here, horizon, tiles: tiles.size, failed };
+  return horizonFrom(place, tiles, failed, rings);
 }

@@ -2,7 +2,7 @@ import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 import { createSampler, sampleAt, tileAt, tilesAround, tileUrl } from './elevation.js';
 import { decodeTerrarium } from './terrarium.js';
-import { buildHorizon } from './horizon-build.js';
+import { buildHorizon, horizonFrom, horizonTiles } from './horizon-build.js';
 
 const near = (a, b, tol = 1e-4, what = '') => assert.ok(Math.abs(a - b) <= tol, `${what} ${a} vs ${b}`);
 
@@ -71,4 +71,17 @@ test('buildHorizon: the ground under you and a horizon just below level over fla
 test('buildHorizon: no tiles at all is an error the loader turns into a flat horizon', async () => {
   const fetchFn = async () => { throw new Error('offline'); };
   await assert.rejects(buildHorizon(place, { fetchFn, decode: async () => flatTile() }), /unavailable/);
+});
+
+test('horizonFrom: tiles fetched elsewhere give the same horizon as buildHorizon', async () => {
+  const hilly = (key) => ({ heights: Float32Array.from({ length: 16 }, (_, i) => 400 + ((key.length * 31 + i * 97) % 700)), size: 4 });
+  const list = horizonTiles(place), tiles = new Map(list.map((t) => `${t.z}/${t.x}/${t.y}`).map((k) => [k, hilly(k)]));
+  assert.equal(tiles.size, list.length);
+  let url;
+  const built = await buildHorizon(place, {
+    concurrency: 1,
+    fetchFn: async (u) => { url = u; return { status: 200, ok: true, arrayBuffer: async () => new ArrayBuffer(0) }; },
+    decode: async () => hilly(url.match(/(\d+\/\d+\/\d+)\.webp$/)[1]),
+  });
+  assert.deepEqual(horizonFrom(place, tiles), built);
 });
