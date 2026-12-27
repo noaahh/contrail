@@ -10,13 +10,16 @@ if (!out || !CHROME) throw new Error('usage: CHROME=... bun test/shots.ts OUT [n
 mkdirSync(out, { recursive: true });
 const DIR = process.env.DIST ?? 'dist';
 type Page = Awaited<ReturnType<typeof open>>;
-type Shot = { set?: string; store?: Record<string, unknown> | null; at?: [number, number, number?]; run?: (p: Page) => Promise<void> };
+type Shot = { set?: string; store?: Record<string, unknown> | null; at?: [number, number, number?]; cellular?: boolean; slow?: number; run?: (p: Page) => Promise<void> };
 const CONNECTED = { follow: true, place: 'home' };
 const find = (accuracy = 10, right = 0) => async (p: Page) => {
   await p.click('Find plane');
   await p.run(`window.__pose = { heading: ${200 + right}, pitch: 25, accuracy: ${accuracy} }`);
   await Bun.sleep(4500);
 };
+// An invented photo, with a credit in it that must stay whole. Nothing is asked of anyone.
+const drawing = (reg: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="640" viewBox="0 0 900 640"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#4f86bd"/><stop offset="1" stop-color="#c9dcea"/></linearGradient></defs><rect width="900" height="640" fill="url(#g)"/><path d="M95 330q35-42 130-42h470l70-105h52l-25 118q45 12 45 28t-60 25H190q-70 0-95-24z" fill="#f7f8fa"/><path d="M360 335l-90 150h52l190-150z" fill="#b9c4d0"/><path d="M695 288l70-105h52l-25 118z" fill="hsl(${(reg.charCodeAt(0) * 47) % 360} 65% 50%)"/><g fill="#34495e">${Array.from({ length: 18 }, (_, i) => `<rect x="${235 + i * 24}" y="306" width="10" height="13" rx="4"/>`).join('')}</g><text x="470" y="352" font-family="sans-serif" font-size="26" fill="#34495e">${reg}</text><rect y="600" width="900" height="40" fill="#111"/><text x="16" y="628" font-family="sans-serif" font-size="24" fill="#fff">${reg} · drawing for a test · © nobody</text></svg>`;
+const pick = (name: string) => async (p: Page) => { await p.click('Sky timeline'); await Bun.sleep(600); await p.click(name); await Bun.sleep(1500); };
 // Points between the two planes that are closest together, or at one of them.
 async function identify(p: Page, cs?: string) {
   await p.click('Identify');
@@ -35,6 +38,11 @@ export const SHOTS: Record<string, Shot> = {
   'first-run': { store: { place: null } },
   'sky-day': { set: 'hour=14' }, 'sky-golden': { set: 'hour=20.9' }, 'sky-dusk': { set: 'hour=22.3' }, 'sky-night': { set: 'hour=0.8' },
   selected: { set: 'hour=22', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(600); await p.click('Swiss A220'); await Bun.sleep(1500); } },
+  flight: { set: 'hour=22', run: async (p) => { await pick('Swiss A220')(p); await p.click('Flight data'); await Bun.sleep(1200); } },
+  'flight-ask': { set: 'hour=14', cellular: true, run: async (p) => { await pick('Swiss A220')(p); await p.click('Flight data'); await Bun.sleep(1200); } },
+  'flight-slow': { set: 'hour=14', slow: 60000, run: async (p) => { await pick('Swiss A220')(p); await p.click('Flight data'); await Bun.sleep(9000); } },
+  // The first photo is still on its way when another plane is chosen.
+  switched: { set: 'hour=22', slow: 2500, run: async (p) => { await pick('Swiss A220')(p); await p.click('Back'); await Bun.sleep(600); await p.click('KLM 737'); await Bun.sleep(4500); } },
   timeline: { set: 'hour=22', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(800); } },
   place: { set: 'hour=22', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515], run: async (p) => { await p.click('Where you stand'); await Bun.sleep(600); } },
   walk: { set: 'hour=14', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515] },
@@ -71,12 +79,17 @@ async function open(name: string, shot: Shot, port: number) {
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data as string);
     if (m.id) waits.get(m.id)?.(m.result ?? m.error);
+    else if (m.method === 'Fetch.requestPaused') {
+      const reg = new URL(m.params.request.url).pathname.slice(1, -4);
+      setTimeout(() => void send('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/svg+xml' }, { name: 'Access-Control-Allow-Origin', value: '*' }], body: Buffer.from(drawing(reg)).toString('base64') }), shot.slow ?? 0);
+    }
     else if (m.method === 'Runtime.exceptionThrown') log.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     else if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) log.push(m.params.args.map((a: any) => a.value ?? a.description).join(' '));
   };
   const send = (method: string, params = {}) => new Promise<any>((r) => { waits.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
   const run = async (expression: string) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.value;
-  await send('Page.enable'); await send('Runtime.enable');
+  await send('Page.enable'); await send('Runtime.enable'); await send('Fetch.enable', { patterns: [{ urlPattern: 'https://photos.example/*' }] });
+  if (shot.cellular) await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__cellular = true' });
   await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: +(process.env.DPR ?? 2), mobile: true });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34 } });
@@ -94,6 +107,7 @@ async function open(name: string, shot: Shot, port: number) {
       if (!at) { log.push(`no button "${text}"`); return; }
       await page.tap(at[0], at[1]);
     },
+    async expect(text: string) { if (!(await run(`document.body.innerText.includes(${JSON.stringify(text)})`))) log.push(`"${text}" is not on screen`); },
     async tap(x: number, y: number) {
       await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
       await Bun.sleep(60);

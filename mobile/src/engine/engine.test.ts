@@ -134,3 +134,16 @@ test('a feed that goes quiet freezes the planes, then removes them', async () =>
   expect(s.e.get().feed.state).toBe('offline'); expect(s.scenes.at(-1)!.planes).toEqual([]); expect(s.e.onMap()).toEqual([]);
   s.e.close();
 });
+
+test('the details of a chosen plane reach it, and stay when you walk on', async () => {
+  const s = setup();
+  s.e.stand(null, null); await settle();
+  s.send([plane('aaa111', 60, T, { t: null, r: null }), plane('bbb222', 40, T)]);
+  s.e.select(s.e.get().passes.find((p) => p.hex === 'aaa111')!.id);
+  expect(s.e.get().selected).toMatchObject({ photo: null, metaStatus: 'pending' });
+  s.e.setMeta('aaa111', { status: 'ok', aircraft: { icaoType: 'A319', registration: 'EC-AAA', photo: 'https://a.example/1.jpg' } });
+  expect(s.e.get().selected).toMatchObject({ photo: 'https://a.example/1.jpg', metaStatus: 'ok', registration: 'EC-AAA' });
+  s.e.stand({ lat: 46.503, lon: 7.5 }, null);
+  expect(s.e.get().selected).toMatchObject({ photo: 'https://a.example/1.jpg', metaStatus: 'ok' });
+  expect(s.e.get().passes.find((p) => p.hex === 'bbb222')).toMatchObject({ photo: null, metaStatus: 'pending' });
+});

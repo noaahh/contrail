@@ -21,6 +21,7 @@ export type Plane = {
   lostAt: number | null; // no news of it since, though the feed is fine
   reason: string | null; // why it is recommended
   altFt: number; level: string; gs: number | null; vs: number; track: number | null; source: string | null; squawk: string | null;
+  photo: string | null; metaStatus: string; // the server's lookup of this aircraft: pending, ok, none or error
 };
 
 export const FEED_LATE_MS = 15000, FEED_GONE_MS = 60000, SLOW_MS = 8000;

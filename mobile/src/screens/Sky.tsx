@@ -9,13 +9,13 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { project } from '@core/projection.js';
 import { useEngine, useLocation, useSession } from '../state/session';
 import { settings, useSettings } from '../state/settings';
+import { usePhoto } from '../state/usePhoto';
 import { useSpot } from '../state/useSpot';
 import { Find } from '../find/Find';
 import { Identify, numberBadge } from '../find/Identify';
 import { label, pointing } from '../lib/place';
 import { cueOf, emptyCue, rowTime, type Plane } from '../passes/cue';
 import { ahead, bearingWords, statusOf, type Do } from '../passes/status';
-import { routeLine } from '../passes/words';
 import { drag, pinch, type View as Look } from '../sky/camera';
 import { planeAt, whereAt } from '../sky/paint';
 import { SkyCanvas } from '../sky/SkyCanvas';
@@ -23,6 +23,7 @@ import { useSky, type Sky } from '../sky/useSky';
 import { BottomSheet } from '../ui/BottomSheet';
 import { Btn, Glass, half, Icon, Line, Pair, Round, Sheet, SheetHead, T, TextBtn, useReduced } from '../ui/kit';
 import { AMBER } from '../ui/theme';
+import { FlightData, PlaneHead } from './FlightData';
 import { choose } from './Place';
 
 export type Routes = { Sky: undefined; Place: undefined; Point: { naming: true } | undefined; Logbook: { open?: string } | undefined; Settings: undefined };
@@ -33,7 +34,7 @@ export function SkyScreen() {
   const session = useSession(), { engine, location, config, clock } = session, e = useEngine(), { where, access } = useLocation(), s = useSettings();
   const nav = useNavigation<NativeStackNavigationProp<Routes>>(), focused = useIsFocused(), inset = useSafeAreaInsets(), size = useWindowDimensions(), { motion } = useReduced();
   const top = inset.top + 8 + 44 + 6 + 26, full = size.height - inset.top - 8;
-  const [large, setLarge] = useState(false), [moved, setMoved] = useState(false), [finding, setFinding] = useState<string | null>(null), [naming, setNaming] = useState(false), [hand, setHand] = useState(false);
+  const [large, setLarge] = useState<false | 'timeline' | 'data'>(false), [moved, setMoved] = useState(false), [finding, setFinding] = useState<string | null>(null), [naming, setNaming] = useState(false), [hand, setHand] = useState(false);
   const [short, setShort] = useState(156 + inset.bottom), [heading, setHeading] = useState(s.heading);
 
   const faced = useRef(false), before = useRef<Look | null>(null), back = useRef<Look | null>(null), pending = useRef<string | null>(null), fromList = useRef(false);
@@ -43,10 +44,10 @@ export function SkyScreen() {
     onGaze: (d) => { engine.setGaze(d); setHeading(((Math.atan2(d[0], d[1]) * 180) / Math.PI + 360) % 360); },
   });
   const plane = e.selected, say = plane ? cueOf(plane, { now: e.now, feed: e.feed, hills: e.hills }) : null;
-  const pinned = finding ? e.pinned : null, spot = useSpot(pinned ?? plane);
+  const pinned = finding ? e.pinned : null, spot = useSpot(pinned ?? plane), data = large === 'data' ? plane : null, photo = usePhoto(plane, !!data);
   const chosen = finding ?? plane?.id ?? null, inView = !!plane?.inView;
   useEffect(() => { sky.chosen.value = chosen; }, [chosen]);
-  useEffect(() => { sky.covered.value = large; }, [large]);
+  useEffect(() => { sky.covered.value = !!large; }, [large]);
 
   const aim = (p: Plane) => (p.inView || !p.opening ? p.now : p.opening);
   const show = (p: Plane, bottom: number) => { const a = aim(p); sky.face(a.bearing, a.elevation, bottom, p.inView); };
@@ -116,10 +117,12 @@ export function SkyScreen() {
     if (plane) sky.following.value = plane.inView;
   }
 
+
   const act = (d: Do) => ({ retry: () => engine.retry(), retryPlace: () => location.retry(), home: () => location.useHome(false), place: () => nav.navigate('Place'), showHere: () => location.showHere() })[d]();
   const status = statusOf({ where, home: config.location, access: access.status, chosenHome: s.place === 'home', feed: e.feed, network: e.network, busy: e.busy, hills: e.hills, away: e.at.away, now: e.now });
   const place = label(where, config.location);
-  const menu = () => choose('', ['Identify', 'Where you stand', 'Sky timeline', 'Logbook', 'Settings'], (i) => [() => point(NAME), () => nav.navigate('Place'), () => setLarge(true), () => nav.navigate('Logbook'), () => nav.navigate('Settings')][i]());
+  const items: [string, () => void][] = [['Identify', () => point(NAME)], ['Where you stand', () => nav.navigate('Place')], ['Sky timeline', () => setLarge('timeline')], ['Logbook', () => nav.navigate('Logbook')], ['Settings', () => nav.navigate('Settings')]];
+  const menu = () => choose('', items.map(([t]) => t), (i) => items[i][1]());
   const gesture = useSkyGestures(sky, select, finding || naming ? null : (h) => settings.set({ heading: h }), (on) => location.setTouching(on));
   const findTitle = can === 'no' ? 'Use my location' : 'Find plane';
 
@@ -132,13 +135,12 @@ export function SkyScreen() {
     const line = spot.failed ? 'Couldn’t save. Try again.' : spot.state === 'undo' && spot.waiting ? 'Saved on this phone. Will sync when connected.' : say.detail;
     content = (
       <View style={styles.chosen}>
-        <View style={styles.row}>
-          <T t="heading" accessibilityRole="header" numberOfLines={2} style={{ flex: 1 }}>{plane.name}</T>
-          {fromList.current ? <TextBtn title="Back" onPress={() => { fromList.current = false; select(null); setLarge(true); }} style={styles.close} />
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <PlaneHead plane={plane} photo={photo} beside={fromList.current ? 56 : 42} onPress={() => setLarge('data')} />
+          {fromList.current ? <TextBtn title="Back" onPress={() => { fromList.current = false; select(null); setLarge('timeline'); }} style={styles.close} />
             : <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={() => select(null)} style={styles.close}><Icon name="xmark" size={17} /></Pressable>}
         </View>
-        <T t="support" soft numberOfLines={1} style={{ marginTop: 6, marginBottom: 8 }}>{routeLine(plane)}</T>
-        <Line />
+        <View style={{ marginTop: 8 }}><Line /></View>
         <T style={{ marginTop: 16, minHeight: 46 }} accessibilityLiveRegion="polite">{say.status ? `${say.status}${/[.!]$/.test(say.status) ? '' : '.'} ${say.body}` : say.body}</T>
         <T t="support" soft={!(say.detail && say.detail === plane.reason)} amber={!!say.detail && say.detail === plane.reason && line === say.detail} style={{ marginTop: 4, minHeight: 20 }}>{line ?? ''}</T>
         <Pair style={{ marginTop: 14 }}>
@@ -154,7 +156,7 @@ export function SkyScreen() {
     content = (
       <Short title={p ? p.name : waiting ? 'Looking for planes here…' : none.title} time={c?.status || out ? null : c?.time} onPress={p ? () => select(p.id) : undefined}
         line={!p ? none.line : out && !c!.status ? ahead(p, heading) : [c!.status, c!.line].filter(Boolean).join(' · ')}>
-        <Btn trailing="chevron.up" title="Sky timeline" onPress={() => setLarge(true)} style={half} />
+        <Btn trailing="chevron.up" title="Sky timeline" onPress={() => setLarge('timeline')} style={half} />
         {outside ? e.feed.state === 'live' && e.aircraft > 0 && <Btn primary title={can === 'no' ? 'Use my location' : 'Identify'} onPress={() => point(NAME)} style={half} />
           : p && c!.find && <Btn primary title={findTitle} onPress={() => point(p.id)} style={half} />}
       </Short>
@@ -172,7 +174,7 @@ export function SkyScreen() {
       {!sky.kit && <View style={[styles.strip, { top: top + 60 }]}><T t="support">The sky couldn’t load.</T></View>}
 
       {!finding && !naming && s.place != null && (
-        <View style={StyleSheet.absoluteFill} pointerEvents={large ? 'none' : 'box-none'} accessibilityElementsHidden={large} importantForAccessibility={large ? 'no-hide-descendants' : 'auto'}>
+        <View style={StyleSheet.absoluteFill} pointerEvents={large ? 'none' : 'box-none'} accessibilityElementsHidden={!!large} importantForAccessibility={large ? 'no-hide-descendants' : 'auto'}>
           {!plane && e.featured?.inView && <Follower sky={sky} id={e.featured.id} short={short} top={top}><T t="caption">{e.featured.name}</T></Follower>}
           {plane && <Offscreen sky={sky} id={plane.id} opening={!plane.inView} top={top} short={short} onPress={recentre} />}
           <View style={{ position: 'absolute', top: inset.top + 8, left: 68, right: 68, alignItems: 'center' }} pointerEvents="box-none">
@@ -197,9 +199,9 @@ export function SkyScreen() {
 
       {s.place == null ? <FirstRun cover={sky.cover} />
         : !finding && !naming && (
-          <BottomSheet short={short} full={full} large={large} still={motion} cover={sky.cover} onUp={() => setLarge(true)} onDown={() => (large ? setLarge(false) : select(null))}
-            header={<SheetHead title="Sky timeline" onDone={() => setLarge(false)} />}
-            body={<Upcoming onPick={(id) => { setLarge(false); fromList.current = true; select(id); }} />}>
+          <BottomSheet short={short} full={full} large={!!large} still={motion} cover={sky.cover} onUp={() => setLarge('timeline')} onDown={() => (large ? setLarge(false) : select(null))}
+            header={<SheetHead title={data ? data.name : 'Sky timeline'} onDone={() => setLarge(false)} />}
+            body={data ? <FlightData plane={data} photo={photo} /> : <Upcoming onPick={(id) => { setLarge(false); fromList.current = true; select(id); }} />}>
             <View onLayout={(ev) => measured(ev.nativeEvent.layout.height)}>{content}</View>
           </BottomSheet>
         )}
@@ -365,7 +367,7 @@ function Offscreen({ sky, id, opening, top, short, onPress }: { sky: Sky; id: st
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
   chosen: { paddingTop: 24, paddingHorizontal: 20, paddingBottom: 12 },
-  close: { minHeight: 30, minWidth: 30, alignItems: 'flex-end', justifyContent: 'center', alignSelf: 'center' },
+  close: { minHeight: 30, minWidth: 30, alignItems: 'flex-end', justifyContent: 'center', alignSelf: 'flex-start' },
   pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 },
   bearing: { marginTop: 6, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
   tag: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },

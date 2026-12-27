@@ -7,7 +7,7 @@ const T = new Date(2026, 0, 5, 20, 38).getTime();
 const base: Plane = {
   id: 'abc123.IBE631.0', hex: 'abc123', name: 'Iberia A319', callsign: 'IBE631', registration: null, type: 'A319', aircraft: null, airline: null, origin: null, destination: null, originCity: null, destinationCity: null,
   now: { bearing: 225, elevation: 40, dist: 9000 }, hidden: null, inView: true, opening: null, closesAt: T + 60000, pass: true, receding: false, turning: false, motion: 'right', fixAt: T, lostAt: null, reason: null,
-  altFt: 36000, level: 'FL360', gs: 440, vs: 0, track: 40, source: null, squawk: null,
+  altFt: 36000, level: 'FL360', gs: 440, vs: 0, track: 40, source: null, squawk: null, photo: null, metaStatus: 'none',
 };
 const live: Feed = { state: 'live', at: T };
 const say = (o: Partial<Plane>, cue: Cue, follow: Follow = 'phone', feed: Feed = live) => {

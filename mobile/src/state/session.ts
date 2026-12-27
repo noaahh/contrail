@@ -12,10 +12,11 @@ import { heavens, type Catalogue, type Heavens } from '../engine/heavens';
 import { createHorizons, type Geoid, type Horizon } from '../engine/horizon';
 import type { Config } from '../lib/server';
 import { pointOf } from '../lib/place';
+import { createPhotos } from '../lib/photos';
 import { partition, storage } from '../lib/storage';
 import { eventSource } from '../lib/stream';
 import { inBackground } from '../lib/worker';
-import { readAsset, readTile, streamFetch } from './platform';
+import { freely, photoStore, readAsset, readTile, streamFetch } from './platform';
 import { createLocation } from './location';
 import { settings } from './settings';
 
@@ -72,8 +73,11 @@ export async function openSession(origin: string, config: Config) {
     engine.subscribe(() => void paint()),
   ];
   const readStats = () => api.readStats().then((s: any) => { stats = s; }).catch(() => {});
+  const photos = createPhotos(photoStore);
   let connected = true;
+  void Network.getNetworkStateAsync().then((n) => photos.setOpen(freely(n))).catch(() => photos.setOpen(false));
   const net = Network.addNetworkStateListener((n) => {
+    photos.setOpen(freely(n));
     const on = n.isConnected !== false;
     engine.setNetwork(on);
     if (on && !connected) void log.load();
@@ -89,7 +93,7 @@ export async function openSession(origin: string, config: Config) {
   void log.load(); void readStats();
 
   return {
-    origin, config, api, clock, engine, log, location,
+    origin, config, api, clock, engine, log, location, photos,
     stats: () => stats,
     attach(p: Painter | null) {
       painter = p;

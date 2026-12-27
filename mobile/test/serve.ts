@@ -89,6 +89,9 @@ const server = Bun.serve({
     if (p === '/api/config') return Response.json({ location: { ...HOME, alt: null, eyeHeightM: 11 }, radiusNm: 60, nearHomeNm: 15, blocked: [[100, 160, 14]], elevation: { url: `http://127.0.0.1:${PORT}/tiles/{z}/{x}/{y}.png`, maximumLevel: 12, tileSize: 256, datum: 'geoid' }, map: null, timeZone: 'Europe/Zurich', airports: [] });
     if (p === '/api/stream') return stream.connect(req, new Headers());
     if (p === '/api/aircraft') return Response.json(aircraft());
+    // Its photo's address does not exist: test/shots.ts answers for it.
+    if (p.startsWith('/api/flight/')) { const f = FLIGHTS.find((x) => x.hex === p.slice(12)); return Response.json({ hex: p.slice(12), status: f ? 'ok' : 'none', aircraft: f ? { registration: f.reg, icaoType: f.t, photo: f.t === 'C172' ? null : `https://photos.example/${f.reg}.svg` } : null }); }
+    if (p.startsWith('/api/profile/')) return Response.json({ hex: p.slice(13), visits: { count: 4, first: now() - 40 * 86400000, last: now() - 2 * 86400000 } });
     if (p === '/api/stats') return Response.json({ totals: { today: 12 }, types: [], airlines: [] });
     if (p === '/api/sightings') return Response.json([...sightings.values()].sort((a, b) => b.at - a.at));
     if (p.startsWith('/api/sightings/')) {

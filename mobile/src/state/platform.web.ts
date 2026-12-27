@@ -12,3 +12,15 @@ export async function readTile(url: string, signal: AbortSignal) {
   if (!res.ok) throw new Error(`tile: ${res.status}`);
   return decodeImage(new Uint8Array(await res.arrayBuffer()));
 }
+const photos = new Map<string, string>();
+export const photoStore = {
+  cached: async (url: string) => photos.get(url) ?? null,
+  async download(url: string, signal: AbortSignal) {
+    const res = await fetch(url, { signal });
+    if (!res.ok) throw new Error(`photo: ${res.status}`);
+    photos.set(url, URL.createObjectURL(await res.blob()));
+    return photos.get(url)!;
+  },
+  discard(url: string) { photos.delete(url); },
+};
+export const freely = () => !(globalThis as any).__cellular; // test/shots.ts

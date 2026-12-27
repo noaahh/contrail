@@ -62,6 +62,7 @@ export function createEngine(deps: {
   let selected: string | null = null, pinned: string | null = null, pick: any = null, gaze: number[] | null = null;
   const held = new Map<string, Plane>();      // the last news of the planes in use
   const calm = new Map<string, { t: number; n: number }>(); // straight fixes in a row
+  const metas = new Map<string, any>();       // GET /api/flight/:hex of the planes that were chosen
   const known = new Map<string, number | null>(); // passes: when each one's window closes
   const wakes = new Set<() => void>(), subs = new Set<() => void>();
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -152,6 +153,7 @@ export function createEngine(deps: {
     return { p: apparent(p.enu, p.hd), az: p.az, el: p.el, hidden };
   }
   function planeOf(p: any, row: any, t: number): Plane {
+    if (metas.has(p.hex) && p.meta !== metas.get(p.hex)) tracker!.setMeta(p, metas.get(p.hex));
     const s = tracker!.snapshot(p.hex) as any, min = deps.minElev(), a = p.ac;
     const e = encounters.observe({ hex: p.hex, callsign: a.flight?.trim() || null }, t);
     const hidden = direction(p).hidden, w = p.win, turning = p.turn > TURN_DEG_S || (calm.get(p.hex)?.n ?? 9) < 2;
@@ -171,6 +173,7 @@ export function createEngine(deps: {
       motion: motion({ turning, nowElev: p.el, track: p.fix.known ? p.fix.track : null, from: p.az }) as string | null,
       fixAt: p.fix.t, lostAt: fresh ? null : p.fix.t, reason: pick?.hex === p.hex ? pick.reason : null,
       altFt: s.altFt, level: s.level, gs: s.gs ?? null, vs: s.vs ?? 0, track: s.track, source: s.source ?? null, squawk: s.squawk ?? null,
+      photo: typeof s.photo === 'string' ? s.photo : null, metaStatus: s.metaStatus,
     };
   }
 
@@ -276,6 +279,7 @@ export function createEngine(deps: {
     retry() { busy = false; wake(); if (here && (hills === 'flat' || hills === 'loading')) void build('drop'); publish(); },
     select(id: string | null) { selected = id; if (id) keep(id); tick(); },
     pin(id: string | null) { pinned = id; if (id) keep(id); tick(); },
+    setMeta(hex: string, m: any) { metas.set(hex, m); tick(); },
     setGaze(dir: number[]) { gaze = dir; },
     // What a link stands for now: the id of the live plane, or null when that pass is over.
     resolve: (id: string) => encounters.resolve(id)?.id ?? null,
