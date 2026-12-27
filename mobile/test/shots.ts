@@ -25,7 +25,7 @@ export const SHOTS: Record<string, Shot> = {
   timeline: { set: 'hour=22', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(800); } },
   place: { set: 'hour=22', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515], run: async (p) => { await p.click('Where you stand'); await Bun.sleep(600); } },
   walk: { set: 'hour=14', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515] },
-  offline: { set: 'hour=0.8', run: async (p) => { await fetch(`${p.base}/test/set?hour=0.8&offline=1`); await Bun.sleep(62000); } },
+  offline: { set: 'hour=0.8', run: async (p) => { await p.send('Network.enable'); await p.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 }); await Bun.sleep(1500); } },
   'find-consent': { set: 'hour=0.8', store: { place: 'auto', follow: null }, at: [46.5, 7.5], run: async (p) => { await p.click('Find plane'); await Bun.sleep(600); } },
   'find-search': { set: 'hour=0.8', store: { ...CONNECTED, place: 'auto' }, at: [46.5, 7.5], run: find() },
   'find-uncertain': { set: 'hour=0.8', store: { ...CONNECTED, place: 'auto' }, at: [46.5, 7.5], run: find(50) },
@@ -42,7 +42,7 @@ process.on('exit', () => started.forEach((p) => p.kill()));
 for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => process.exit(1));
 
 async function open(name: string, shot: Shot, port: number) {
-  const base = `http://127.0.0.1:${port}`, dir = mkdtempSync(join(tmpdir(), 'contrail-shot-')), dbg = port + 1000;
+  const base = `http://127.0.0.1:${port}`, dir = mkdtempSync(join(tmpdir(), 'contrail-shot-')), dbg = port + 21000;
   const fixture = Bun.spawn(['bun', join(import.meta.dir, 'serve.ts'), '--port', `${port}`, '--dir', DIR], { stdout: 'ignore', stderr: 'inherit' });
   const chrome = Bun.spawn([CHROME!, `--remote-debugging-port=${dbg}`, `--user-data-dir=${dir}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-first-run', 'about:blank'], { stdout: 'ignore', stderr: 'ignore' });
   started.add(fixture); started.add(chrome);
@@ -94,7 +94,7 @@ const list = Object.entries(SHOTS).filter(([k]) => !only.length || only.includes
 let next = 0;
 await Promise.all([0, 1].map(async (lane) => {
   while (next < list.length) {
-    const [name, shot] = list[next++], page = await open(name, shot, 5400 + lane * 50 + (next % 50));
+    const [name, shot] = list[next++], page = await open(name, shot, 10000 + (process.pid % 2000) * 10 + lane * 3 + (next % 3));
     try {
       await Bun.sleep(+(process.env.WAIT ?? 9000));
       await shot.run?.(page);

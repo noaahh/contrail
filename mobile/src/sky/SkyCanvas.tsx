@@ -17,7 +17,7 @@ export const SkyCanvas = memo(function SkyCanvas({ sky }: { sky: Sky }) {
       paintSky(canvas, kit, c, b);
       paintStars(canvas, c, b);
       if (s && !only) paintTrails(canvas, c, s, b.now, t, chosen.value);
-      if (r) paintHills(canvas, kit, c, b, r.now, r.next, r.now === r.next ? 0 : Math.min(1, Math.max(0, (at - r.since) / 300)));
+      if (r) paintHills(canvas, kit, c, b, r.now, r.next, r.now === r.next || r.since < 0 ? 0 : Math.min(1, Math.max(0, (at - r.since) / 300)));
       if (s) {
         if (s.opening && s.opening.id === chosen.value && s.opening.at > t && !s.dim) paintOpening(canvas, c, s.opening.dir);
         paintPlanes(canvas, kit, c, s, b.now, t, { chosen: chosen.value, only, ring: !only || !!m?.ring });

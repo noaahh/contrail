@@ -74,7 +74,8 @@ export function SkyScreen() {
     }
     consent(id);
   }
-  function consent(id: string) { if (settings.get().follow == null) { pending.current = id; nav.navigate('Point'); } else start(id); }
+  // Also when the compass was chosen but iOS was never asked for what it needs.
+  function consent(id: string) { const f = settings.get().follow; if (f == null || (f && location.get().access.status === 'unknown')) { pending.current = id; nav.navigate('Point'); } else start(id); }
   useEffect(() => { const id = pending.current; if (focused && id) { pending.current = null; if (settings.get().follow != null) start(id); } }, [focused]);
   function start(id: string) {
     back.current = { ...sky.view.value };
