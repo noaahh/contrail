@@ -152,7 +152,7 @@ function server(apple, config = { apns: { ...APNS, keyFile: '/unused' } }) {
     return { status: r.status, body: r.status === 204 ? null : await r.json().catch(() => null) };
   };
   // The next fix, a second later, and what the server makes of it.
-  const fly = async () => { t += 1000; y += 200; await app.feed.refresh(); app.alerts.tick(Date.now()); await app.alerts.idle(); };
+  const fly = async () => { t += 1000; y += 200; await Bun.sleep(2); await app.feed.refresh(); app.alerts.tick(Date.now()); await app.alerts.idle(); };
   return { app, call, fly };
 }
 

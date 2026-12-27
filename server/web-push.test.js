@@ -139,7 +139,7 @@ test('end to end: subscribe, watched, one alert, and a dead subscription is remo
     const r = await app.handle(new Request(`http://x${path}`, { method, ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) }));
     return { status: r.status, text: await r.text() };
   };
-  const fly = async () => { t += 1000; y += 200; await app.feed.refresh(); app.alerts.tick(Date.now()); await app.alerts.idle(); };
+  const fly = async () => { t += 1000; y += 200; await Bun.sleep(2); await app.feed.refresh(); app.alerts.tick(Date.now()); await app.alerts.idle(); };
   const { push } = JSON.parse((await call('GET', '/api/config')).text);
   assert.deepEqual([push.apns, push.web, raw(push.vapidPublicKey).length], [false, true, 65]);
 
