@@ -5,7 +5,7 @@ import { storage } from '../lib/storage';
 export type Landmark = { name: string; bearing: number };
 export type Settings = {
   server: string | null;
-  follow: boolean | null;     // look around with the phone; null: not asked yet
+  follow: boolean | null;     // look around with the phone; only false is off
   correction: number;         // degrees added to the compass
   lowPower: boolean; taps: boolean; minElev: number;
   eyeHome: number | null;     // null: as the server is set up

@@ -17,11 +17,12 @@ import { findPill, findWords, spoken, type Follow } from './words';
 
 // Pointing the phone at one plane. Mounted only while it is used: the sensors, the screen kept on
 // and the closest location reading all end with it.
-export function Find({ sky, plane, guided, compass, hand, spot, size, onFollow, onDone }: {
+export function Find({ sky, plane, guided, compass, hand, spot, size, onFollow, onAllow, onDone }: {
   sky: Sky; plane: Plane;
   guided: boolean;            // this place allows directions
-  compass: boolean;           // consent given; otherwise words only
+  compass: boolean;           // not switched off; otherwise words only
   hand: boolean; onFollow: () => void; // looked around by hand; back to the phone
+  onAllow: () => void;        // iOS was never asked for true north
   spot: ReturnType<typeof useSpot>; size: { width: number; height: number }; onDone: () => void;
 }) {
   const { location, config } = useSession(), { feed, hills, now } = useEngine(), { access, where } = useLocation();
@@ -70,7 +71,7 @@ export function Find({ sky, plane, guided, compass, hand, spot, size, onFollow, 
           <T t="support" soft style={{ marginTop: 4 }}>
             {spot.failed ? 'Couldn’t save. Try again.' : done ? (spot.waiting ? 'Saved on this phone. Will sync when connected.' : `${plane.name} is in your logbook.`) : opening && words.guiding && way.cue !== 'watch' && !(target && overhead(target)) ? `${words.line} · ${opening.toLowerCase()}` : words.line}
           </T>
-          {words.settings && !access.canAsk && <TextBtn title="Open Settings" onPress={() => void Linking.openSettings()} />}
+          {words.settings && (access.status === 'unknown' ? <TextBtn title="Follow phone" onPress={onAllow} /> : <TextBtn title="Open Settings" onPress={() => void Linking.openSettings()} />)}
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
             <Btn title={words.back ? 'Back to sky' : 'Done'} onPress={onDone} style={{ minWidth: 88 }} />
             <Btn primary={spot.state !== 'already'} disabled={spot.state === 'already'} icon={spot.state === 'none' ? 'checkmark' : undefined} title={spot.title} onPress={spot.press} style={{ flex: 1 }} hint={locked ? 'You are pointing at it' : undefined} />

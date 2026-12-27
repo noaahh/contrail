@@ -18,7 +18,7 @@ import { usePose } from './usePose';
 // The other way round from Find: point at a plane, and read which one it is likely to be. Mounted
 // only while it is used, so the sensors and the screen kept on end with it. No taps here: nothing is
 // confirmed. `number` draws the row's number beside its plane in the sky.
-export function Identify({ sky, onPick, onDone, onMap, number }: { sky: Sky; onPick: (id: string) => void; onDone: () => void; onMap?: () => void; number: (id: string, n: ReactNode) => ReactNode }) {
+export function Identify({ sky, onPick, onDone, onMap, onAllow, number }: { sky: Sky; onAllow: () => void; onPick: (id: string) => void; onDone: () => void; onMap?: () => void; number: (id: string, n: ReactNode) => ReactNode }) {
   const { location, config } = useSession(), e = useEngine(), { where, access } = useLocation(), { correction } = useSettings(), inset = useSafeAreaInsets();
   const pose = usePose(correction), allowed = access.status === 'granted', feed = e.feed.state === 'live';
   const seen = useIdentify({ sky, pose, on: allowed && feed, loading: !verified(e.hills), onIdle: onDone });
@@ -65,7 +65,7 @@ export function Identify({ sky, onPick, onDone, onMap, number }: { sky: Sky; onP
           )}
           <View style={{ flexDirection: 'row', gap: 10, marginTop: likely || !rows.length ? 16 : 0 }}>
             <Btn title="Done" onPress={onDone} style={{ flex: 1 }} />
-            {!allowed && !access.canAsk && <Btn title="Open Settings" onPress={() => void Linking.openSettings()} style={{ flex: 1 }} />}
+            {!allowed && (access.status === 'unknown' ? <Btn title="Follow phone" onPress={onAllow} style={{ flex: 1 }} /> : <Btn title="Open Settings" onPress={() => void Linking.openSettings()} style={{ flex: 1 }} />)}
             {likely && <Btn primary title="Show plane" onPress={() => onPick(likely.p.id)} style={{ flex: 1 }} />}
             {!likely && found.length > 3 && <Btn title="All nearby" onPress={() => choose('All nearby', found.map((x) => [x.p.name, words(x, found)].filter(Boolean).join(' · ')), (i) => onPick(found[i].p.id))} style={{ flex: 1 }} />}
             {map && onMap && <Btn title="Map" onPress={onMap} style={{ flex: 1 }} />}

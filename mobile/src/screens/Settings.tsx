@@ -19,7 +19,7 @@ export function SettingsScreen({ onServer }: { onServer: (origin: string, config
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: inset.bottom + 24 }}>
         <Head>Finding planes</Head>
         <Group>
-          <Toggle title="Look around with the phone" on={s.follow === true} onChange={(follow) => set({ follow })} />
+          <Toggle title="Look around with the phone" hint="Turn your phone to move the sky. Drag to pause." on={s.follow !== false} onChange={(follow) => set({ follow })} />
           <Row title="Compass correction">
             <TextBtn title="−" onPress={() => set({ correction: Math.max(-30, s.correction - 1) })} style={styles.step} />
             <T accessibilityLabel={`${s.correction} degrees`} style={{ minWidth: 44, textAlign: 'center', fontVariant: ['tabular-nums'] }}>{deg}</T>
@@ -42,18 +42,18 @@ export function SettingsScreen({ onServer }: { onServer: (origin: string, config
 }
 const Head = ({ children }: { children: string }) => <T t="label" soft accessibilityRole="header" style={{ marginTop: 24, marginBottom: 8, marginHorizontal: 16 }}>{children}</T>;
 const Group = ({ children }: { children: ReactNode }) => <View style={{ borderRadius: 18, borderCurve: 'continuous', backgroundColor: useTheme().fill, overflow: 'hidden' }}>{children}</View>;
-function Row({ title, value, children, onPress, last }: { title: string; value?: string; children?: ReactNode; onPress?: () => void; last?: boolean }) {
+function Row({ title, hint, value, children, onPress, last }: { title: string; hint?: string; value?: string; children?: ReactNode; onPress?: () => void; last?: boolean }) {
   const inside = (
     <View style={styles.row}>
-      <T style={{ flexGrow: 1, flexShrink: 1 }}>{title}</T>
+      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: hint ? 0 : 'auto' }}><T>{title}</T>{hint && <T t="caption" soft>{hint}</T>}</View>
       {value != null && <T t="support" amber numberOfLines={1} style={{ flexShrink: 1 }}>{value}</T>}{children}
       {onPress && <Icon name="chevron.right" size={13} color={AMBER} />}
     </View>
   );
   return <>{onPress ? <Pressable accessibilityRole="button" accessibilityLabel={value ? `${title}, ${value}` : title} onPress={onPress}>{inside}</Pressable> : inside}{!last && <View style={{ marginLeft: 16 }}><Line /></View>}</>;
 }
-const Toggle = ({ title, on, onChange }: { title: string; on: boolean; onChange: (v: boolean) => void }) =>
-  <Row title={title}><Switch accessibilityLabel={title} value={on} onValueChange={onChange} trackColor={{ true: AMBER }} /></Row>;
+const Toggle = ({ title, hint, on, onChange }: { title: string; hint?: string; on: boolean; onChange: (v: boolean) => void }) =>
+  <Row title={title} hint={hint}><Switch accessibilityLabel={title} accessibilityHint={hint} value={on} onValueChange={onChange} trackColor={{ true: AMBER }} /></Row>;
 const styles = StyleSheet.create({
   row: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 12 },
   step: { width: 44, alignItems: 'center' }, foot: { marginTop: 8, marginHorizontal: 16 },

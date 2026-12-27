@@ -8,13 +8,14 @@ import type { Scene } from '../engine/engine';
 import { skyline } from '../engine/horizon';
 import { between, cameraOf, coast, drag, FOV, frameOn, phoneCamera, PITCH, quatOf, slerp, type Camera, type Frame, type Quat, type View } from './camera';
 import { planePath, whereAt, type Backdrop, type Kit, type Mark, type Ridge } from './paint';
+import { TUNE } from './motion';
 import { HILLS, SKY } from './shader';
 
 // What the sky shows and where it looks, all in shared values: gestures, coasting, flying to a
 // plane and the phone's own attitude run on the UI thread, and React only hears when a plane is
 // chosen or the view was left by hand.
 export const SETTLE = { duration: 280, easing: Easing.bezier(0.2, 0.8, 0.2, 1) };
-const FLY_MS = 450, TAU_MS = 80, IDLE_MS = 100, BLEND_MS = 300;
+const FLY_MS = 450, TAU_MS = 80, BLEND_MS = 300;
 
 const pixels = (bytes: Uint8Array, width: number, height: number): SkImage =>
   Skia.Image.MakeImage({ width, height, alphaType: AlphaType.Opaque, colorType: ColorType.RGBA_8888 }, Skia.Data.fromBytes(bytes), width * 4)!;
@@ -26,7 +27,7 @@ const compile = (name: string, src: string) => {
 };
 
 export type Sky = ReturnType<typeof useSky>;
-export function useSky(session: Session, size: { width: number; height: number }, o: { top: number; heading: number; still: boolean; lowPower: boolean; onMoved: () => void; onGaze: (dir: number[]) => void }) {
+export function useSky(session: Session, size: { width: number; height: number }, o: { top: number; heading: number; still: boolean; lowPower: boolean; onMoved: () => void; onGaze: (dir: number[], overhead: boolean) => void }) {
   const kit = useMemo<Kit | null>(() => { try { return { sky: compile('sky', SKY), hills: compile('hills', HILLS), plane: planePath() }; } catch (e) { console.warn(e); return null; } }, []);
   const scene = useSharedValue<Scene | null>(null), backdrop = useSharedValue<Backdrop | null>(null);
   const ridges = useSharedValue<{ now: Ridge; next: Ridge; since: number } | null>(null);
@@ -42,6 +43,9 @@ export function useSky(session: Session, size: { width: number; height: number }
   const finding = useSharedValue(false);           // Find or Identify: the axis is the middle of the screen
   const alone = useSharedValue(false);             // Find: only the plane you are looking for
   const phone = useSharedValue(false);             // the phone's attitude turns the camera
+  const steer = useSharedValue(false);             // the phone turns the view (Turning.tsx); a drag takes it back at once
+  const turning = useSharedValue<'rest' | 'turn' | null>(null), overhead = useSharedValue(false);
+  const touched = useSharedValue(false);           // a finger is down, moving or not
   const mark = useSharedValue<Mark | null>(null);  // the reticle
   const attitude = useSharedValue<Quat | null>(null); // the latest true-north attitude, null without one
   const held = useSharedValue<Quat | null>(null);  // smoothed
@@ -54,13 +58,13 @@ export function useSky(session: Session, size: { width: number; height: number }
 
   const gaze = useRef(o.onGaze), moved = useRef(o.onMoved);
   gaze.current = o.onGaze; moved.current = o.onMoved;
-  const sayGaze = useCallback((d: number[]) => gaze.current(d), []), sayMoved = useCallback(() => moved.current(), []);
+  const sayGaze = useCallback((d: number[], up: boolean) => gaze.current(d, up), []), sayMoved = useCallback(() => moved.current(), []);
 
   useFrameCallback((f) => {
     'worklet';
     const dt = f.timeSincePreviousFrame ?? 16, now = f.timestamp;
     if (covered.value) return;
-    let moving = busy.value > 0;
+    let moving = busy.value > 0 || turning.value === 'turn';
     // Started from the JS thread, or from a touch: the clock of the frames begins with the first one.
     if (fly.value && fly.value.t0 < 0) fly.value = { ...fly.value, t0: now };
     if (speed.value && speed.value.t0 < 0) speed.value = { ...speed.value, t0: now };
@@ -89,10 +93,10 @@ export function useSky(session: Session, size: { width: number; height: number }
     }
     if (ridges.value && now - ridges.value.since < BLEND_MS + 50) moving = true;
     // At rest the planes drift slowly: ten frames a second show it, and the phone stays cool.
-    if (moving ? !lowPower || phone.value || busy.value > 0 || now - lastDraw.value >= 32 : now - lastDraw.value >= IDLE_MS) { lastDraw.value = now; tick.value = now; }
+    if (moving ? !lowPower || phone.value || busy.value > 0 || now - lastDraw.value >= TUNE.LOW_TURN_MS : now - lastDraw.value >= (lowPower && turning.value ? TUNE.LOW_IDLE_MS : TUNE.IDLE_MS)) { lastDraw.value = now; tick.value = now; }
     // The words for where it looks change with the picture, not up to a second later.
-    const f3 = cam.value.f, sector = Math.round((Math.atan2(f3[0], f3[1]) * 4) / Math.PI + 8) % 8;
-    if (sector !== facing.value || now - lastGaze.value > 1000) { lastGaze.value = now; facing.value = sector; scheduleOnRN(sayGaze, [...f3]); }
+    const f3 = cam.value.f, sector = overhead.value ? 8 : Math.round((Math.atan2(f3[0], f3[1]) * 4) / Math.PI + 8) % 8;
+    if (sector !== facing.value || now - lastGaze.value > 1000) { lastGaze.value = now; facing.value = sector; scheduleOnRN(sayGaze, [...f3], overhead.value); }
   });
 
   // What the engine says becomes shared values; pictures are made here, once per change.
@@ -113,16 +117,17 @@ export function useSky(session: Session, size: { width: number; height: number }
 
   const flyTo = useCallback((to: View) => {
     'worklet';
-    speed.value = null;
+    speed.value = null; steer.value = false;
     if (still) { view.value = to; fly.value = null; return; }
     fly.value = { from: view.value, to, t0: -1, ms: FLY_MS };
   }, [still]);
 
   // The same object from one render to the next: worklets and the canvas take it along.
   return useMemo(() => ({
-    kit, scene, backdrop, ridges, skew, view, cover, chosen, following, fly, speed, busy, covered, finding, alone, phone, mark, attitude, held, tick, frame, cam, flyTo, sayMoved,
+    kit, scene, backdrop, ridges, skew, view, cover, chosen, following, fly, speed, busy, covered, finding, alone, phone, steer, turning, overhead, touched, mark, attitude, held, tick, frame, cam, flyTo, sayMoved,
     // Pointing is over. Said once more as Find and Identify go: their last frame may come after the first.
     release() { scheduleOnUI(() => { 'worklet'; phone.value = false; attitude.value = null; held.value = null; mark.value = null; }); },
+    unsteer() { scheduleOnUI(() => { 'worklet'; steer.value = false; turning.value = null; overhead.value = false; }); },
     // Show a direction well: a plane just chosen, or where a pass will start.
     // bottom: what the sheet will cover by then.
     face(az: number, el: number, bottom: number, follow = false) { flyTo(frameOn(az, el, { width, height, top, bottom }, FOV)); following.value = follow; },

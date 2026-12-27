@@ -10,7 +10,7 @@ if (!out || !CHROME) throw new Error('usage: CHROME=... bun test/shots.ts OUT [n
 mkdirSync(out, { recursive: true });
 const DIR = process.env.DIST ?? 'dist';
 type Page = Awaited<ReturnType<typeof open>>;
-type Shot = { set?: string; store?: Record<string, unknown> | null; at?: [number, number, number?]; streets?: boolean; slow?: number; text?: number; run?: (p: Page) => Promise<void> };
+type Shot = { set?: string; store?: Record<string, unknown> | null; at?: [number, number, number?]; streets?: boolean; slow?: number; text?: number; pose?: [number, number, number | null]; noLocation?: boolean; run?: (p: Page) => Promise<void> };
 const CONNECTED = { follow: true, place: 'home' };
 const find = (accuracy = 10, right = 0) => async (p: Page) => {
   await p.click('Find plane');
@@ -24,6 +24,16 @@ const pick = (name: string) => async (p: Page) => { await p.click('Sky timeline'
 const drive = async (p: Page, seconds: number, speed: number, from = 0) => {
   for (let i = 0; i < seconds; i++) { await p.send('Emulation.setGeolocationOverride', { latitude: 46.52 + (from + i * speed) / 111195, longitude: 7.515, accuracy: 8, speed }); await Bun.sleep(1000); }
 };
+// Holds the phone somewhere. The compass is within so many degrees; null: iOS calls it unreliable.
+const hold = (p: Page, heading: number, pitch: number, accuracy: number | null = 35) => p.run(`window.__pose = { heading: ${heading}, pitch: ${pitch}, accuracy: ${accuracy} }`);
+const sensors = async (p: Page, n: number) => { const is = (await p.run('window.__sensors ?? 0')); if (is !== n) p.log.push(`${is} listen to the sensors, not ${n}`); };
+const dragSky = async (p: Page) => {
+  await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 120, y: 420 }] });
+  for (let i = 1; i <= 8; i++) { await Bun.sleep(60); await p.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 120 + i * 18, y: 420 }] }); }
+  await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await Bun.sleep(1500);
+};
+const HOME = { store: { ...CONNECTED, place: 'auto' }, at: [46.5, 7.5] as [number, number] };
 const WALK = { store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515] as [number, number] };
 const link = async (p: Page, id: string) => { await p.run(`window.__link('contrail://find?pass=${id}')`); await Bun.sleep(1500); };
 const AWAY = { set: 'hour=22', store: { ...CONNECTED, place: 'auto' }, at: [46.74, 7.7] as [number, number] };
@@ -70,6 +80,26 @@ export const SHOTS: Record<string, Shot> = {
   'map-failed': { set: 'hour=22&streets=0', streets: true, run: async (p) => { await p.click('Map'); await Bun.sleep(3500); } },
   'map-pick': { set: 'hour=14', ...WALK, streets: true, run: async (p) => { await p.click('Where you stand'); await Bun.sleep(700); await p.click('On the map'); await Bun.sleep(4000); } },
   'seen-here': { set: 'hour=22&log=1', streets: true, run: async (p) => { await p.run(`window.__choose = 'Logbook'`); await p.click('Menu'); await Bun.sleep(900); await p.click('Swiss A220'); await Bun.sleep(400); await p.click('Show on map'); await Bun.sleep(4000); } },
+  // The phone turns the sky, also with a compass that is only fairly sure.
+  following: { set: 'hour=22', ...HOME, pose: [225, 10, 35], run: async (p) => { await Bun.sleep(1500); await sensors(p, 1); await p.expect('South west'); } },
+  // Lying on its back on a table, then held overhead.
+  table: { set: 'hour=22', ...HOME, pose: [225, 10, 35], run: async (p) => { await Bun.sleep(1000); await hold(p, 40, -88); await Bun.sleep(1500); await p.expect('South west'); } },
+  overhead: { set: 'hour=0.8', ...HOME, pose: [225, 30, 35], run: async (p) => { await Bun.sleep(1000); await hold(p, 45, 85); await Bun.sleep(1500); await p.expect('Overhead'); } },
+  paused: { set: 'hour=22', ...HOME, pose: [225, 10, 35], run: async (p) => { await Bun.sleep(1000); await dragSky(p); await sensors(p, 0); await p.expect('Follow phone'); } },
+  // Follow phone comes back from there; a plane takes the view, and closing it gives it back.
+  resumed: { set: 'hour=22', ...HOME, pose: [225, 10, 35], run: async (p) => {
+    await Bun.sleep(1000); await dragSky(p); await p.click('Follow phone'); await Bun.sleep(1500); await sensors(p, 1); await p.expect('South west');
+    await pick('Swiss A220')(p); await sensors(p, 0); await p.expect('Follow phone'); await p.click('Back'); await Bun.sleep(700); await sensors(p, 0); await p.click('Done'); await Bun.sleep(1500); await sensors(p, 1); await p.expect('South west');
+    await p.click('Map'); await Bun.sleep(1500); await sensors(p, 0); await p.click('Back to sky'); await Bun.sleep(1500); await sensors(p, 1);
+    await p.click('Where you stand'); await Bun.sleep(1200); await sensors(p, 0); await p.click('Done'); await Bun.sleep(1200); await sensors(p, 1);
+  } },
+  // With the plane chosen and the phone turned away from it.
+  'following-selected': { set: 'hour=22', ...HOME, pose: [20, 10, 35], run: async (p) => { await pick('Swiss A220')(p); await p.click('Follow phone'); await Bun.sleep(2000); await sensors(p, 1); await p.expect('North'); } },
+  uncertain: { set: 'hour=22', ...HOME, pose: [225, 10, 35], run: async (p) => { await Bun.sleep(1000); await hold(p, 300, 10, null); await Bun.sleep(3500); await p.expect('Compass uncertain'); await p.expect('South west'); await sensors(p, 1); } },
+  'no-compass': { set: 'hour=22', ...HOME, run: async (p) => { await Bun.sleep(9500); await p.expect('Retry compass'); await sensors(p, 0); } },
+  'location-off': { set: 'hour=22', noLocation: true, run: async (p) => { await p.expect('Location off'); await sensors(p, 0); } },
+  'follow-ask': { set: 'hour=22', store: { follow: null, place: 'home' }, run: async (p) => { await p.click('Follow phone'); await Bun.sleep(900); await p.expect('Your view stays at home.'); } },
+  'follow-off': { set: 'hour=22', ...HOME, store: { follow: false, place: 'auto' }, pose: [20, 10, 10], run: async (p) => { await sensors(p, 0); } },
   timeline: { set: 'hour=22', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(800); } },
   history: { set: 'hour=22&log=1', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(700); await p.click('History'); await Bun.sleep(900); await p.click('Austrian E195'); await Bun.sleep(300); await p.expect('OE-LWA'); await Bun.sleep(400); } },
   'history-marked': { set: 'hour=22', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(700); await p.click('History'); await Bun.sleep(900); await p.click('Previous day'); await Bun.sleep(900); await p.expect('Yesterday'); await p.click('KLM 737'); await Bun.sleep(300); await p.click('Spotted it'); await Bun.sleep(700); await p.expect('Spotted · Undo'); } },
@@ -88,12 +118,14 @@ export const SHOTS: Record<string, Shot> = {
   place: { set: 'hour=22', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515], run: async (p) => { await p.click('Where you stand'); await Bun.sleep(600); } },
   walk: { set: 'hour=14', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515] },
   offline: { set: 'hour=0.8', run: async (p) => { await p.send('Network.enable'); await p.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 }); await Bun.sleep(1500); } },
-  'find-consent': { set: 'hour=0.8', store: { place: 'auto', follow: null }, at: [46.5, 7.5], run: async (p) => { await p.click('Find plane'); await Bun.sleep(600); } },
+  // iOS was never asked, and is not asked now: words only.
+  'find-unasked': { set: 'hour=0.8', store: { place: 'home', follow: null }, run: async (p) => { await p.click('Find plane'); await Bun.sleep(1500); await p.expect('Face south west'); await p.expect('Spotted it'); } },
   'find-search': { set: 'hour=0.8', store: { ...CONNECTED, place: 'auto' }, at: [46.5, 7.5], run: find() },
   'find-uncertain': { set: 'hour=0.8', store: { ...CONNECTED, place: 'auto' }, at: [46.5, 7.5], run: find(50) },
   'find-aligned': { set: 'hour=0.8', store: { ...CONNECTED, place: 'auto' }, at: [46.5, 7.5], run: async (p) => {
-    await p.click('Sky timeline'); await Bun.sleep(600); await p.click('KLM 737'); await Bun.sleep(800); await p.click('Find plane');
+    await p.click('Sky timeline'); await Bun.sleep(600); await p.click('KLM 737'); await Bun.sleep(1200); await p.expect('KLM 737'); await p.click('Find plane'); await Bun.sleep(300); await p.expect('Done');
     for (let i = 0; i < 25; i++) { const w = await fetch(`${p.base}/test/where?cs=KLM1951`).then((r) => r.json()); await p.run(`window.__pose = ${JSON.stringify({ ...w, accuracy: 10 })}`); await Bun.sleep(200); }
+    await p.expect('Look up here');
   } },
   identify: { set: 'hour=14&crowd=1', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515], run: identify },
   'identify-likely': { set: 'hour=14', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515], run: (p) => identify(p, 'IBE631') },
@@ -107,7 +139,7 @@ process.on('exit', () => started.forEach((p) => p.kill()));
 for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => process.exit(1));
 
 async function open(name: string, shot: Shot, port: number) {
-  const base = `http://127.0.0.1:${port}`, dir = mkdtempSync(join(tmpdir(), 'contrail-shot-')), dbg = port + 21000;
+  const base = `http://127.0.0.1:${port}`, dir = mkdtempSync(join(tmpdir(), 'contrail-shot-')), dbg = port + 1;
   const fixture = Bun.spawn(['bun', join(import.meta.dir, 'serve.ts'), '--port', `${port}`, '--dir', DIR], { stdout: 'ignore', stderr: 'inherit' });
   const chrome = Bun.spawn([CHROME!, `--remote-debugging-port=${dbg}`, `--user-data-dir=${dir}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-first-run', 'about:blank'], { stdout: 'ignore', stderr: 'ignore' });
   started.add(fixture); started.add(chrome);
@@ -132,6 +164,10 @@ async function open(name: string, shot: Shot, port: number) {
   await send('Page.enable'); await send('Runtime.enable'); await send('Fetch.enable', { patterns: [{ urlPattern: 'https://photos.example/*' }] });
   // Larger text as iOS does it: every size and line height times so much, and the app is told.
   if (shot.text) await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__fontScale = ${shot.text}; (() => { const done = new WeakSet(), k = ${shot.text}; setInterval(() => { for (const s of document.styleSheets) { const all = (rs) => { for (const r of rs) { if (r.cssRules?.length) all(r.cssRules); if (!r.style || done.has(r)) continue; done.add(r); for (const p of ['font-size', 'line-height']) { const v = r.style.getPropertyValue(p); if (v.endsWith('px') && parseFloat(v)) r.style.setProperty(p, parseFloat(v) * k + 'px'); } } }; try { all(s.cssRules); } catch {} } }, 100); })()` });
+  if (shot.noLocation) await send('Page.addScriptToEvaluateOnNewDocument', { source: 'delete Navigator.prototype.geolocation' });
+  // Out in the world a phone is held somewhere; no-compass is the one that is not.
+  const pose = shot.pose ?? (shot.at && name !== 'no-compass' ? [200, 25, 10] : null);
+  if (pose) await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__pose = { heading: ${pose[0]}, pitch: ${pose[1]}, accuracy: ${pose[2]} }` });
   if (shot.streets) await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__streets = true' });
   await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: +(process.env.DPR ?? 2), mobile: true });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true });
@@ -165,9 +201,9 @@ async function open(name: string, shot: Shot, port: number) {
 // A few at a time: each has its own server, so each has its own hour.
 const list = Object.entries(SHOTS).filter(([k]) => !only.length || only.includes(k));
 let next = 0;
-await Promise.all([0, 1].map(async (lane) => {
+await Promise.all([0, 1].map(async () => {
   while (next < list.length) {
-    const [name, shot] = list[next++], page = await open(name, shot, 10000 + (process.pid % 2000) * 10 + lane * 3 + (next % 3));
+    const [name, shot] = list[next++], page = await open(name, shot, 10000 + (process.pid % 100) * 200 + next * 2); // its own, and below the ones the system hands out
     try {
       await Bun.sleep(+(process.env.WAIT ?? 9000));
       await shot.run?.(page);

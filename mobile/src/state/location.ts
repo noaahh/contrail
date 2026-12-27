@@ -6,10 +6,10 @@ import { settings } from './settings';
 // iOS location for src/lib/place.ts, only while the app is in front. Nothing here is sent anywhere;
 // the engine decides whether the server needs a point at all.
 const AWAY_MS = 15 * 60000; // longer than this out of the app: back to automatic
-export type Access = { status: 'unknown' | 'granted' | 'denied' | 'off'; reduced: boolean; canAsk: boolean };
+export type Access = { status: 'checking' | 'unknown' | 'granted' | 'denied' | 'off'; reduced: boolean; canAsk: boolean };
 
 export function createLocation({ home, now }: { home: Point; now: () => number }) {
-  let access: Access = { status: 'unknown', reduced: false, canAsk: true };
+  let access: Access = { status: 'checking', reduced: false, canAsk: true };
   let where = newWhere(settings.get().place === 'home' ? 'home' : 'auto', now(), true);
   let watch: Location.LocationSubscription | null = null, watching = '', silent = false, front = true, precise = false, touching = false, leftAt = 0, closed = false;
   let timer: ReturnType<typeof setInterval> | null = null, sub: NativeEventSubscription | null = null;
@@ -87,8 +87,8 @@ export function createLocation({ home, now }: { home: Point; now: () => number }
       if (a.status === 'granted') { if (!once) settings.set({ place: 'auto' }); set(chooseHere(where, home, now(), true), a); } else set(where.place.kind === 'finding' ? newWhere('auto', now(), false) : where, a);
       return a;
     },
-    // True north needs the permission too, whatever place is chosen.
-    async allow(): Promise<Access> { const a = await check(true); if (a.status !== access.status || a.reduced !== access.reduced) settings.get().place === 'home' ? set(where, a) : auto(a); return a; },
+    // True north needs the permission too, whatever place is chosen. Where you stand stays as it is.
+    async allow(): Promise<Access> { const a = await check(true); set(where.mode === 'auto' && where.place.kind === 'home' ? chooseHome(where) : where, a); return a; },
     useHome(keep: boolean) { if (keep) settings.set({ place: 'home' }); set(chooseHome(where)); },
     atHome() { set({ ...chooseHome(where), place: { kind: 'home', why: 'fix', approximate: false } }); }, // "I'm at home"
     usePoint: (p: Point) => set(choosePoint(where, p)),

@@ -11,7 +11,7 @@ export type Status = { title: string; note?: string; actions: { title: string; d
 const RETRY = { title: 'Retry', do: 'retry' } as const, AGAIN = { title: 'Retry', do: 'retryPlace' } as const;
 
 export function statusOf({ where: w, home, access, chosenHome, feed, network, busy, hills, away, now }: {
-  where: Where; home: Point; access: 'unknown' | 'granted' | 'denied' | 'off'; chosenHome: boolean;
+  where: Where; home: Point; access: 'checking' | 'unknown' | 'granted' | 'denied' | 'off'; chosenHome: boolean;
   feed: Feed; network: boolean; busy: boolean; hills: Hills; away: boolean; now: number;
 }): Status | null {
   if (busy) return { title: 'Two other places are being watched.', actions: [RETRY, { title: 'Use home', do: 'home' }] };

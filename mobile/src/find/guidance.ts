@@ -25,12 +25,13 @@ export type Reading = {
   dt: number;              // ms since the last step
 };
 // Is the heading good enough to guide by? A steady magnetic bias cannot be told from here.
-export function trust(s: Trust, r: Reading): boolean {
+// most: how far off the heading may be, in degrees.
+export function trust(s: Trust, r: Reading, most = ACCURACY_MAX): boolean {
   'worklet';
   s.turned += (r.rate * r.dt) / 1000;
   s.began ??= r.now;
   while (s.trail.length && r.now - s.trail[0].t > JUMP_MS) s.trail.shift();
-  let good = r.north && r.accuracy != null && r.accuracy >= 0 && r.accuracy <= ACCURACY_MAX && r.now - r.poseAt <= POSE_MAX_MS;
+  let good = r.north && r.accuracy != null && r.accuracy >= 0 && r.accuracy <= most && r.now - r.poseAt <= POSE_MAX_MS;
   // The heading ran away while the phone did not turn. Near the zenith a heading means little.
   if (good && Math.abs(r.level) < 70) {
     const was = s.trail[0];
