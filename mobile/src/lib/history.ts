@@ -1,7 +1,7 @@
 import { timeline } from '@core/tonight.js';
 import { direction } from '@core/words.js';
 import { cap, cities, hhmm } from '../passes/words';
-import { dayName } from './sessions';
+import { dayName, MONTH } from './sessions';
 import type { Sighting } from './logbook';
 
 // What the server recorded over home, a day of home's own clock at a time, wherever the phone is.
@@ -29,13 +29,22 @@ export const furthest = (z: Zone, now: number, since: number | null | undefined)
 // Named by home's calendar, at noon so that no clock change moves it.
 export const nameOfDay = (z: Zone, now: number, back: number) => { const local = (ms: number) => { const [y, m, d] = z.parts(ms); return new Date(y, m - 1, d, 12).getTime(); }; return dayName(local(midnight(z, now, back) + DAY / 2), local(now)); };
 
-export type Row = { key: string; name: string; time: string; route: string; angle: string; detail: string; sighting: string | null; pass: any };
+// "Today, 18 June"
+export function titleOfDay(z: Zone, now: number, back: number): string {
+  const [, m, d] = z.parts(midnight(z, now, back) + DAY / 2), name = nameOfDay(z, now, back);
+  return back < 2 ? `${name}, ${d} ${MONTH[m - 1]}` : name;
+}
+// What was there in one part of the day, in the order it came: newest first.
+export const inSpan = (rows: Row[], start: number, end: number) => rows.filter((r) => r.pass.at >= start && r.pass.at <= end);
+
+export type Row = { key: string; name: string; time: string; route: string; angle: string; up: string; detail: string; sighting: string | null; pass: any };
 export function rowsOf(passes: any[], log: Sighting[], z: Zone): Row[] {
   return (timeline({ history: passes, log } as any).passed as any[]).map(({ key, who, pass: p, sighting }) => ({
     key, name: who, time: z.hhmm(p.at), sighting: sighting?.id ?? null, pass: p,
     route: cities(p) ?? (p.origin && p.destination ? `${p.origin} to ${p.destination}` : p.callsign?.trim() || 'Route unknown'),
     // The highest it was seen at, or how high it stood when it was closest.
     angle: Number.isFinite(p.maxElev) ? `${Math.round(p.maxElev)}° up at its highest` : `At closest approach · ${Math.round(p.elev)}° up`,
+    up: `${Math.round(Number.isFinite(p.maxElev) ? p.maxElev : p.elev)}° up`,
     detail: [p.registration, p.callsign?.trim(), p.model ?? p.type, `${cap(direction(p.bearing))} · ${(p.dist / 1000).toFixed(1)} km at its closest`].filter(Boolean).join(' · '),
   }));
 }

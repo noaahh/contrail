@@ -103,10 +103,10 @@ function fillLog() {
   });
 }
 // What passed over home before, invented: a few flights a day, the newest first.
-const PASSED = Array.from({ length: 40 }, (_, i) => { const f = FLIGHTS[(i * 5) % FLIGHTS.length]; return { f, i, ago: 23 * 60000 + i * 97 * 60000 }; });
+const PASSED = [[2, 6], [1, 12], [0, 17]].map(([n, min], k) => ({ f: FLIGHTS[n], i: 60 + k, ago: min * 60000 })).concat(Array.from({ length: 40 }, (_, i) => { const f = FLIGHTS[(i * 5) % FLIGHTS.length]; return { f, i, ago: 23 * 60000 + i * 97 * 60000 }; }));
 function history(u: URL) {
   const since = +(u.searchParams.get('since') ?? 0), until = +(u.searchParams.get('until') ?? Infinity);
-  return PASSED.map(({ f, i, ago }) => { const at = scene.start - ago; return { at, firstAt: at - 90000, lastAt: at + 90000, hex: i ? `c${String(i).padStart(5, '0')}` : f.hex, callsign: f.cs, registration: f.reg, type: f.t, model: f.desc, airline: f.airline ?? null, origin: f.from?.[0] ?? null, destination: f.to?.[0] ?? null, originCity: f.from?.[1] ?? null, destinationCity: f.to?.[1] ?? null, dist: 3000 + i * 700, elev: 60 - i, maxElev: i % 5 === 3 ? null : 61 - i, alt: f.alt * FT, bearing: (i * 67) % 360, src: 'test', own: true }; }).filter((p) => p.at >= since && p.at < until);
+  return PASSED.map(({ f, i, ago }) => { const at = scene.start - ago; return { at, firstAt: at - 90000, lastAt: at + 90000, hex: i ? `c${String(i).padStart(5, '0')}` : f.hex, callsign: f.cs, registration: f.reg, type: f.t, model: f.desc, airline: f.airline ?? null, origin: f.from?.[0] ?? null, destination: f.to?.[0] ?? null, originCity: f.from?.[1] ?? null, destinationCity: f.to?.[1] ?? null, dist: 3000 + i * 700, elev: 60 - (i % 60), maxElev: (i % 60) % 5 === 3 ? null : 61 - (i % 60), alt: f.alt * FT, bearing: (i * 67) % 360, src: 'test', own: true }; }).filter((p) => p.at >= since && p.at < until);
 }
 let version = 0;
 const stream = createStream({ current: () => { const { airports, ...rest } = aircraft(); return { version: ++version, aircraft: JSON.stringify(rest), airports: JSON.stringify(airports) }; }, minIntervalMs: 1000 } as any) as any;

@@ -10,7 +10,7 @@ export type Seen = { id: string; at: number; name: string; time: string; line: s
 export type Watch = { key: string; title: string; where: string; data: Seen[] };
 
 const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 // "Today", "Yesterday", "Saturday, 20 June", with the year when it is another one. By this phone's days.
 export function dayName(ms: number, now: number): string {
   const d = new Date(ms), n = new Date(now), days = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86400000);

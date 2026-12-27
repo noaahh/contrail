@@ -160,8 +160,11 @@ export const SHOTS: Record<string, Shot> = {
   } },
   // Find from the card, with the large sheet open above the sky.
   'timeline-find': { set: 'hour=22&evening=1', ...HOME, run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); await p.click('Find plane'); await hold(p, 200, 25, 10); await Bun.sleep(3500); await p.expect('Done'); await p.expect('Swiss A220'); } },
-  history: { set: 'hour=22&log=1', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(700); await p.click('History'); await Bun.sleep(900); await p.click('Austrian E195'); await Bun.sleep(300); await p.expect('OE-LWA'); await Bun.sleep(400); } },
-  'history-marked': { set: 'hour=22', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(700); await p.click('History'); await Bun.sleep(900); await p.click('Previous day'); await Bun.sleep(900); await p.expect('Yesterday'); await p.click('KLM 737'); await Bun.sleep(300); await p.click('Spotted it'); await Bun.sleep(700); await p.expect('Spotted · Undo'); } },
+  history: { set: 'hour=22&log=1', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(700); await p.click('History'); await Bun.sleep(1200); await p.expect('Last 20 minutes'); await p.expect('Today, 20 June'); } },
+  // An older one brings its own 20 minutes, and the whole day stays there to read.
+  'history-older': { set: 'hour=22&log=1', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(700); await p.click('History'); await Bun.sleep(1200); await p.click('Earlier today'); await Bun.sleep(400); await p.click('Austrian E195'); await Bun.sleep(900); await p.expect('OE-LWA'); await p.expect('Recorded over home'); } },
+  'history-text': { set: 'hour=22&log=1', text: 1.94, run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(700); await p.click('History'); await Bun.sleep(1200); } },
+  'history-marked': { set: 'hour=22', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(700); await p.click('History'); await Bun.sleep(900); await p.click('Previous day'); await Bun.sleep(900); await p.expect('Yesterday, 19 June'); await p.click('Earlier that day'); await Bun.sleep(300); await p.click('KLM 737'); await Bun.sleep(300); await p.click('Spotted it'); await Bun.sleep(700); await p.expect('Spotted · Undo'); } },
   light: { set: 'hour=21.55', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(700); await p.click('Light & sky'); await Bun.sleep(900); await p.expect('Talstadt'); await p.expect('Your receiver'); } },
   // An alert about home, opened at home and somewhere else.
   'alert-home': { set: 'hour=22', store: { ...CONNECTED, place: 'auto' }, at: [46.5, 7.5], run: async (p) => { await link(p, 'pass-1'); await p.run('window.__pose = { heading: 200, pitch: 25, accuracy: 10 }'); await Bun.sleep(3000); await p.expect('Done'); } },
@@ -244,8 +247,9 @@ async function open(name: string, shot: Shot, port: number) {
   const page = {
     base, send, run, log,
     // By what is on it or what it is called, as a person or VoiceOver would.
-    async click(text: string) {
-      const at = await run(`(() => { const t = ${JSON.stringify(text)}, all = [...document.querySelectorAll('[role=button],button,[tabindex="0"]')].filter((e) => e.getBoundingClientRect().width); const e = all.find((e) => e.getAttribute('aria-label') === t || e.innerText.trim() === t) ?? all.find((e) => (e.getAttribute('aria-label') ?? '').includes(t) || e.innerText.includes(t)); if (!e) return null; const v = e.getBoundingClientRect(); const top = document.elementFromPoint(v.x + v.width / 2, v.y + v.height / 2); if (v.top < 0 || v.bottom > innerHeight || !top || !(e.contains(top) || top.contains(e))) e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
+    async click(text: string): Promise<void> {
+      const at = await run(`(() => { const t = ${JSON.stringify(text)}, all = [...document.querySelectorAll('[role=button],button,[tabindex="0"]')].filter((e) => e.getBoundingClientRect().width); const e = all.find((e) => e.getAttribute('aria-label') === t || e.innerText.trim() === t) ?? all.filter((e) => (e.getAttribute('aria-label') ?? '').includes(t) || e.innerText.includes(t)).find((e, _, l) => !l.some((x) => x !== e && e.contains(x))); if (!e) return null; const v = e.getBoundingClientRect(); const top = document.elementFromPoint(v.x + v.width / 2, v.y + v.height / 2); if (!e.contains(top)) { let q = e.parentElement; while (q && !(/auto|scroll/.test(getComputedStyle(q).overflowY) && q.scrollHeight > q.clientHeight)) q = q.parentElement; if (q) { const r = q.getBoundingClientRect(); q.scrollTop += v.top + v.height / 2 - r.top - r.height / 2; } } const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, v.y !== b.y]; })()`);
+      if (at?.[2]) { await Bun.sleep(500); return page.click(text); } // it had to be scrolled to
       if (!at) { log.push(`no button "${text}"`); return; }
       await page.tap(at[0], at[1]);
     },

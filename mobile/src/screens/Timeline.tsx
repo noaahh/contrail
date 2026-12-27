@@ -39,10 +39,10 @@ export function Timeline({ onPick, onFind }: { onPick: (id: string) => void; onF
     <View style={{ flex: 1 }} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
       <View style={{ flex: 1 }}>
         {/* It stays where it is under the light: the way back finds the same place and plane. */}
-        <View style={{ flex: 1 }} {...under}>{past ? <History /> : <Upcoming key={where.place.kind} onPick={onPick} onFind={onFind} onLight={() => setLight(true)} actions={inline && !light ? actions : null} />}</View>
+        <View style={{ flex: 1 }} {...under}>{past ? <History actions={inline && !light ? actions : null} /> : <Upcoming key={where.place.kind} onPick={onPick} onFind={onFind} onLight={() => setLight(true)} actions={inline && !light ? actions : null} />}</View>
         {light && <View style={[StyleSheet.absoluteFill, { backgroundColor: c.sheet }]}><Light /></View>}
       </View>
-      {(!inline || past || light) && actions}
+      {(!inline || light) && actions}
     </View>
   );
 }
