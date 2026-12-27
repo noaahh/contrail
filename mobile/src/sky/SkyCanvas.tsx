@@ -7,9 +7,9 @@ import type { Sky } from './useSky';
 
 // The one canvas. It redraws when the camera moves or useSky's frame loop says so.
 export const SkyCanvas = memo(function SkyCanvas({ sky }: { sky: Sky }) {
-  const { kit, scene, backdrop, ridges, skew, chosen, finding, mark, tick, cam } = sky;
+  const { kit, scene, backdrop, ridges, skew, chosen, alone, mark, tick, cam } = sky;
   const picture = useDerivedValue(() => {
-    const c = cam.value, at = tick.value, b = backdrop.value, r = ridges.value, s = scene.value, only = finding.value, m = mark.value;
+    const c = cam.value, at = tick.value, b = backdrop.value, r = ridges.value, s = scene.value, only = alone.value, m = mark.value;
     return createPicture((canvas) => {
       'worklet';
       if (!kit || !b) return;

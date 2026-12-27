@@ -3,10 +3,11 @@ import { useAnimatedReaction, useDerivedValue, useFrameCallback, useSharedValue 
 import { scheduleOnRN } from 'react-native-worklets';
 import { project } from '@core/projection.js';
 import type { Cue as Say } from '../passes/cue';
-import { FOV, frameOn, offAxis, phoneAxes, phoneCamera } from '../sky/camera';
+import { FOV, frameOn, offAxis, phoneCamera } from '../sky/camera';
 import { whereAt } from '../sky/paint';
 import type { Sky } from '../sky/useSky';
-import { guide, newGuide, newTrust, START_MS, trust, type Cue } from './guidance';
+import { attitudeOf } from './attitude';
+import { guide, newGuide, newTrust, START_MS, type Cue } from './guidance';
 import { tapAt } from './haptics';
 import type { Pose } from './usePose';
 import type { Follow } from './words';
@@ -36,9 +37,7 @@ export function useFind({ sky, pose, said, on, taps, lowered }: {
       s.attitude.value = null; s.mark.value = null; t.value = newTrust(); g.value = newGuide(); began.value = -1;
       return;
     }
-    const axes = q ? phoneAxes(q) : null, R = 180 / Math.PI;
-    const pitch = axes ? Math.asin(Math.max(-1, Math.min(1, axes.f[2]))) * R : -90, heading = axes ? Math.atan2(axes.f[0], axes.f[1]) * R : 0;
-    const ok = trust(t.value, { now, poseAt: pose.at.value, north: !!q, accuracy: pose.accuracy.value, heading, level: pitch, rate: pose.rate.value, dt });
+    const { axes, pitch, heading, ok } = attitudeOf(pose, t, now, dt), R = 180 / Math.PI;
     // An uncertain compass freezes the sky; it does not spin it.
     s.attitude.value = ok ? q : null;
     if (ok && g.value.raised && !s.phone.value) { s.held.value = null; s.phone.value = true; }

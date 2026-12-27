@@ -40,6 +40,7 @@ export function useSky(session: Session, size: { width: number; height: number }
   const busy = useSharedValue(0);                  // fingers on the sky
   const covered = useSharedValue(false);           // under a large sheet or the map: nothing is drawn
   const finding = useSharedValue(false);           // Find or Identify: the axis is the middle of the screen
+  const alone = useSharedValue(false);             // Find: only the plane you are looking for
   const phone = useSharedValue(false);             // the phone's attitude turns the camera
   const mark = useSharedValue<Mark | null>(null);  // the reticle
   const attitude = useSharedValue<Quat | null>(null); // the latest true-north attitude, null without one
@@ -117,7 +118,7 @@ export function useSky(session: Session, size: { width: number; height: number }
 
   // The same object from one render to the next: worklets and the canvas take it along.
   return useMemo(() => ({
-    kit, scene, backdrop, ridges, skew, view, cover, chosen, following, fly, speed, busy, covered, finding, phone, mark, attitude, held, tick, frame, cam, flyTo, sayMoved,
+    kit, scene, backdrop, ridges, skew, view, cover, chosen, following, fly, speed, busy, covered, finding, alone, phone, mark, attitude, held, tick, frame, cam, flyTo, sayMoved,
     // Show a direction well: a plane just chosen, or where a pass will start.
     // bottom: what the sheet will cover by then.
     face(az: number, el: number, bottom: number, follow = false) { flyTo(frameOn(az, el, { width, height, top, bottom }, FOV)); following.value = follow; },

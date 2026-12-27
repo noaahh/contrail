@@ -17,6 +17,19 @@ const find = (accuracy = 10, right = 0) => async (p: Page) => {
   await p.run(`window.__pose = { heading: ${200 + right}, pitch: 25, accuracy: ${accuracy} }`);
   await Bun.sleep(4500);
 };
+// Points between the two planes that are closest together, or at one of them.
+async function identify(p: Page, cs?: string) {
+  await p.click('Identify');
+  const all = ['IBE631', 'SWR22Q', 'KLM1951', 'AUA45F', 'DLH9AB', 'HBKXA', 'EJU47KM'];
+  for (let i = 0; i < 20; i++) {
+    const at = (await Promise.all(all.map((x) => fetch(`${p.base}/test/where?cs=${x}`).then((r) => r.json())))).map((w, k) => ({ ...w, cs: all[k] })).filter((w) => (w.pitch ?? 0) > 5);
+    let best: any = null;
+    for (const a of at) for (const b of at) { const d = Math.hypot(a.heading - b.heading, a.pitch - b.pitch); if (a !== b && (!best || d < best.d)) best = { d, heading: (a.heading + b.heading) / 2, pitch: (a.pitch + b.pitch) / 2 }; }
+    const to = cs ? at.find((w) => w.cs === cs) : best;
+    await p.run(`window.__pose = { heading: ${to.heading}, pitch: ${to.pitch}, accuracy: 10 }`);
+    await Bun.sleep(200);
+  }
+}
 export const SHOTS: Record<string, Shot> = {
   connect: { store: null },
   'first-run': { store: { place: null } },
@@ -33,6 +46,8 @@ export const SHOTS: Record<string, Shot> = {
     await p.click('Sky timeline'); await Bun.sleep(600); await p.click('KLM 737'); await Bun.sleep(800); await p.click('Find plane');
     for (let i = 0; i < 25; i++) { const w = await fetch(`${p.base}/test/where?cs=KLM1951`).then((r) => r.json()); await p.run(`window.__pose = ${JSON.stringify({ ...w, accuracy: 10 })}`); await Bun.sleep(200); }
   } },
+  identify: { set: 'hour=14&crowd=1', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515], run: identify },
+  'identify-likely': { set: 'hour=14', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515], run: (p) => identify(p, 'IBE631') },
   logbook: { set: 'hour=22&log=1', run: async (p) => { await p.run(`window.__choose = 'Logbook'`); await p.click('Menu'); await Bun.sleep(900); await p.click('Swiss A220'); await Bun.sleep(400); } },
   settings: { set: 'hour=22', run: async (p) => { await p.run(`window.__choose = 'Settings'`); await p.click('Menu'); await Bun.sleep(600); } },
 };

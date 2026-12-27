@@ -21,7 +21,9 @@ const FLIGHTS: Flight[] = [
   { hex: 'a00005', cs: 'DLH9AB', reg: 'D-AINA', t: 'A20N', desc: 'AIRBUS A-320neo', alt: 38000, gs: 455, track: 190, at: -60, off: 14000, airline: 'Lufthansa', from: ['FRA', 'Frankfurt'], to: ['BCN', 'Barcelona'] },
   { hex: 'a00006', cs: 'HBKXA', reg: 'HB-KXA', t: 'C172', desc: 'CESSNA 172', alt: 6500, gs: 105, track: 20, at: 60, off: -9000 },
 ];
-const scene = { start: 0, hour: 20.633, offline: false, quiet: false, hills: true, away: false };
+// Only with ?crowd=1: another one under the second, so that pointing there finds two.
+const CROSSING: Flight = { hex: 'a00007', cs: 'EJU47KM', reg: 'OE-IJA', t: 'A320', desc: 'AIRBUS A-320', alt: 22000, gs: 390, track: 120, at: -134, off: 19000, airline: 'easyJet', from: ['GVA', 'Geneva'], to: ['BER', 'Berlin'] };
+const scene = { crowd: false, start: 0, hour: 20.633, offline: false, quiet: false, hills: true, away: false };
 let began = Date.now();
 // 20 June: a long evening, so every light has its hour.
 const reset = () => { began = Date.now(); scene.start = Date.UTC(2026, 5, 20) + (scene.hour - 2) * 3600000; };
@@ -29,7 +31,7 @@ reset();
 const now = () => scene.start + Date.now() - began;
 function aircraft() {
   const t = now(), s = (t - scene.start) / 1000, pos = Math.floor(t / 1000) * 1000;
-  const ac = scene.quiet ? [] : FLIGHTS.map((f) => {
+  const ac = scene.quiet ? [] : [...FLIGHTS, ...(scene.crowd ? [CROSSING] : [])].map((f) => {
     const side = along(HOME.lat, HOME.lon, f.track + 90, f.off), p = along(side.lat, side.lon, f.track, f.gs * KT * (s - f.at - (t - pos) / 1000));
     const end = (x?: [string, string]) => x && { code: x[0], city: x[1], name: x[1], icao: null, lat: 40, lon: 0 };
     return { hex: f.hex, flight: f.cs, r: f.reg, t: f.t, desc: f.desc, squawk: '1000', lat: p.lat, lon: p.lon, alt_baro: f.alt, alt_geom: f.alt, gs: f.gs, track: f.track, baro_rate: f.vs ?? 0, geom_rate: f.vs ?? 0, pos_at: pos, src: 'test', route: f.from ? { origin: end(f.from), destination: end(f.to), airline: f.airline } : null };
@@ -76,13 +78,13 @@ const server = Bun.serve({
   async fetch(req) {
     const u = new URL(req.url), p = u.pathname;
     if (p === '/test/set') {
-      Object.assign(scene, { offline: false, quiet: false, hills: true, hour: 20.633 }, Object.fromEntries([...u.searchParams].map(([k, v]) => [k, k === 'hour' ? +v : k === 'hills' ? v !== '0' : v === '1'])));
+      Object.assign(scene, { offline: false, quiet: false, crowd: false, hills: true, hour: 20.633 }, Object.fromEntries([...u.searchParams].map(([k, v]) => [k, k === 'hour' ? +v : k === 'hills' ? v !== '0' : v === '1'])));
       sightings.clear(); reset();
       if (u.searchParams.has('log')) fillLog();
       return Response.json(scene);
     }
     // Where one flight is in home's sky right now, for the shots that point at it.
-    if (p === '/test/where') { const a = aircraft().ac.find((x) => x.flight === u.searchParams.get('cs'))!, d = distance(HOME, a); return Response.json({ heading: bearing(HOME, a), pitch: (Math.atan2(a.alt_geom * FT - 511 - (d * d) / 14.9e6, d) * 180) / Math.PI }); }
+    if (p === '/test/where') { const a = aircraft().ac.find((x) => x.flight === u.searchParams.get('cs')); if (!a) return Response.json(null); const d = distance(HOME, a); return Response.json({ heading: bearing(HOME, a), pitch: (Math.atan2(a.alt_geom * FT - 511 - (d * d) / 14.9e6, d) * 180) / Math.PI }); }
     if (p.startsWith('/api/') && scene.offline) return new Response(null, { status: 502 });
     if (p === '/api/config') return Response.json({ location: { ...HOME, alt: null, eyeHeightM: 11 }, radiusNm: 60, nearHomeNm: 15, blocked: [[100, 160, 14]], elevation: { url: `http://127.0.0.1:${PORT}/tiles/{z}/{x}/{y}.png`, maximumLevel: 12, tileSize: 256, datum: 'geoid' }, map: null, timeZone: 'Europe/Zurich', airports: [] });
     if (p === '/api/stream') return stream.connect(req, new Headers());
