@@ -25,6 +25,13 @@ function setup() {
       const i = kept.findIndex((x) => x.id === id);
       if (i >= 0) kept.splice(i, 1);
     },
+    removePlace: async (id: string) => {
+      if (offline) throw new Error('offline');
+      calls.push(`unplace ${id}`);
+      const e = kept.find((x) => x.id === id);
+      if (!e) throw Object.assign(new Error('unknown'), { status: 404 });
+      delete e.place;
+    },
   };
   const store = { load: () => saved, save: (s: string) => { if (full) throw new Error('disk full'); saved = s; } };
   const create = () => createLogbook({ api, store, newId: () => `id${++n}`, now: () => t });
@@ -145,4 +152,42 @@ test('a failed read keeps what is on the phone', async () => {
   await book.load();
   expect(book.get()).toMatchObject({ failed: true, loading: false });
   expect(book.get().log).toHaveLength(1);
+});
+
+describe('where it was seen', () => {
+  const place = { kind: 'away', lat: 45.123, lon: 6.457 } as const;
+  test('kept with the mark, and rounded whatever comes in', async () => {
+    const { book, kept } = setup();
+    book.mark(flight, { ...place, lat: 45.123456 });
+    await book.send();
+    expect(kept[0].place).toEqual(place);
+    expect(book.get().log[0].place).toEqual(place);
+  });
+  test('taken off offline, no retry brings it back', async () => {
+    const { book, set, kept } = setup();
+    set({ dropReply: true });
+    const id = book.mark(flight, place)!;
+    await book.send(); // it arrived, but nobody here knows
+    set({ offline: true });
+    expect(book.removePlace(id)).toBe(true);
+    expect(book.get().log[0].place).toBeUndefined();
+    expect(book.get().waiting.has(id)).toBe(true);
+    await book.send(); // fails
+    set({ offline: false });
+    await book.send();
+    expect(kept[0].place).toBeUndefined();
+    expect(book.get()).toMatchObject({ pending: 0 });
+  });
+  test('taken off a mark the server folded into an earlier one', async () => {
+    const { book, set, kept, calls } = setup();
+    kept.push({ ...flight, id: 'early', at: T - 60000, place } as any);
+    set({ offline: true });
+    const id = book.mark(flight, place)!;
+    book.removePlace(id);
+    await book.send(); // fails
+    set({ offline: false });
+    await book.send();
+    expect(calls.at(-1)).toBe('unplace early');
+    expect(kept.map((e) => [e.id, e.place])).toEqual([['early', undefined]]);
+  });
 });

@@ -1,4 +1,5 @@
-import { distance } from '@core/place.js';
+import { distance } from '@core/geo.js';
+import { cleanPlace } from '@core/seen-place.js';
 
 // Where you are looking from. Home is the server's own station, with its exact point, height and
 // blocked sectors; anywhere else is a point. By itself the app takes home on the balcony and the
@@ -126,11 +127,11 @@ export const walking = (w: Where) => {
 };
 
 // Where a sighting was made, as the logbook keeps it: only from a position that is sure and fresh,
-// never from a viewpoint that was picked. undefined: not known.
+// never from a viewpoint that was picked. null: not known. Rounded by core/seen-place.js.
 export type SeenPlace = { kind: 'home' } | { kind: 'away'; lat: number; lon: number };
-export function seenPlace(w: Where, home: Point, now: number): SeenPlace | undefined {
+export function seenPlace(w: Where, home: Point, now: number): SeenPlace | null {
   const f = w.fix;
-  if (!f || f.reduced || f.accuracy > GOOD_M || now - Math.max(f.at, w.held) > AGE_MS || w.place.kind === 'picked' || w.place.kind === 'finding') return undefined;
-  if (w.place.kind === 'home') return distance(home, f) <= HOME_OUT_M ? { kind: 'home' } : undefined;
-  return { kind: 'away', lat: Math.round(f.lat * 1000) / 1000, lon: Math.round(f.lon * 1000) / 1000 };
+  if (!f || f.reduced || f.accuracy > GOOD_M || now - Math.max(f.at, w.held) > AGE_MS || w.place.kind === 'picked' || w.place.kind === 'finding') return null;
+  if (w.place.kind === 'home') return distance(home, f) <= HOME_OUT_M ? { kind: 'home' } : null;
+  return cleanPlace({ kind: 'away', lat: f.lat, lon: f.lon }) as SeenPlace | null;
 }

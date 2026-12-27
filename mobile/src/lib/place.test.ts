@@ -76,10 +76,10 @@ test('a chosen place holds until you ask for the phone again', () => {
 test('a sighting keeps where you were only when that is known', () => {
   expect(seenPlace(feed(start(), [fix(20, 0)]), home, 9000)).toEqual({ kind: 'home' });
   expect(seenPlace(feed(start(), [fix(2412.3, 0)]), home, 9000)).toEqual({ kind: 'away', lat: 46.522, lon: 7.5 });
-  expect(seenPlace(feed(start(), [fix(2400, 0)]), home, 16000)).toBeUndefined();
+  expect(seenPlace(feed(start(), [fix(2400, 0)]), home, 16000)).toBeNull();
   expect(seenPlace({ ...feed(start(), [fix(2400, 0)]), held: 15000 }, home, 16000)).toBeDefined();
-  expect(seenPlace(feed(start(), [fix(2400, 0, { accuracy: 150 })]), home, 0)).toBeUndefined();
-  expect(seenPlace(choosePoint(feed(start(), [fix(20, 0)]), { lat: 47, lon: 8 }), home, 0)).toBeUndefined();
-  expect(seenPlace(chooseHome(start()), home, 0)).toBeUndefined();
-  expect(seenPlace(feed(chooseHome(start()), [fix(5000, 0)]), home, 0)).toBeUndefined();
+  expect(seenPlace(feed(start(), [fix(2400, 0, { accuracy: 150 })]), home, 0)).toBeNull();
+  expect(seenPlace(choosePoint(feed(start(), [fix(20, 0)]), { lat: 47, lon: 8 }), home, 0)).toBeNull();
+  expect(seenPlace(chooseHome(start()), home, 0)).toBeNull();
+  expect(seenPlace(feed(chooseHome(start()), [fix(5000, 0)]), home, 0)).toBeNull();
 });

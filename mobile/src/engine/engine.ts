@@ -1,5 +1,6 @@
 import { hiddenBy, flatHorizon, refractionLift } from '@core/horizon.js';
 import { motion } from '@core/outside.js';
+import { distance } from '@core/geo.js';
 import { standing } from '@core/place.js';
 import { closestApproach } from '@core/predict.js';
 import { azOf, elOf } from '@core/projection.js';
@@ -7,7 +8,6 @@ import { recommend } from '@core/recommend.js';
 import { sunPosition } from '@core/sun.js';
 import { advance, createTracker, reckon, TURN_DEG_S } from '@core/tracker.js';
 import type { ServerClock } from '../lib/clock';
-import { distance } from '@core/place.js';
 import type { Point } from '../lib/place';
 import type { Config } from '../lib/server';
 import { feedState, type Feed, type Hills as HillsState, type Plane } from '../passes/cue';

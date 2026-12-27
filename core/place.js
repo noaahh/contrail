@@ -4,16 +4,10 @@
 // its own (server/visits.js) and nothing is recorded there.
 // The phone app uses this. The web app still has the same functions in src/place.js; place.test.js
 // checks that they agree.
-const R = 6371000, RAD = Math.PI / 180, NM = 1852;
+import { distance } from './geo.js';
+import { AT_HOME_M } from './seen-place.js';
 
-export const AT_HOME_M = 100;      // closer than this is home: its height, blocked sky and history
-
-// Great-circle distance in metres: places can be a continent apart.
-export function distance(a, b) {
-  const dLat = (b.lat - a.lat) * RAD, dLon = (b.lon - a.lon) * RAD;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
-}
+const NM = 1852;
 
 // The distance within which home's feed serves a place (server/config.js sends it).
 const nearHomeM = (config) => (config.nearHomeNm ?? config.radiusNm / 4) * NM;

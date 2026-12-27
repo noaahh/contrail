@@ -36,7 +36,7 @@ export async function openSession(origin: string, config: Config) {
   let painter: Painter | null = null, scene: Scene | null = null, sky: Heavens | null = null, ridge: [Horizon, Config['blocked'], boolean] | null = null;
   let stats: any = null, closed = false;
   const log = createLogbook({
-    api: { list: api.readSightings, put: api.putSighting, remove: api.deleteSighting },
+    api: { list: api.readSightings, put: api.putSighting, remove: api.deleteSighting, removePlace: api.deleteSightingPlace },
     store: { load: () => storage.get(partition(origin, 'log')), save: (t) => storage.set(partition(origin, 'log'), t) },
     newId: () => randomUUID().replace(/-/g, '').slice(0, 16), now: clock.now,
   });
