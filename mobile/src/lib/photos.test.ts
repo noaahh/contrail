@@ -51,16 +51,15 @@ test('too slow, failed or no picture: it can be tried again', async () => {
   expect([s.at(A), s.gone]).toEqual(['failed', [A]]);
 });
 test('what is shown', () => {
-  const is = (o: object) => { const r = shown({ meta: 'ok', url: A, network: true, open: true, ...o }); return [r.small, r.large]; };
+  const is = (o: object) => { const r = shown({ meta: 'ok', url: A, network: true, ...o }); return [r.small, r.large]; };
   const absent = { state: 'absent' } as const, ready = { state: 'ready', uri: 'x' } as const;
   expect(is({ meta: 'pending', url: null })).toEqual(['still', 'still']);
-  expect(is({ url: null })).toEqual([null, null]);
-  expect(is({ meta: 'error', url: null })).toEqual([null, null]);
+  expect(is({ url: null })).toEqual([null, 'none']);
+  expect(is({ meta: 'error', url: null })).toEqual([null, 'none']);
   expect(is({ entry: absent })).toEqual(['still', 'still']);
-  expect(is({ entry: absent, open: false })).toEqual(['still', 'ask']);
-  expect(is({ entry: { state: 'loading' }, open: false })).toEqual(['still', 'still']);
+  expect(is({ entry: { state: 'loading' } })).toEqual(['still', 'still']);
   expect(is({ entry: { state: 'failed' } })).toEqual(['still', 'retry']);
-  expect(is({ entry: ready, open: false })).toEqual(['photo', 'photo']);
+  expect(is({ entry: ready })).toEqual(['photo', 'photo']);
   expect(is({ entry: ready, network: false })).toEqual(['photo', 'photo']);
   expect(is({ entry: absent, network: false })).toEqual([null, null]);
   expect(is({ meta: 'pending', url: null, network: false })).toEqual([null, null]);

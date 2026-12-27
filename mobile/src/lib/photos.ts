@@ -16,14 +16,12 @@ export function createPhotos({ cached, download, discard, waitMs = WAIT_MS }: {
   cached: (url: string) => Promise<string | null>; download: (url: string, signal: AbortSignal) => Promise<string>; discard: (url: string) => void; waitMs?: number;
 }) {
   const entries = new Map<string, Entry>(), running = new Map<string, AbortController>(), subs = new Set<() => void>();
-  let open: boolean | null = null; // may load without being asked: not cellular. null: not known yet
-  let state: { open: boolean | null; entries: ReadonlyMap<string, Entry> } = { open, entries };
-  const publish = () => { state = { open, entries: new Map(entries) }; subs.forEach((fn) => fn()); };
+  let state: { entries: ReadonlyMap<string, Entry> } = { entries };
+  const publish = () => { state = { entries: new Map(entries) }; subs.forEach((fn) => fn()); };
   const put = (url: string, e: Entry) => { entries.set(url, e); publish(); };
   return {
     get: () => state,
     subscribe: (fn: () => void) => { subs.add(fn); return () => { subs.delete(fn); }; },
-    setOpen(on: boolean) { if (on !== open) { open = on; publish(); } },
     // Is it here already? Nothing is sent for this.
     async look(url: string) {
       if (entries.has(url)) return;
@@ -55,13 +53,13 @@ export function createPhotos({ cached, download, discard, waitMs = WAIT_MS }: {
 export type Photos = ReturnType<typeof createPhotos>;
 
 // What the small preview and the large photo show. 'still': their place, held by a tint; null: no
-// room taken. 'ask' and 'retry' are the button in Flight data, where the preview only stays still.
-export type Shown = { small: 'photo' | 'still' | null; large: 'photo' | 'still' | 'ask' | 'retry' | null };
-export function shown({ meta, url, entry, network, open }: { meta: string; url: string | null; entry?: Entry; network: boolean; open: boolean | null }): Shown {
+// room taken. Flight data also has a button after a failure ('retry'), and says when there is no
+// photo of this aircraft ('none'): about half of them have none on file.
+export type Shown = { small: 'photo' | 'still' | null; large: 'photo' | 'still' | 'retry' | 'none' | null };
+export function shown({ meta, url, entry, network }: { meta: string; url: string | null; entry?: Entry; network: boolean }): Shown {
   const both = (x: 'photo' | 'still' | null): Shown => ({ small: x, large: x });
   if (url && entry?.state === 'ready') return both('photo');
   if (!network) return both(null);
-  if (!url) return both(meta === 'pending' ? 'still' : null);
-  if (entry?.state === 'failed') return { small: 'still', large: 'retry' };
-  return entry?.state === 'absent' && open === false ? { small: 'still', large: 'ask' } : both('still');
+  if (!url) return meta === 'pending' ? both('still') : { small: null, large: 'none' };
+  return entry?.state === 'failed' ? { small: 'still', large: 'retry' } : both('still');
 }

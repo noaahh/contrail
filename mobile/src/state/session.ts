@@ -16,7 +16,7 @@ import { createPhotos } from '../lib/photos';
 import { partition, storage } from '../lib/storage';
 import { eventSource } from '../lib/stream';
 import { inBackground } from '../lib/worker';
-import { freely, photoStore, readAsset, readTile, streamFetch } from './platform';
+import { photoStore, readAsset, readTile, streamFetch } from './platform';
 import { createLocation } from './location';
 import { settings } from './settings';
 
@@ -75,9 +75,7 @@ export async function openSession(origin: string, config: Config) {
   const readStats = () => api.readStats().then((s: any) => { stats = s; }).catch(() => {});
   const photos = createPhotos(photoStore);
   let connected = true;
-  void Network.getNetworkStateAsync().then((n) => photos.setOpen(freely(n))).catch(() => photos.setOpen(false));
   const net = Network.addNetworkStateListener((n) => {
-    photos.setOpen(freely(n));
     const on = n.isConnected !== false;
     engine.setNetwork(on);
     if (on && !connected) void log.load();

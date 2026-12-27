@@ -45,11 +45,11 @@ export function FlightData({ plane, photo }: { plane: Plane; photo: Photo }) {
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: inset.bottom + 60 }}>
       <T t="support" soft>{routeLine(plane)}</T>
-      {photo.large && (
+      {photo.large === 'none' ? <T t="caption" soft style={{ marginTop: 16 }}>No photo of this aircraft.</T> : photo.large && (
         <View style={{ marginTop: 16 }}>
           <View style={[styles.large, { backgroundColor: c.fill }]}>
             {photo.large === 'photo' && photo.uri ? <Image accessible accessibilityRole="image" accessibilityLabel={`Photo of ${plane.registration ?? plane.name}`} source={{ uri: photo.uri }} resizeMode="contain" onError={photo.broken} style={StyleSheet.absoluteFill} />
-              : photo.large === 'ask' || photo.large === 'retry' ? <Btn small title={photo.large === 'ask' ? 'Load photo' : 'Retry photo'} onPress={photo.load} style={{ paddingHorizontal: 18 }} />
+              : photo.large === 'retry' ? <Btn small title="Retry photo" onPress={photo.load} style={{ paddingHorizontal: 18 }} />
                 : <View {...hidden}><Icon name="airplane" size={28} color={c.soft} /></View>}
           </View>
           {photo.host && <T t="caption" soft style={{ marginTop: 4 }}>Image via {photo.host}</T>}

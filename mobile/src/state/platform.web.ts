@@ -23,4 +23,3 @@ export const photoStore = {
   },
   discard(url: string) { photos.delete(url); },
 };
-export const freely = () => !(globalThis as any).__cellular; // test/shots.ts

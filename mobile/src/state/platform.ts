@@ -1,7 +1,6 @@
 import { Asset } from 'expo-asset';
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
-import { NetworkStateType, type NetworkState } from 'expo-network';
 import { fetch as expoFetch } from 'expo/fetch';
 import { decodeImage } from './decode';
 
@@ -39,5 +38,3 @@ export const photoStore = {
   },
   discard(url: string) { photoFile(url).then((f) => { if (f.exists) f.delete(); }).catch(() => {}); },
 };
-// iOS says "unknown" behind some VPNs, and then it may well be cellular: that waits to be asked.
-export const freely = (n: NetworkState) => n.type === NetworkStateType.WIFI || n.type === NetworkStateType.ETHERNET;

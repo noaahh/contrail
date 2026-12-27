@@ -10,7 +10,7 @@ if (!out || !CHROME) throw new Error('usage: CHROME=... bun test/shots.ts OUT [n
 mkdirSync(out, { recursive: true });
 const DIR = process.env.DIST ?? 'dist';
 type Page = Awaited<ReturnType<typeof open>>;
-type Shot = { set?: string; store?: Record<string, unknown> | null; at?: [number, number, number?]; cellular?: boolean; streets?: boolean; slow?: number; run?: (p: Page) => Promise<void> };
+type Shot = { set?: string; store?: Record<string, unknown> | null; at?: [number, number, number?]; streets?: boolean; slow?: number; run?: (p: Page) => Promise<void> };
 const CONNECTED = { follow: true, place: 'home' };
 const find = (accuracy = 10, right = 0) => async (p: Page) => {
   await p.click('Find plane');
@@ -44,7 +44,6 @@ export const SHOTS: Record<string, Shot> = {
   'sky-day': { set: 'hour=14' }, 'sky-golden': { set: 'hour=20.9' }, 'sky-dusk': { set: 'hour=22.3' }, 'sky-night': { set: 'hour=0.8' },
   selected: { set: 'hour=22', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(600); await p.click('Swiss A220'); await Bun.sleep(1500); } },
   flight: { set: 'hour=22', run: async (p) => { await pick('Swiss A220')(p); await p.click('Flight data'); await Bun.sleep(1200); } },
-  'flight-ask': { set: 'hour=14', cellular: true, run: async (p) => { await pick('Swiss A220')(p); await p.click('Flight data'); await Bun.sleep(1200); } },
   'flight-slow': { set: 'hour=14', slow: 60000, run: async (p) => { await pick('Swiss A220')(p); await p.click('Flight data'); await Bun.sleep(9000); } },
   // The first photo is still on its way when another plane is chosen.
   switched: { set: 'hour=22', slow: 2500, run: async (p) => { await pick('Swiss A220')(p); await p.click('Back'); await Bun.sleep(600); await p.click('KLM 737'); await Bun.sleep(4500); } },
@@ -111,7 +110,6 @@ async function open(name: string, shot: Shot, port: number) {
   const run = async (expression: string) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.value;
   await send('Page.enable'); await send('Runtime.enable'); await send('Fetch.enable', { patterns: [{ urlPattern: 'https://photos.example/*' }] });
   if (shot.streets) await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__streets = true' });
-  if (shot.cellular) await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__cellular = true' });
   await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: +(process.env.DPR ?? 2), mobile: true });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34 } });
