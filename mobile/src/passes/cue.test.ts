@@ -9,7 +9,7 @@ const plane = (o: Partial<Plane> = {}): Plane => ({
   origin: 'MAD', destination: 'ZRH', originCity: 'Madrid', destinationCity: 'Zurich',
   now: { bearing: 225, elevation: 12, dist: 40000 }, hidden: null, inView: false,
   opening: { at: T + 221000, bearing: 225, elevation: 38 }, closesAt: T + 400000, pass: true, receding: false, turning: false,
-  motion: 'right', fixAt: T - 3000, lostAt: null, reason: 'A rare visitor here', ...o,
+  motion: 'right', fixAt: T - 3000, lostAt: null, reason: 'A rare visitor here', altFt: 36000, level: 'FL360', gs: 440, vs: 0, track: 40, source: null, squawk: null, ...o,
 });
 const cue = (o: Partial<Plane> = {}, c: { now?: number; feed?: Feed; hills?: any } = {}) => cueOf(plane(o), { now: T, feed: live, hills: 'ready', ...c });
 
@@ -106,8 +106,8 @@ describe('the feed', () => {
     expect(strip({ state: 'offline', at: null }, 'flat')!.title).toBe('Connect to load your sky.');
     expect(strip({ state: 'delayed', at: T }, 'flat')!.title).toBe('Updates delayed · 20:38');
     expect(strip({ state: 'starting', slow: true }, 'loading')).toEqual({ title: 'Checking the sky…', retry: true });
-    expect(strip(live, 'loading')!.title).toBe('Loading the hills…');
-    expect(strip(live, 'flat')!.title).toBe('Horizon unavailable. Heights are estimates.');
+    expect(strip(live, 'loading')!.title).toBe('Loading the hills · heights estimated');
+    expect(strip(live, 'flat')!.title).toBe('Hills unavailable · heights estimated');
     expect(strip(live, 'ready')).toBeNull();
   });
   test('nothing to feature', () => {

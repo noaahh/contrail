@@ -20,6 +20,7 @@ export type Plane = {
   fixAt: number;
   lostAt: number | null; // no news of it since, though the feed is fine
   reason: string | null; // why it is recommended
+  altFt: number; level: string; gs: number | null; vs: number; track: number | null; source: string | null; squawk: string | null;
 };
 
 export const FEED_LATE_MS = 15000, FEED_GONE_MS = 60000, SLOW_MS = 8000;
@@ -51,8 +52,8 @@ export function strip(feed: Feed, hills: Hills): Strip | null {
   }
   if (feed.state === 'starting') return feed.slow ? { title: 'Checking the sky…', retry: true } : null;
   if (feed.state === 'delayed') return { title: `Updates delayed · ${hhmm(feed.at)}` };
-  if (hills === 'loading') return { title: 'Loading the hills…' };
-  if (hills === 'flat') return { title: 'Horizon unavailable. Heights are estimates.' };
+  if (hills === 'loading') return { title: 'Loading the hills · heights estimated' };
+  if (hills === 'flat') return { title: 'Hills unavailable · heights estimated', retry: true };
   return null;
 }
 
