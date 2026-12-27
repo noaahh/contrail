@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cueOf, emptyCue, feedState, strip, type Feed, type Plane } from './cue';
+import { cueOf, emptyCue, feedState, strip, whileQuick, type Cue, type Feed, type Plane } from './cue';
 import { hhmm, inTime, routeLine } from './words';
 
 const T = new Date(2026, 5, 10, 20, 38).getTime();
@@ -115,4 +115,11 @@ describe('the feed', () => {
     expect(emptyCue(live, 0)).toEqual({ title: 'The sky is quiet.', line: null });
     expect(emptyCue({ state: 'starting', slow: false }, 0).title).toBe('Checking the sky…');
   });
+});
+
+test('moving quickly takes the way there, not what is lost, over or paused', () => {
+  const c = (o: object) => ({ kind: 'forecast', time: 'in 3:00', status: 'Behind the hills', line: 'l', body: 'Look south.', detail: 'd', find: true, spot: true, back: false, aim: 'opening', lock: false, ...o }) as Cue;
+  expect(whileQuick(c({}))).toMatchObject({ time: null, status: null, body: 'Find resumes when you slow down.', detail: 'd', spot: true });
+  const lost = c({ kind: 'lost', find: false });
+  expect(whileQuick(lost)).toBe(lost);
 });

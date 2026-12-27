@@ -13,8 +13,8 @@ import { usePhoto } from '../state/usePhoto';
 import { useSpot } from '../state/useSpot';
 import { Find } from '../find/Find';
 import { Identify, numberBadge } from '../find/Identify';
-import { label, pointing } from '../lib/place';
-import { cueOf, emptyCue, rowTime, type Plane } from '../passes/cue';
+import { label, pointing, quick } from '../lib/place';
+import { cueOf, emptyCue, rowTime, whileQuick, type Plane } from '../passes/cue';
 import { ahead, bearingWords, statusOf, type Do } from '../passes/status';
 import { drag, pinch, type View as Look } from '../sky/camera';
 import { planeAt, whereAt } from '../sky/paint';
@@ -43,7 +43,7 @@ export function SkyScreen() {
     onMoved: () => { faced.current = true; before.current = null; setMoved(true); if (finding) setHand(true); },
     onGaze: (d) => { engine.setGaze(d); setHeading(((Math.atan2(d[0], d[1]) * 180) / Math.PI + 360) % 360); },
   });
-  const plane = e.selected, say = plane ? cueOf(plane, { now: e.now, feed: e.feed, hills: e.hills }) : null;
+  const plane = e.selected, fast = quick(where), cue = plane ? cueOf(plane, { now: e.now, feed: e.feed, hills: e.hills }) : null, say = cue && fast ? whileQuick(cue) : cue;
   const pinned = finding ? e.pinned : null, spot = useSpot(pinned ?? plane), data = large === 'data' ? plane : null, photo = usePhoto(plane, !!data);
   const chosen = finding ?? plane?.id ?? null, inView = !!plane?.inView;
   useEffect(() => { sky.chosen.value = chosen; }, [chosen]);
@@ -69,7 +69,9 @@ export function SkyScreen() {
 
   // --- Find ---
   const can = pointing(where, config.location);
+  const tooFast = () => quick(location.get().where);
   function point(id: string) {
+    if (tooFast()) return;
     if (can === 'no') { void location.useMine(); return; }
     if (can === 'ask' && s.follow !== false && Platform.OS === 'ios') {
       Alert.alert('Are you at home?', 'Directions are worked out from there.', [{ text: 'I’m at home', onPress: () => { location.atHome(); consent(id); } }, { text: 'Use my location', onPress: () => void location.useMine() }, { text: 'Cancel', style: 'cancel' }]);
@@ -82,7 +84,7 @@ export function SkyScreen() {
     const f = settings.get().follow, unknown = location.get().access.status === 'unknown';
     if (id === NAME ? !f || unknown : f == null || (f && unknown)) { pending.current = id; nav.navigate('Point', id === NAME ? { naming: true } : undefined); } else begin(id);
   }
-  const begin = (id: string) => (id === NAME ? identify() : start(id));
+  const begin = (id: string) => { if (!tooFast()) id === NAME ? identify() : start(id); };
   useEffect(() => { const id = pending.current; if (focused && id) { pending.current = null; if (id === NAME ? settings.get().follow : settings.get().follow != null) begin(id); } }, [focused]);
   function identify() {
     engine.select(null);
@@ -117,12 +119,14 @@ export function SkyScreen() {
     if (plane) sky.following.value = plane.inView;
   }
 
+  // Pointing ends when it gets too fast, and does not come back by itself; the plane stays chosen.
+  useEffect(() => { if (!fast) return; pending.current = null; if (naming) named(null); if (finding) { if (!plane) engine.select(finding); stop(); } }, [fast]);
 
   const act = (d: Do) => ({ retry: () => engine.retry(), retryPlace: () => location.retry(), home: () => location.useHome(false), place: () => nav.navigate('Place'), showHere: () => location.showHere() })[d]();
   const status = statusOf({ where, home: config.location, access: access.status, chosenHome: s.place === 'home', feed: e.feed, network: e.network, busy: e.busy, hills: e.hills, away: e.at.away, now: e.now });
   const place = label(where, config.location);
   const items: [string, () => void][] = [['Identify', () => point(NAME)], ['Where you stand', () => nav.navigate('Place')], ['Sky timeline', () => setLarge('timeline')], ['Logbook', () => nav.navigate('Logbook')], ['Settings', () => nav.navigate('Settings')]];
-  const menu = () => choose('', items.map(([t]) => t), (i) => items[i][1]());
+  const menu = () => { const now = fast ? items.slice(1) : items; choose('', now.map(([t]) => t), (i) => now[i][1]()); };
   const gesture = useSkyGestures(sky, select, finding || naming ? null : (h) => settings.set({ heading: h }), (on) => location.setTouching(on));
   const findTitle = can === 'no' ? 'Use my location' : 'Find plane';
 
@@ -144,9 +148,9 @@ export function SkyScreen() {
         <T style={{ marginTop: 16, minHeight: 46 }} accessibilityLiveRegion="polite">{say.status ? `${say.status}${/[.!]$/.test(say.status) ? '' : '.'} ${say.body}` : say.body}</T>
         <T t="support" soft={!(say.detail && say.detail === plane.reason)} amber={!!say.detail && say.detail === plane.reason && line === say.detail} style={{ marginTop: 4, minHeight: 20 }}>{line ?? ''}</T>
         <Pair style={{ marginTop: 14 }}>
-          {say.find && <Btn primary title={findTitle} onPress={() => point(plane.id)} style={half} />}
+          {say.find && (fast ? <Btn title="Flight data" onPress={() => setLarge('data')} style={half} /> : <Btn primary title={findTitle} onPress={() => point(plane.id)} style={half} />)}
           {say.back && <Btn title="Back to sky" onPress={() => select(null)} style={half} />}
-          <Btn icon={spot.state === 'none' ? 'checkmark' : undefined} title={spot.title} hint={spot.state === 'already' ? 'Opens the logbook' : undefined} onPress={() => (spot.state === 'already' ? nav.navigate('Logbook', { open: spot.id }) : spot.press())} style={half} />
+          <Btn primary={fast && spot.state === 'none'} icon={spot.state === 'none' ? 'checkmark' : undefined} title={spot.title} hint={spot.state === 'already' ? 'Opens the logbook' : undefined} onPress={() => (spot.state === 'already' ? nav.navigate('Logbook', { open: spot.id }) : spot.press())} style={half} />
         </Pair>
       </View>
     );
@@ -154,10 +158,10 @@ export function SkyScreen() {
     const p = e.featured, c = p && cueOf(p, { now: e.now, feed: e.feed, hills: e.hills }), none = emptyCue(e.feed, e.aircraft);
     const outside = !e.at.atHome, waiting = outside && e.feed.state === 'starting', out = outside && p?.inView;
     content = (
-      <Short title={p ? p.name : waiting ? 'Looking for planes here…' : none.title} time={c?.status || out ? null : c?.time} onPress={p ? () => select(p.id) : undefined}
-        line={!p ? none.line : out && !c!.status ? ahead(p, heading) : [c!.status, c!.line].filter(Boolean).join(' · ')}>
-        <Btn trailing="chevron.up" title="Sky timeline" onPress={() => setLarge('timeline')} style={half} />
-        {outside ? e.feed.state === 'live' && e.aircraft > 0 && <Btn primary title={can === 'no' ? 'Use my location' : 'Identify'} onPress={() => point(NAME)} style={half} />
+      <Short title={p ? p.name : waiting ? 'Looking for planes here…' : none.title} time={c?.status || out || fast ? null : c?.time} onPress={p ? () => select(p.id) : undefined}
+        line={!p ? none.line : fast && e.feed.state === 'live' ? 'Identify resumes when you slow down.' : out && !c!.status ? ahead(p, heading) : [c!.status, c!.line].filter(Boolean).join(' · ')}>
+        <Btn primary={fast} trailing="chevron.up" title="Sky timeline" onPress={() => setLarge('timeline')} style={half} />
+        {fast ? null : outside ? e.feed.state === 'live' && e.aircraft > 0 && <Btn primary title={can === 'no' ? 'Use my location' : 'Identify'} onPress={() => point(NAME)} style={half} />
           : p && c!.find && <Btn primary title={findTitle} onPress={() => point(p.id)} style={half} />}
       </Short>
     );

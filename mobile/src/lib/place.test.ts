@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { chooseHere, chooseHome, choosePoint, label, newWhere, onFix, onTime, pointing, pointOf, seenPlace, showHere, useAnyway, walking, type Fix, type Where } from './place';
+import { chooseHere, chooseHome, choosePoint, label, newWhere, onFix, onTime, pointing, pointOf, quick, seenPlace, showHere, useAnyway, walking, type Fix, type Where } from './place';
 
 const home = { lat: 46.5, lon: 7.5 };
 const fix = (m: number, at: number, more: Partial<Fix> = {}): Fix => ({ lat: 46.5 + m / 111195, lon: 7.5, accuracy: 10, at, ...more });
@@ -82,4 +82,15 @@ test('a sighting keeps where you were only when that is known', () => {
   expect(seenPlace(choosePoint(feed(start(), [fix(20, 0)]), { lat: 47, lon: 8 }), home, 0)).toBeNull();
   expect(seenPlace(chooseHome(start()), home, 0)).toBeNull();
   expect(seenPlace(feed(chooseHome(start()), [fix(5000, 0)]), home, 0)).toBeNull();
+});
+
+test('moving quickly is about Here, comes before every other reason and ends after 10 s of slow fixes', () => {
+  const home = { lat: 45, lon: 6 }, T = 1e12, fix = (at: number, speed: number) => ({ lat: 45.1 + at / 5000, lon: 6, accuracy: 20, at: T + at * 1000, speed });
+  let w = newWhere('auto', T, true);
+  const go = (at: number, speed: number) => { w = onFix(w, fix(at, speed), home, T + at * 1000); return quick(w); };
+  expect([go(0, 12), go(5, 12), go(10, 12)]).toEqual([false, false, true]);
+  expect(pointing(w, home)).toBe('no'); // which alone would offer "Use my location"
+  expect([quick(chooseHome(w)), quick(choosePoint(w, { lat: 45.2, lon: 6 }))]).toEqual([false, false]);
+  expect([go(20, 6), go(30, 3), go(35, 3), go(40, 3)]).toEqual([true, true, true, false]);
+  expect(pointing(w, home)).toBe('yes');
 });

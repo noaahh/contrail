@@ -100,6 +100,9 @@ export function cueOf(p: Plane, { now, feed, hills }: { now: number; feed: Feed;
   if (p.hidden) return { ...base, kind: 'unclear', ...word(behind(p.hidden), 'No clear view predicted.') };
   return { ...base, kind: 'unclear', line: at(p.now), body: 'No clear view predicted.', detail };
 }
+// Moving quickly there is nothing to steer to: the same plane without a way there. What is lost,
+// over or paused has no Find to begin with and keeps its own words.
+export const whileQuick = (c: Cue): Cue => (c.find ? { ...c, time: null, status: null, body: 'Find resumes when you slow down.' } : c);
 const behind = (h: 'hill' | 'blocked') => (h === 'hill' ? 'Behind the hills' : 'Blocked from home');
 
 // The summary when there is no plane to feature.

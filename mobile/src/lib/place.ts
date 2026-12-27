@@ -119,6 +119,8 @@ export function pointing(w: Where, home: Point): 'yes' | 'ask' | 'no' {
   if (p.kind !== 'home' || p.approximate) return 'no';
   return p.why === 'fix' ? 'yes' : !w.fix ? 'ask' : knownAway(w, home) ? 'no' : 'yes';
 }
+// Too fast to point at anything from Here. Asked before `pointing`: no location setup changes it.
+export const quick = (w: Where) => w.fast.on && w.place.kind === 'here';
 // The phone went quiet away from home: its last place stays, but nothing may be guided from it.
 export const lostFix = (w: Where, now: number) => w.mode === 'auto' && w.place.kind === 'here' && !!w.fix && now - Math.max(w.fix.at, w.held) > STALE_MS;
 export const walking = (w: Where) => {

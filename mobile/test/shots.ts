@@ -20,6 +20,11 @@ const find = (accuracy = 10, right = 0) => async (p: Page) => {
 // An invented photo, with a credit in it that must stay whole. Nothing is asked of anyone.
 const drawing = (reg: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="640" viewBox="0 0 900 640"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#4f86bd"/><stop offset="1" stop-color="#c9dcea"/></linearGradient></defs><rect width="900" height="640" fill="url(#g)"/><path d="M95 330q35-42 130-42h470l70-105h52l-25 118q45 12 45 28t-60 25H190q-70 0-95-24z" fill="#f7f8fa"/><path d="M360 335l-90 150h52l190-150z" fill="#b9c4d0"/><path d="M695 288l70-105h52l-25 118z" fill="hsl(${(reg.charCodeAt(0) * 47) % 360} 65% 50%)"/><g fill="#34495e">${Array.from({ length: 18 }, (_, i) => `<rect x="${235 + i * 24}" y="306" width="10" height="13" rx="4"/>`).join('')}</g><text x="470" y="352" font-family="sans-serif" font-size="26" fill="#34495e">${reg}</text><rect y="600" width="900" height="40" fill="#111"/><text x="16" y="628" font-family="sans-serif" font-size="24" fill="#fff">${reg} · drawing for a test · © nobody</text></svg>`;
 const pick = (name: string) => async (p: Page) => { await p.click('Sky timeline'); await Bun.sleep(600); await p.click(name); await Bun.sleep(1500); };
+// Along a road at so many metres a second, from the walk's place.
+const drive = async (p: Page, seconds: number, speed: number, from = 0) => {
+  for (let i = 0; i < seconds; i++) { await p.send('Emulation.setGeolocationOverride', { latitude: 46.52 + (from + i * speed) / 111195, longitude: 7.515, accuracy: 8, speed }); await Bun.sleep(1000); }
+};
+const WALK = { store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515] as [number, number] };
 // Points between the two planes that are closest together, or at one of them.
 async function identify(p: Page, cs?: string) {
   await p.click('Identify');
@@ -43,6 +48,12 @@ export const SHOTS: Record<string, Shot> = {
   'flight-slow': { set: 'hour=14', slow: 60000, run: async (p) => { await pick('Swiss A220')(p); await p.click('Flight data'); await Bun.sleep(9000); } },
   // The first photo is still on its way when another plane is chosen.
   switched: { set: 'hour=22', slow: 2500, run: async (p) => { await pick('Swiss A220')(p); await p.click('Back'); await Bun.sleep(600); await p.click('KLM 737'); await Bun.sleep(4500); } },
+  fast: { set: 'hour=14', ...WALK, run: (p) => drive(p, 15, 14) },
+  'fast-selected': { set: 'hour=14', ...WALK, run: async (p) => { await pick('Swiss A220')(p); await drive(p, 15, 14); } },
+  // Too fast while finding: Find ends, the plane stays chosen.
+  'fast-find': { set: 'hour=0.8', ...WALK, run: async (p) => { await pick('Swiss A220')(p); await find()(p); await drive(p, 14, 14); } },
+  // Fast and slow again with Flight data open: it stays, and behind it Find is back.
+  'fast-over': { set: 'hour=14', ...WALK, run: async (p) => { await pick('Swiss A220')(p); await drive(p, 13, 14); await p.click('Flight data'); await drive(p, 13, 1, 182); await p.expect('Done'); await p.click('Done'); await Bun.sleep(900); await p.expect('Find plane'); } },
   timeline: { set: 'hour=22', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(800); } },
   place: { set: 'hour=22', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515], run: async (p) => { await p.click('Where you stand'); await Bun.sleep(600); } },
   walk: { set: 'hour=14', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515] },

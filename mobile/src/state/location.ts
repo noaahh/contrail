@@ -25,7 +25,8 @@ export function createLocation({ home, now }: { home: Point; now: () => number }
   // How closely to listen: a balcony hardly moves, a walk does, and pointing wants the best there is.
   function plan() {
     if (!front || access.status !== 'granted' || where.mode === 'picked') return '';
-    if (precise || !where.fix) return 'high';
+    // While moving quickly every fix counts: one that has stopped sends no more 25 m steps to say so.
+    if (precise || !where.fix || where.fast.on) return 'high';
     if (where.mode === 'home' || knownHome(where)) return 'still';
     return 'walk';
   }
