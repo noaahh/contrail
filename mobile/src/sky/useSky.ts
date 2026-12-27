@@ -46,7 +46,7 @@ export function useSky(session: Session, size: { width: number; height: number }
   const attitude = useSharedValue<Quat | null>(null); // the latest true-north attitude, null without one
   const held = useSharedValue<Quat | null>(null);  // smoothed
   const tick = useSharedValue(0);
-  const lastDraw = useSharedValue(0), lastGaze = useSharedValue(0);
+  const lastDraw = useSharedValue(0), lastGaze = useSharedValue(0), facing = useSharedValue(-1);
   const { width, height } = size, { top, still, lowPower } = o;
 
   const frame = useDerivedValue<Frame>(() => ({ width, height, top: finding.value ? 0 : top, bottom: finding.value ? 0 : cover.value }));
@@ -90,7 +90,9 @@ export function useSky(session: Session, size: { width: number; height: number }
     if (ridges.value && now - ridges.value.since < BLEND_MS + 50) moving = true;
     // At rest the planes drift slowly: ten frames a second show it, and the phone stays cool.
     if (moving ? !lowPower || phone.value || busy.value > 0 || now - lastDraw.value >= 32 : now - lastDraw.value >= IDLE_MS) { lastDraw.value = now; tick.value = now; }
-    if (now - lastGaze.value > 1000) { lastGaze.value = now; scheduleOnRN(sayGaze, [...cam.value.f]); }
+    // The words for where it looks change with the picture, not up to a second later.
+    const f3 = cam.value.f, sector = Math.round((Math.atan2(f3[0], f3[1]) * 4) / Math.PI + 8) % 8;
+    if (sector !== facing.value || now - lastGaze.value > 1000) { lastGaze.value = now; facing.value = sector; scheduleOnRN(sayGaze, [...f3]); }
   });
 
   // What the engine says becomes shared values; pictures are made here, once per change.

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { dirOf, project, unproject } from '@core/projection.js';
+import { bearingWords } from '../passes/status';
 import { between, cameraOf, coast, drag, frameOn, nearestTo, offAxis, phoneAxes, phoneCamera, pinch, PITCH_MAX, quatOf, slerp, type Vec3, type View } from './camera';
 
 const frame = { width: 393, height: 852, top: 59, bottom: 190 };
@@ -102,4 +103,12 @@ test('what an axis points at: the nearest, a tie to the closer aircraft', () => 
   expect(nearestTo(dirOf(10, 20) as number[], list, 10)?.id).toBe('b');
   expect(nearestTo(dirOf(14, 20) as number[], list, 10)?.id).toBe('c');
   expect(nearestTo(dirOf(100, 20) as number[], list, 10)).toBeNull();
+});
+
+test('a chosen plane, the picture and the words for it point the same way', () => {
+  for (let az = 0; az < 360; az += 7) {
+    const v = frameOn(az, 14, frame), c = cameraOf(v, frame), p = at(v, dirOf(az, 14));
+    near(p.x, frame.width / 2, 1);
+    expect(bearingWords((Math.atan2(c.f[0], c.f[1]) * 180) / Math.PI)).toBe(bearingWords(az));
+  }
 });
