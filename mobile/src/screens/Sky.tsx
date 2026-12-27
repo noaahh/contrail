@@ -24,7 +24,7 @@ import { Btn, Glass, half, Icon, Line, Pair, Round, Sheet, SheetHead, T, TextBtn
 import { AMBER } from '../ui/theme';
 import { choose } from './Place';
 
-export type Routes = { Sky: undefined; Place: undefined; Point: undefined; Settings: undefined };
+export type Routes = { Sky: undefined; Place: undefined; Point: undefined; Logbook: { open?: string } | undefined; Settings: undefined };
 
 // The root: the sky, the sheet with the next plane or the chosen one, and Find in their place.
 export function SkyScreen() {
@@ -98,7 +98,7 @@ export function SkyScreen() {
   const act = (d: Do) => ({ retry: () => engine.retry(), retryPlace: () => location.retry(), home: () => location.useHome(false), place: () => nav.navigate('Place'), showHere: () => location.showHere() })[d]();
   const status = statusOf({ where, home: config.location, access: access.status, chosenHome: s.place === 'home', feed: e.feed, network: e.network, busy: e.busy, hills: e.hills, away: e.at.away, now: e.now });
   const place = label(where, config.location);
-  const menu = () => choose('', ['Where you stand', 'Sky timeline', 'Settings'], (i) => (i === 0 ? nav.navigate('Place') : i === 1 ? setLarge(true) : nav.navigate('Settings')));
+  const menu = () => choose('', ['Where you stand', 'Sky timeline', 'Logbook', 'Settings'], (i) => [() => nav.navigate('Place'), () => setLarge(true), () => nav.navigate('Logbook'), () => nav.navigate('Settings')][i]());
   const gesture = useSkyGestures(sky, select, finding ? null : (h) => settings.set({ heading: h }), (on) => location.setTouching(on));
   const findTitle = can === 'no' ? 'Use my location' : 'Find plane';
 
@@ -123,7 +123,7 @@ export function SkyScreen() {
         <Pair style={{ marginTop: 14 }}>
           {say.find && <Btn primary title={findTitle} onPress={() => find(plane.id)} style={half} />}
           {say.back && <Btn title="Back to sky" onPress={() => select(null)} style={half} />}
-          <Btn icon={spot.state === 'none' ? 'checkmark' : undefined} disabled={spot.state === 'already'} title={spot.title} onPress={spot.press} style={half} />
+          <Btn icon={spot.state === 'none' ? 'checkmark' : undefined} title={spot.title} hint={spot.state === 'already' ? 'Opens the logbook' : undefined} onPress={() => (spot.state === 'already' ? nav.navigate('Logbook', { open: spot.id }) : spot.press())} style={half} />
         </Pair>
       </View>
     );

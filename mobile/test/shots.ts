@@ -33,6 +33,7 @@ export const SHOTS: Record<string, Shot> = {
     await p.click('Sky timeline'); await Bun.sleep(600); await p.click('KLM 737'); await Bun.sleep(800); await p.click('Find plane');
     for (let i = 0; i < 25; i++) { const w = await fetch(`${p.base}/test/where?cs=KLM1951`).then((r) => r.json()); await p.run(`window.__pose = ${JSON.stringify({ ...w, accuracy: 10 })}`); await Bun.sleep(200); }
   } },
+  logbook: { set: 'hour=22&log=1', run: async (p) => { await p.run(`window.__choose = 'Logbook'`); await p.click('Menu'); await Bun.sleep(900); await p.click('Swiss A220'); await Bun.sleep(400); } },
   settings: { set: 'hour=22', run: async (p) => { await p.run(`window.__choose = 'Settings'`); await p.click('Menu'); await Bun.sleep(600); } },
 };
 

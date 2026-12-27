@@ -59,6 +59,15 @@ function tile(z: number, x: number, y: number) {
 }
 
 const sightings = new Map<string, any>();
+// What the logbook starts with on /test/set?log=1, seen this evening: at home, away, and nobody knows where.
+function fillLog() {
+  const t = now(), at = (min: number) => t - min * 60000;
+  const rows: [number, number, string, any][] = [[50, 0, 'IBE631', { kind: 'home' }], [68, 1, 'SWR22Q', { kind: 'away', lat: 46.515, lon: 7.522 }], [81, 2, 'KLM1951', undefined], [1500, 4, 'DLH9AB', { kind: 'home' }], [1512, 1, 'SWR22Q', { kind: 'home' }]];
+  rows.forEach(([min, i, cs, place], n) => {
+    const f = FLIGHTS[i], e = { id: `log${n}`, hex: `b0000${n}`, at: at(min), callsign: cs, registration: f.reg, type: f.t, aircraft: null, airline: f.airline, origin: f.from![0], destination: f.to![0], originCity: f.from![1], destinationCity: f.to![1], leg: `${f.from![0]} → ${f.to![0]}`, ...(place && { place }) };
+    sightings.set(e.id, e);
+  });
+}
 let version = 0;
 const stream = createStream({ current: () => { const { airports, ...rest } = aircraft(); return { version: ++version, aircraft: JSON.stringify(rest), airports: JSON.stringify(airports) }; }, minIntervalMs: 1000 } as any) as any;
 setInterval(() => { if (!scene.offline) stream.changed(); }, 1000);
@@ -69,6 +78,7 @@ const server = Bun.serve({
     if (p === '/test/set') {
       Object.assign(scene, { offline: false, quiet: false, hills: true, hour: 20.633 }, Object.fromEntries([...u.searchParams].map(([k, v]) => [k, k === 'hour' ? +v : k === 'hills' ? v !== '0' : v === '1'])));
       sightings.clear(); reset();
+      if (u.searchParams.has('log')) fillLog();
       return Response.json(scene);
     }
     // Where one flight is in home's sky right now, for the shots that point at it.
@@ -78,7 +88,7 @@ const server = Bun.serve({
     if (p === '/api/stream') return stream.connect(req, new Headers());
     if (p === '/api/aircraft') return Response.json(aircraft());
     if (p === '/api/stats') return Response.json({ totals: { today: 12 }, types: [], airlines: [] });
-    if (p === '/api/sightings') return Response.json([...sightings.values()]);
+    if (p === '/api/sightings') return Response.json([...sightings.values()].sort((a, b) => b.at - a.at));
     if (p.startsWith('/api/sightings/')) {
       const id = p.split('/')[3];
       if (req.method === 'PUT') { const e = { ...((await req.json()) as object), id }; sightings.set(id, e); return Response.json(e); }

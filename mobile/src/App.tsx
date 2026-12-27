@@ -16,6 +16,7 @@ import type { Phase } from './engine/heavens';
 import { readConfig, type Config } from './lib/server';
 import { partition, storage } from './lib/storage';
 import { Connect } from './screens/Connect';
+import { Logbook } from './screens/Logbook';
 import { Place } from './screens/Place';
 import { Point } from './screens/Point';
 import { SettingsScreen } from './screens/Settings';
@@ -69,6 +70,7 @@ export function App() {
                   <Stack.Screen name="Sky" component={SkyScreen} />
                   <Stack.Screen name="Place" component={Place} options={sheetOptions} />
                   <Stack.Screen name="Point" component={Point} options={sheetOptions} />
+                  <Stack.Screen name="Logbook" component={Logbook} options={{ presentation: 'modal' }} />
                   <Stack.Screen name="Settings" options={{ presentation: 'modal' }}>{() => <SettingsScreen onServer={connect} />}</Stack.Screen>
                 </Stack.Navigator>
               </NavigationContainer>

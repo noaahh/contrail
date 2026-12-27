@@ -12,6 +12,7 @@ export function useSpot(plane: Plane | null) {
   const undo = !!plane && !!had && (mine[plane.id] === had.id || !!mine[plane.id]);
   return {
     state: undo ? 'undo' : had ? 'already' : 'none', failed,
+    id: had?.id,
     waiting: !!had && book.waiting.has(had.id),
     title: undo ? 'Spotted · Undo' : had ? 'Already spotted' : 'Spotted it',
     press(): boolean {
