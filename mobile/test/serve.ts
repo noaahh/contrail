@@ -23,7 +23,7 @@ const FLIGHTS: Flight[] = [
 ];
 // Only with ?crowd=1: another one under the second, so that pointing there finds two.
 const CROSSING: Flight = { hex: 'a00007', cs: 'EJU47KM', reg: 'OE-IJA', t: 'A320', desc: 'AIRBUS A-320', alt: 22000, gs: 390, track: 120, at: -134, off: 19000, airline: 'easyJet', from: ['GVA', 'Geneva'], to: ['BER', 'Berlin'] };
-const scene = { streets: true, crowd: false, start: 0, hour: 20.633, offline: false, quiet: false, hills: true, away: false };
+const scene = { air: true, streets: true, crowd: false, start: 0, hour: 20.633, offline: false, quiet: false, hills: true, away: false };
 let began = Date.now();
 // 20 June: a long evening, so every light has its hour.
 const reset = () => { began = Date.now(); scene.start = Date.UTC(2026, 5, 20) + (scene.hour - 2) * 3600000; };
@@ -84,6 +84,12 @@ function fillLog() {
     sightings.set(e.id, e);
   });
 }
+// What passed over home before, invented: a few flights a day, the newest first.
+const PASSED = Array.from({ length: 40 }, (_, i) => { const f = FLIGHTS[(i * 5) % FLIGHTS.length]; return { f, i, ago: 23 * 60000 + i * 97 * 60000 }; });
+function history(u: URL) {
+  const since = +(u.searchParams.get('since') ?? 0), until = +(u.searchParams.get('until') ?? Infinity);
+  return PASSED.map(({ f, i, ago }) => { const at = scene.start - ago; return { at, firstAt: at - 90000, lastAt: at + 90000, hex: i ? `c${String(i).padStart(5, '0')}` : f.hex, callsign: f.cs, registration: f.reg, type: f.t, model: f.desc, airline: f.airline ?? null, origin: f.from?.[0] ?? null, destination: f.to?.[0] ?? null, originCity: f.from?.[1] ?? null, destinationCity: f.to?.[1] ?? null, dist: 3000 + i * 700, elev: 60 - i, maxElev: i % 5 === 3 ? null : 61 - i, alt: f.alt * FT, bearing: (i * 67) % 360, src: 'test', own: true }; }).filter((p) => p.at >= since && p.at < until);
+}
 let version = 0;
 const stream = createStream({ current: () => { const { airports, ...rest } = aircraft(); return { version: ++version, aircraft: JSON.stringify(rest), airports: JSON.stringify(airports) }; }, minIntervalMs: 1000 } as any) as any;
 setInterval(() => { if (!scene.offline) stream.changed(); }, 1000);
@@ -92,7 +98,7 @@ const server = Bun.serve({
   async fetch(req) {
     const u = new URL(req.url), p = u.pathname;
     if (p === '/test/set') {
-      Object.assign(scene, { streets: true, offline: false, quiet: false, crowd: false, hills: true, hour: 20.633 }, Object.fromEntries([...u.searchParams].map(([k, v]) => [k, k === 'hour' ? +v : k === 'hills' || k === 'streets' ? v !== '0' : v === '1'])));
+      Object.assign(scene, { air: true, streets: true, offline: false, quiet: false, crowd: false, hills: true, hour: 20.633 }, Object.fromEntries([...u.searchParams].map(([k, v]) => [k, k === 'hour' ? +v : k === 'hills' || k === 'streets' || k === 'air' ? v !== '0' : v === '1'])));
       sightings.clear(); reset();
       if (u.searchParams.has('log')) fillLog();
       return Response.json(scene);
@@ -108,7 +114,9 @@ const server = Bun.serve({
     // Its photo's address does not exist: test/shots.ts answers for it.
     if (p.startsWith('/api/flight/')) { const f = FLIGHTS.find((x) => x.hex === p.slice(12)); return Response.json({ hex: p.slice(12), status: f ? 'ok' : 'none', aircraft: f ? { registration: f.reg, icaoType: f.t, photo: f.t === 'C172' ? null : `https://photos.example/${f.reg}.svg` } : null }); }
     if (p.startsWith('/api/profile/')) return Response.json({ hex: p.slice(13), visits: { count: 4, first: now() - 40 * 86400000, last: now() - 2 * 86400000 } });
-    if (p === '/api/stats') return Response.json({ totals: { today: 12 }, types: [], airlines: [] });
+    if (p === '/api/history') return Response.json({ passes: history(u), today: 12 });
+    if (p === '/api/upper-air') return scene.air ? Response.json({ status: 'ok', source: 'Open-Meteo', at: now(), stale: false, hours: [0, 1, 2, 3].map((h) => ({ t: Math.floor(scene.start / 3600000) * 3600000 + h * 3600000, levels: [{ hPa: 300, tempC: -44, rh: 40, heightM: 9300 }, { hPa: 250, tempC: -54, rh: h > 1 ? 30 : 68, heightM: 10500 }, { hPa: 200, tempC: -58, rh: 20, heightM: 11900 }] })) }) : new Response(null, { status: 404 });
+    if (p === '/api/stats') return Response.json({ totals: { today: 12, since: scene.start - 3 * 86400000 }, types: [], airlines: [] });
     if (p === '/api/sightings') return Response.json([...sightings.values()].sort((a, b) => b.at - a.at));
     if (p.startsWith('/api/sightings/')) {
       const id = p.split('/')[3];

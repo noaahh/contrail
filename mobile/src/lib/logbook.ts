@@ -51,8 +51,9 @@ export function createLogbook({ api, store, newId, now }: {
   const settle = (next: Saved) => { if (!commit(next)) { s = next; publish(); } };
 
   // place: where you stand right now, or null when that is not sure (src/lib/place.ts seenPlace).
-  function mark(f: Flight, place: SeenPlace | null = null): string | null {
-    const entry = sightingOf({ ...f, place }, now(), newId()) as Sighting;
+  // at: when it passed, for one marked later from the history.
+  function mark(f: Flight, place: SeenPlace | null = null, at = now()): string | null {
+    const entry = sightingOf({ ...f, place }, at, newId()) as Sighting;
     if (!commit({ ...s, outbox: [...s.outbox, { op: 'mark', entry }] })) return null;
     void send();
     return entry.id;

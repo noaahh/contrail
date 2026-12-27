@@ -21,6 +21,7 @@ export type Config = {
   elevation: { url: string; maximumLevel: number; datum?: string } | null;
   nearHomeNm?: number; // within this home's feed covers a place (core/place.js)
   airports: any[];
+  timeZone: string | null; // home's
   map: any;
 };
 const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
@@ -37,7 +38,7 @@ export function readConfig(v: any): Config | null {
     radiusNm: v.radiusNm, blocked,
     elevation: typeof e?.url === 'string' && num(e.maximumLevel, 1, 20) ? { url: e.url, maximumLevel: e.maximumLevel, datum: e.datum } : null,
     nearHomeNm: num(v.nearHomeNm, 0, 500) ? v.nearHomeNm : undefined,
-    airports: Array.isArray(v.airports) ? v.airports : [], map: v.map ?? null,
+    timeZone: typeof v.timeZone === 'string' ? v.timeZone : null, airports: Array.isArray(v.airports) ? v.airports : [], map: v.map ?? null,
   };
 }
 

@@ -1,7 +1,7 @@
 import { useIsFocused, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useAnimatedReaction, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,7 +16,7 @@ import { Identify, numberBadge } from '../find/Identify';
 import { label, pointing, quick } from '../lib/place';
 import { LiveMap, type Kept } from '../map/LiveMap';
 import { Picker } from '../map/Picker';
-import { cueOf, emptyCue, rowTime, whileQuick, type Plane } from '../passes/cue';
+import { cueOf, emptyCue, whileQuick, type Plane } from '../passes/cue';
 import { ahead, bearingWords, statusOf, type Do } from '../passes/status';
 import { drag, pinch, type View as Look } from '../sky/camera';
 import { planeAt, whereAt } from '../sky/paint';
@@ -27,6 +27,7 @@ import { Btn, Glass, half, Icon, Line, Pair, Round, Sheet, SheetHead, T, TextBtn
 import { AMBER } from '../ui/theme';
 import { FlightData, PlaneHead } from './FlightData';
 import { choose } from './Place';
+import { Timeline } from './Timeline';
 
 // then: what to do once back here, from a sheet.
 export type Routes = { Sky: { then?: 'map' | 'pick' } | undefined; SeenHere: { lat: number; lon: number; when: string }; Place: undefined; Point: { naming: true } | undefined; Logbook: { open?: string } | undefined; Settings: undefined };
@@ -222,7 +223,7 @@ export function SkyScreen() {
         : !finding && !naming && (
           <BottomSheet short={short} full={full} large={!!large} still={motion} cover={sky.cover} onUp={() => setLarge('timeline')} onDown={() => (large ? setLarge(false) : select(null))}
             header={<SheetHead title={data ? data.name : 'Sky timeline'} onDone={() => setLarge(false)} />}
-            body={data ? <FlightData plane={data} photo={photo} /> : <Upcoming onPick={(id) => { setLarge(false); fromList.current = true; select(id); }} />}>
+            body={data ? <FlightData plane={data} photo={photo} /> : <Timeline onPick={(id) => { setLarge(false); fromList.current = true; select(id); }} />}>
             <View onLayout={(ev) => measured(ev.nativeEvent.layout.height)}>{content}</View>
           </BottomSheet>
         )}
@@ -268,37 +269,6 @@ function FirstRun({ cover }: { cover: SharedValue<number> }) {
         <Btn title="Use home" onPress={() => location.useHome(true)} style={{ marginTop: 8 }} />
       </View>
     </Sheet>
-  );
-}
-
-// What comes over, soonest first, then everything else in view: also the way to every plane without seeing the picture.
-function Upcoming({ onPick }: { onPick: (id: string) => void }) {
-  const { engine } = useSession(), e = useEngine(), inset = useSafeAreaInsets(), touching = useRef(false), order = useRef<string[]>([]);
-  const all = [...e.passes, ...e.others], sure = e.hills === 'ready' || e.hills === 'none';
-  // Rows do not change places under a finger.
-  if (!touching.current) order.current = all.map((p) => p.id);
-  const sorted = [...all].sort((a, b) => order.current.indexOf(a.id) - order.current.indexOf(b.id)), over = new Set(e.passes.map((p) => p.id));
-  const row = (p: Plane) => {
-    const c = cueOf(p, { now: e.now, feed: e.feed, hills: e.hills }), time = rowTime(p, c, e.now);
-    return (
-      <Pressable key={p.id} accessibilityRole="button" onPress={() => onPick(p.id)} style={({ pressed }) => [{ minHeight: 80, paddingHorizontal: 20, paddingVertical: 12, justifyContent: 'center', opacity: pressed ? 0.6 : 1 }]}>
-        <View style={styles.row}><T t="row" style={{ flex: 1 }}>{p.name}</T>{time && over.has(p.id) ? <T t="label" amber style={{ fontVariant: ['tabular-nums'] }}>{time}</T> : null}</View>
-        <T t="support" soft style={{ marginTop: 4 }}>{[c.status, c.line].filter(Boolean).join(' · ')}</T>
-        {p.reason && <T t="caption" amber style={{ marginTop: 2 }}>{p.reason}</T>}
-        <View style={{ position: 'absolute', left: 20, right: 0, bottom: 0 }}><Line /></View>
-      </Pressable>
-    );
-  };
-  const first = sorted.filter((p) => over.has(p.id) && sure), rest = sorted.filter((p) => !first.includes(p));
-  return (
-    <ScrollView onTouchStart={() => { touching.current = true; }} onTouchEnd={() => { touching.current = false; }} onTouchCancel={() => { touching.current = false; }}
-      refreshControl={<RefreshControl refreshing={false} tintColor="#fff" onRefresh={() => engine.retry()} />} contentContainerStyle={{ paddingBottom: inset.bottom + 60 }}>
-      <T t="support" soft style={styles.note}>{e.at.atHome ? 'Over home.' : 'Upcoming here · estimated from live tracks.'} Times are estimates. Planes can turn.</T>
-      {first.map(row)}
-      {!first.length && <T soft style={styles.note}>{e.feed.state === 'starting' ? 'Checking the sky…' : e.feed.state === 'offline' ? 'Your sky comes back when you reconnect.' : sure ? 'No passes coming up.' : 'Checking what will clear the hills…'}</T>}
-      {rest.length > 0 && <T t="label" soft accessibilityRole="header" style={{ marginHorizontal: 20, marginTop: 24 }}>Also in the sky</T>}
-      {rest.map(row)}
-    </ScrollView>
   );
 }
 
@@ -396,5 +366,4 @@ const styles = StyleSheet.create({
   strip: { position: 'absolute', left: 16, right: 16, borderRadius: 16, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
   arrow: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   first: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 26, borderTopRightRadius: 26, borderCurve: 'continuous', overflow: 'hidden' },
-  note: { paddingHorizontal: 20, paddingVertical: 8 },
 });
