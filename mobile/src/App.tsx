@@ -7,7 +7,7 @@ import { useFonts } from 'expo-font';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { StatusBar, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context';
 import { createApi } from '@core/api.js';
 import { phaseOf } from '@core/theme.js';
 import { openSession, SessionContext, useEngine, type Session } from './state/session';
@@ -59,7 +59,7 @@ export function App() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: THEMES.night.page }}>
-      <SafeAreaProvider>
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <StatusBar barStyle="light-content" />
         {!fonts && !fontError ? null : !server ? <Connect onDone={connect} /> : !session ? <View /> : (
           <SessionContext.Provider value={session} key={session.origin}>
