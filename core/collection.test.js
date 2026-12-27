@@ -124,6 +124,9 @@ test('journal: sessions with a recap, sightings in order, firsts marked', () => 
   assert.equal(morning.recap, '2 planes over 10 minutes. Your first Airbus A320 family.');
   assert.equal(morning.sightings[1].route, 'Zurich to XXXX', 'an unknown airport keeps its code');
   assert.equal(morning.sightings[0].route, null);
+  // What the logbook needs to show and remove a sighting's place.
+  const at = Date.now(), [, row] = journal([{ id: 's1', hex: 'a', at, place: { kind: 'home' }, placePending: true }, { id: 's2', hex: 'b', at: at - 1 }])[0].sightings;
+  assert.deepEqual([row.id, row.place, row.placePending], ['s1', { kind: 'home' }, true]);
   // Without places or stats it still reads.
   assert.equal(journal(SIGHTINGS)[0].recap, '3 planes over 40 minutes. Your first Boeing 787. 2 were heading to LHR.');
   assert.equal(journal([SIGHTINGS[1]])[0].recap, 'One plane, a Swiss 787. Your first Boeing 787.');

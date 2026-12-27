@@ -6,7 +6,8 @@ import { conditionsSummary } from '../conditions.js';
 import { placeName } from '../../core/names.js';
 import { compassPossible } from '../orientation.js';
 import { touch, useStore } from './hooks.js';
-import { Button, Eyebrow, cx } from './bits.jsx';
+import { Button, Eyebrow, Switch, cx } from './bits.jsx';
+import { Alerts } from './Alerts.jsx';
 import { Panel } from './Panel.jsx';
 import { WhereYouStand } from './Place.jsx';
 import { Landmarks } from './Landmarks.jsx';
@@ -16,13 +17,15 @@ export function Menu({ wide }) {
   const section = useStore((s) => s.menuSection);
   const body = useRef(null);
   useEffect(() => { if (section) body.current?.querySelector(`#menu-${section}`)?.scrollIntoView({ block: 'start' }); }, [section]);
+  const preview = useStore((s) => s.alert?.state === 'preview'); // a sky from elsewhere: no way outside to it
   return (
     <Panel title="Menu" wide={wide}>
       <div ref={body} className="flex flex-col gap-8 pt-2">
-        <Button variant="outline" className="justify-start" onClick={() => store.set({ panel: 'outside', menuSection: null })}>
+        {!preview && <Button variant="outline" className="justify-start" onClick={() => store.set({ panel: 'outside', menuSection: null })}>
           <Footprints aria-hidden="true" className="size-4 text-amber" />Go outside and find planes
-        </Button>
+        </Button>}
         <Status />
+        <Section id="alerts" title="Pass alerts"><Alerts /></Section>
         <Section id="place" title="Where you stand"><WhereYouStand /><Landmarks /></Section>
         <Settings />
         <Weather />
@@ -52,18 +55,6 @@ function Status() {
     example && 'You are looking at the sky over the example location. Choose where you stand below, and set home in config.json (see the README).',
   ].filter(Boolean);
   return <Section id="status" title="Right now">{lines.map((l) => <p key={l} className="mt-1 text-sm text-soft first:mt-0">{l}</p>)}</Section>;
-}
-
-export function Switch({ label, hint, checked, onChange, disabled }) {
-  return (
-    <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
-      className="flex min-h-11 w-full items-center justify-between gap-4 rounded-xl py-2 text-left disabled:opacity-50">
-      <span><span className="block text-[15px] text-ink">{label}</span>{hint && <span className="block text-[13px] text-soft">{hint}</span>}</span>
-      <span aria-hidden="true" className={cx('relative h-7 w-12 shrink-0 rounded-full border transition-colors', checked ? 'border-amber bg-amber' : 'border-line bg-tint')}>
-        <span className={cx('absolute top-0.5 size-5.5 rounded-full transition-all', checked ? 'left-[22px] bg-on-amber' : 'left-0.5 bg-ink')} />
-      </span>
-    </button>
-  );
 }
 
 function Settings() {

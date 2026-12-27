@@ -2,8 +2,9 @@ import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 import { createPush } from './push.js';
 
+const OFFER = { defaults: {}, ranges: {}, choices: {} };
 const KEY = Buffer.from([4, ...Array(64).fill(7)]), KEY2 = Buffer.from([4, ...Array(64).fill(8)]);
-const ON = (key = KEY) => ({ apns: false, web: true, vapidPublicKey: key.toString('base64url') });
+const ON = (key = KEY) => ({ apns: false, web: true, vapidPublicKey: key.toString('base64url'), alerts: OFFER });
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)';
 
 // A browser and a server, played by the test.
@@ -53,6 +54,7 @@ test('what is not possible is told apart', async () => {
   assert.equal(await state({}, null), 'server-off', 'an older server');
   assert.equal(await state({}, { apns: true, web: false, vapidPublicKey: null }), 'server-off');
   assert.equal(await state({ isSecureContext: false }), 'insecure');
+  assert.equal(await state({ isSecureContext: false, ua: IPHONE }), 'needs-install', 'the first thing to do there');
   assert.equal(await state({ ua: IPHONE }), 'needs-install');
   assert.equal(await state({ navigator: { userAgent: 'Macintosh', platform: 'MacIntel', maxTouchPoints: 5 } }), 'needs-install', 'an iPad');
   assert.equal(await state({ navigator: { userAgent: 'Macintosh', platform: 'MacIntel', maxTouchPoints: 0, serviceWorker: {} } }), 'off', 'a Mac');
@@ -65,10 +67,10 @@ test('what is not possible is told apart', async () => {
 
 test('on, changed, off, and on again with the same preferences', async () => {
   const w = setup(), p = w.open();
-  assert.deepEqual(await p.start(ON()), { state: 'off', permission: 'default', alerts: null });
+  assert.deepEqual(await p.start(ON()), { state: 'off', permission: 'default', alerts: null, offline: false, offer: OFFER });
   const on = p.enable({ minElev: 45 });
   assert.equal(w.asked, 1, 'asked within the tap, before anything is awaited');
-  assert.deepEqual(await on, { state: 'on', permission: 'granted', alerts: { minElev: 45, enabled: true } });
+  assert.deepEqual(await on, { state: 'on', permission: 'granted', alerts: { minElev: 45, enabled: true }, offline: false, offer: OFFER });
   assert.deepEqual(w.device().web, { endpoint: 'https://push.example/1', keys: { p256dh: 'p', auth: 'a' } });
   assert.equal((await p.setAlerts({ minElev: 60 })).alerts.minElev, 60);
   await assert.rejects(p.setAlerts({ minElev: 95 }), { status: 400 });
@@ -113,7 +115,15 @@ test('at the next start everything still fits: one request, the same subscriptio
   assert.equal((await w.open().start(ON())).state, 'on');
   assert.deepEqual([w.calls.length, w.calls[0].webPush, w.n], [1, undefined, 1]);
   w.offline = true;
-  assert.equal((await w.open().start(ON())).state, 'on', 'offline changes nothing');
+  const off = w.open();
+  assert.deepEqual((({ state, offline }) => [state, offline])(await off.start(ON())), ['on', true], 'offline changes nothing');
+  await assert.rejects(off.disable(), /offline/);
+  assert.deepEqual([off.status.state, w.devices.size, !!w.sub], ['on', 1, true], 'the server would go on sending, so it is not off');
+  const { state, offline, alerts } = await w.open().unreachable();
+  assert.deepEqual([state, offline, alerts.minElev], ['checking', true, 30], 'not even the config: what was kept');
+  w.offline = false;
+  assert.equal((await off.check()).offline, false);
+  assert.equal((await off.disable()).state, 'off');
 });
 
 test('a subscription the browser changed, the server lost or the push service ended is put right at the next start', async () => {

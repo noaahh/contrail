@@ -14,14 +14,14 @@ import './index.css';
 export default function PlaneGazing() {
   useEffect(() => {
     const controller = new AbortController();
-    let scene = null, key = null, config = null, settings = null;
+    let scene = null, key = null, config = null, settings = null, standIn = null;
     store.set({ ready: false, error: null, feedError: null });
 
     function start() {
-      const s = store.get().settings;
-      if (s === settings) return; // the store changes many times a second, the settings seldom
-      settings = s;
-      const c = standing(config, s.place, s.eyeHeightM);
+      const { settings: s, standIn: instead } = store.get();
+      if (s === settings && instead === standIn) return; // the store changes many times a second, these seldom
+      settings = s; standIn = instead;
+      const c = standing(config, instead ? instead.place : s.place, s.eyeHeightM);
       store.set({ where: { ...c.where, nearHomeNm: config.nearHomeNm ?? config.radiusNm / 4 } });
       if (sceneKey(c) === key) return;
       key = sceneKey(c);
@@ -57,7 +57,7 @@ export default function PlaneGazing() {
     readConfig().then((c) => {
       if (controller.signal.aborted) return;
       config = c;
-      store.set({ exampleLocation: !!c.exampleLocation, station: c.exampleLocation ? null : { lat: c.location.lat, lon: c.location.lon } });
+      store.set({ homeTimeZone: c.timeZone ?? null, exampleLocation: !!c.exampleLocation, station: c.exampleLocation ? null : { lat: c.location.lat, lon: c.location.lon } });
       push.start(c.push);
       start();
       const unsubscribe = store.subscribe(() => { if (!controller.signal.aborted) start(); });
@@ -67,6 +67,7 @@ export default function PlaneGazing() {
     }).catch((error) => {
       if (controller.signal.aborted) return;
       console.error(error);
+      push.unreachable();
       store.set({ error: error.message || String(error) });
     });
     return () => controller.abort();

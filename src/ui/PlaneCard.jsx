@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Check, Compass, Crosshair, History, Star, X } from 'lucide-react';
+import { Check, Compass, Crosshair, History, Navigation, Star, X } from 'lucide-react';
+import { homeAlert } from '../home-alert.js';
 import { actions, store } from '../store.js';
 import { dataLine, planeSentence } from '../../core/words.js';
 import { typeNames } from '../../core/names.js';
@@ -16,7 +17,7 @@ const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 // will pass, and what you and it have behind you. The numbers sit behind "More".
 export function PlaneCard({ log, className }) {
   const f = useStore((s) => s.selected), following = useStore((s) => s.followingHex && s.followingHex === s.selectedHex);
-  const [more, setMore] = useState(false);
+  const [more, setMore] = useState(false), preview = useStore((s) => s.alert?.state === 'preview');
   useWhereabouts();
   const profile = useProfile(f?.hex);
   if (!f) return null;
@@ -51,9 +52,11 @@ export function PlaneCard({ log, className }) {
             <Check aria-hidden="true" className="size-4" />{spotted ? `Spotted at ${clock.format(spotted.at)}` : earlier.length ? 'Spotted it again' : 'Spotted it'}
           </Button>
         </div>
-        <Button variant="plain" className="-mt-1.5 justify-start px-2 text-soft" onClick={() => store.set({ panel: 'outside' })}>
-          <Compass aria-hidden="true" className="size-4" />Find this plane
-        </Button>
+        {preview
+          ? <Button variant="plain" className="-mt-1.5 justify-start px-2 text-soft" onClick={homeAlert.checkHere}><Navigation aria-hidden="true" className="size-4" />Use my location</Button>
+          : <Button variant="plain" className="-mt-1.5 justify-start px-2 text-soft" onClick={() => store.set({ panel: 'outside' })}>
+            <Compass aria-hidden="true" className="size-4" />Find this plane
+          </Button>}
         {firstOfType && (
           <p className="flex items-center gap-2 text-sm text-amber"><Star aria-hidden="true" className="size-4" />First {typeNames(f.type, f.aircraft).short} in your collection</p>
         )}

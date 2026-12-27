@@ -24,7 +24,7 @@ export function createMapView(c) {
   };
   // The camera: centre and zoom (MapLibre's 512 px units). Starts on you.
   const cam = { lat: home.lat, lon: home.lon, zoom: 9 };
-  let started = false, followHex = null, fly = null, off = false, pxPerSec = 0, hits = [];
+  let started = false, seen = null, before = null, followHex = null, fly = null, off = false, pxPerSec = 0, hits = [];
   let map = null, maplibre = null, style = null, basemap = 'none'; // 'none' | 'loading' | 'ok' | 'failed'
 
   function view() {
@@ -113,7 +113,8 @@ export function createMapView(c) {
   function draw(now) {
     const dpr = canvas.width / Math.max(1, canvas.clientWidth);
     W = canvas.clientWidth; H = canvas.clientHeight;
-    if (!started) { started = true; cam.zoom = homeZoom(); startBasemap(); }
+    if (!started) { started = true; cam.zoom = homeZoom(); show(c.get().seenAt); startBasemap(); }
+    show(c.get().seenAt);
     restyle();
     const ms = Date.now();
     if (fly) {
@@ -129,10 +130,13 @@ export function createMapView(c) {
     jump();
     setOff();
     const { selectedHex, nextHex, phase, airports, view: look } = c.get(), dark = phase === 'dusk' || phase === 'night';
+    hits = [];
+    pxPerSec = 0;
     const v = view();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     if (basemap !== 'ok') { ctx.fillStyle = BG[phase] ?? BG.night; ctx.fillRect(0, 0, W, H); }
+    if (seen) return drawSeen(v);
     const soft = dark ? 'rgba(243,245,249,0.4)' : 'rgba(27,34,48,0.4)';
 
     // Range rings around you, labelled on the north side.
@@ -174,7 +178,6 @@ export function createMapView(c) {
     }
 
     // Planes: icons turned to their track, moved between updates by dead reckoning.
-    hits = [];
     let fastest = 0;
     const size = phone ? 22 : 24, shown = [];
     for (const p of planes.values()) {
@@ -217,6 +220,27 @@ export function createMapView(c) {
       placed.push(drawn);
       hits.push({ hex: p.hex, box: drawn });
     }
+  }
+
+  // Where a plane was seen from (a place in the logbook): the map goes there, and back to where it
+  // was once that is over. Nothing live is drawn meanwhile: it has nothing to do with that day.
+  const ROUNDED_M = 100, AROUND_M = 700;
+  function show(at) {
+    if (at === seen) return;
+    fly = followHex = null;
+    if (at) {
+      before ??= { ...cam };
+      Object.assign(cam, { lat: at.lat, lon: at.lon, zoom: zoomFor(AROUND_M, Math.min(W, H) / 2, at.lat) });
+    } else if (before) { Object.assign(cam, before); before = null; }
+    seen = at;
+  }
+  function drawSeen(v) {
+    const p = at(v, seen.lat, seen.lon), r = ROUNDED_M / metresPerPx(seen.lat, cam.zoom);
+    ctx.fillStyle = 'rgba(255,196,107,0.28)'; ctx.strokeStyle = AMBER; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = AMBER; ctx.strokeStyle = '#0b0f18'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+    drawLabel(ctx, p.x, p.y + 14, [`Seen here · ${seen.when}`], { strong: true });
   }
 
   function drawAirport(v, ap, dark) {
@@ -291,6 +315,7 @@ export function createMapView(c) {
       c.redraw();
     },
     tap(x, y) {
+      if (seen) return;
       for (const h of hits) if (h.box && x >= h.box.x && x <= h.box.x + h.box.w && y >= h.box.y && y <= h.box.y + h.box.h) return c.onSelect(h.hex);
       let best = null, d0 = Infinity;
       for (const h of hits) { if (h.box) continue; const d = Math.hypot(x - h.x, y - h.y); if (d <= h.r && d < d0) { best = h.hex; d0 = d; } }

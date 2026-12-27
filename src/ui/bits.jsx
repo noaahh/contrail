@@ -19,3 +19,15 @@ export function Button({ variant = 'glass', className, children, ...rest }) {
 export function Eyebrow({ children, className, accent = false }) {
   return <p className={cx('text-xs font-medium tracking-[0.1em] uppercase', accent ? 'text-amber' : 'text-soft', className)}>{children}</p>;
 }
+
+export function Switch({ label, hint, checked, onChange, disabled }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
+      className="flex min-h-11 w-full items-center justify-between gap-4 rounded-xl py-2 text-left disabled:opacity-50">
+      <span><span className="block text-[15px] text-ink">{label}</span>{hint && <span className="block text-[13px] text-soft">{hint}</span>}</span>
+      <span aria-hidden="true" className={cx('relative h-7 w-12 shrink-0 rounded-full border transition-colors', checked ? 'border-amber bg-amber' : 'border-line bg-tint')}>
+        <span className={cx('absolute top-0.5 size-5.5 rounded-full transition-all', checked ? 'left-[22px] bg-on-amber' : 'left-0.5 bg-ink')} />
+      </span>
+    </button>
+  );
+}

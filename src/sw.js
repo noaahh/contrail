@@ -44,25 +44,27 @@ self.addEventListener('push', (e) => {
   try { m = e.data?.json(); } catch {}
   e.waitUntil(self.registration.showNotification(m?.title || self.__NAME__, {
     body: m?.body ?? '', icon: '/icon-192.png',
-    ...(m?.id && { tag: m.id }), // a newer message about the same pass takes the old one's place
-    ...(m?.bestAt && { timestamp: m.bestAt }),
-    data: { hex: m?.hex ?? null },
+    ...(m?.alert?.id && { tag: m.alert.id }), // a newer message about the same pass takes the old one's place
+    ...(m?.alert?.startAt && { timestamp: m.alert.startAt }),
+    data: { alert: m?.alert ?? null },
   }));
 });
 
-// A tap brings the open app to the front, or opens it, at that plane (src/plane-link.js).
+// A tap brings the open app to the front, or opens it, at that pass (src/home-alert.js). What is known
+// of the pass is kept for the app, which may find the server out of reach.
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const hex = e.notification.data?.hex;
+  const alert = e.notification.data?.alert;
   e.waitUntil((async () => {
+    if (alert) await caches.open('push').then((c) => c.put('/push-alert', new Response(JSON.stringify(alert)))).catch(() => {});
     const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const app = open.find((c) => c.focused) ?? open.find((c) => c.visibilityState === 'visible') ?? open[0];
     if (app) try {
       await app.focus();
-      if (hex) app.postMessage({ type: 'plane', hex });
+      if (alert) app.postMessage({ type: 'alert', id: alert.id });
       return;
     } catch {} // it may not be brought to the front: a new window instead
-    await self.clients.openWindow(hex ? `/?plane=${encodeURIComponent(hex)}` : '/');
+    await self.clients.openWindow(alert ? `/?alert=${encodeURIComponent(alert.id)}` : '/');
   })());
 });
 
