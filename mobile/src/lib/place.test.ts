@@ -1,25 +1,75 @@
 import { expect, test } from 'bun:test';
-import { choosePlace } from './place';
+import { chooseHere, chooseHome, choosePoint, label, newWhere, onFix, onTime, pointing, pointOf, showHere, useAnyway, walking, type Fix, type Where } from './place';
 
 const home = { lat: 46.5, lon: 7.5 };
-const north = (m: number, accuracy = 10) => ({ lat: 46.5 + m / 111195, lon: 7.5, accuracy });
+const fix = (m: number, at: number, more: Partial<Fix> = {}): Fix => ({ lat: 46.5 + m / 111195, lon: 7.5, accuracy: 10, at, ...more });
+const feed = (w: Where, list: Fix[]) => list.reduce((s, f) => onFix(s, f, home, f.at), w);
+const start = () => newWhere('auto', 0, true);
 
-test('home until you are clearly away, and home again once you are back', () => {
-  expect(choosePlace(null, home, null, 0)).toBeNull();
-  expect(choosePlace(north(40), home, null, 0)).toBeNull();
-  expect(choosePlace(north(250), home, null, 0)).toBeNull();
-  expect(choosePlace(north(350, 100), home, null, 0)).toBeNull(); // may still be at home
-  const out = choosePlace(north(350), home, null, 0)!;
-  expect(out.kind).toBe('device');
-  expect(choosePlace(north(250), home, out, 0)).not.toBeNull(); // the edge does not flicker
-  expect(choosePlace(north(100), home, out, 0)).toBeNull();
+test('leaving and coming back, as in the design: home through the first 165 m, here from 170 until 95', () => {
+  let w = start();
+  const seen = [95, 115, 145, 165, 170, 125, 95].map((m, i) => (w = onFix(w, fix(m, i * 4000), home, i * 4000)).place.kind);
+  expect(seen).toEqual(['home', 'home', 'home', 'home', 'here', 'here', 'home']);
+  expect(pointOf(w.place)).toBeNull(); // home is the station itself, not the fix near it
 });
-
-test('a walk moves the place in steps, an unsure fix never does', () => {
-  const a = choosePlace(north(2000), home, null, 0)!;
-  expect(choosePlace(north(2050), home, a, 0)).toBe(a);
-  expect(choosePlace(north(2150), home, a, 0)).not.toBe(a);
-  expect(choosePlace(north(9000, 900), home, a, 0)).toBe(a);
-  expect(choosePlace(north(0, 900), home, a, 0)).toBe(a);
-  expect(choosePlace({ ...north(9000), accuracy: NaN }, home, a, 0)).toBe(a);
+test('one stray fix does not leave home, and in the band without a history it is here', () => {
+  expect(feed(start(), [fix(20, 0), fix(300, 4000), fix(20, 8000), fix(300, 12000)]).place.kind).toBe('home');
+  expect(feed(start(), [fix(20, 0), fix(300, 4000), fix(300, 5000)]).place.kind).toBe('home');
+  expect(feed(start(), [fix(130, 0)]).place.kind).toBe('here');
+});
+test('stale, broken and vague fixes change nothing', () => {
+  const w = start();
+  expect(onFix(w, fix(500, 0), home, 16000)).toBe(w);
+  expect(onFix(w, fix(500, 0, { accuracy: -1 }), home, 0)).toBe(w);
+  expect(onFix(w, fix(NaN, 0), home, 0)).toBe(w);
+  const at = feed(w, [fix(20, 0)]);
+  expect(feed(at, [fix(900, 4000, { accuracy: 700 }), fix(900, 9000, { accuracy: 700 })]).place).toBe(at.place);
+});
+test('a vague position waits to be accepted, and gives way to a good one', () => {
+  for (const f of [fix(4000, 0, { accuracy: 1200 }), fix(150, 0, { accuracy: 150 }), fix(4000, 0, { reduced: true })]) {
+    const w = feed(start(), [f]);
+    expect(w.place.kind).toBe('finding'); expect(w.unsure).toBe(f); expect(pointOf(w.place)).toBeNull();
+    const used = useAnyway(w, home);
+    expect(used.place).toMatchObject({ kind: 'here', approximate: true }); expect(pointing(used, home)).toBe('no');
+    expect(feed(used, [fix(4000, 6000)]).place).toMatchObject({ kind: 'here', approximate: false });
+  }
+  expect(useAnyway(feed(start(), [fix(50, 0, { accuracy: 1200 })]), home).place).toMatchObject({ kind: 'home', approximate: true });
+  expect(feed(start(), [fix(4000, 0, { accuracy: 150 })]).place).toMatchObject({ kind: 'here', approximate: true });
+});
+test('without a fix home is shown after 8 s, and does not move under a finger', () => {
+  let w = onTime(start(), 7900);
+  expect(w.place.kind).toBe('finding');
+  w = onTime(w, 8000);
+  expect(w.place).toMatchObject({ kind: 'home', why: 'fallback' });
+  const held = onFix(w, fix(3000, 9000), home, 9000, true);
+  expect(held.place.kind).toBe('home'); expect(held.offer).not.toBeNull();
+  expect(showHere(held).place.kind).toBe('here');
+  expect(onFix(w, fix(3000, 9000), home, 9000).place.kind).toBe('here');
+  expect(newWhere('auto', 0, false).place).toMatchObject({ kind: 'home', why: 'off' });
+});
+test('a walk moves in steps of 25 m and 5 s', () => {
+  const a = feed(start(), [fix(1000, 0)]);
+  expect(feed(a, [fix(1020, 6000)]).place).toBe(a.place);
+  expect(feed(a, [fix(1040, 4000)]).place).toBe(a.place);
+  expect(feed(a, [fix(1040, 6000, { accuracy: 60 })]).place).toBe(a.place);
+  expect(feed(a, [fix(1040, 6000)]).place).not.toBe(a.place);
+  expect(walking(a)).toBe(false);
+  expect(walking(feed(a, [fix(1030, 6000)]))).toBe(true);
+});
+test('moving fast stops the pointing until it has been slow for a while', () => {
+  let w = start();
+  for (let t = 0; t <= 12000; t += 2000) w = feed(w, [fix(1000 + t * 0.02, t, { speed: 20 })]);
+  expect(w.fast.on).toBe(true); expect(pointing(w, home)).toBe('no');
+  for (let t = 14000; t <= 22000; t += 2000) w = feed(w, [fix(1240, t, { speed: 1 })]);
+  expect(w.fast.on).toBe(true);
+  expect(feed(w, [fix(1240, 24000, { speed: 0 })]).fast.on).toBe(false);
+});
+test('a chosen place holds until you ask for the phone again', () => {
+  const w = feed(chooseHome(start()), [fix(5000, 0)]);
+  expect(w.place.kind).toBe('home'); expect(label(w, home).text).toBe('Home · fixed'); expect(pointing(w, home)).toBe('no');
+  expect(pointing(chooseHome(start()), home)).toBe('ask');
+  const p = feed(choosePoint(start(), { lat: 47, lon: 8 }), [fix(10, 0)]);
+  expect(p.place.kind).toBe('picked'); expect(pointing(p, home)).toBe('no');
+  expect(chooseHere(p, home, 1000, true).place).toMatchObject({ kind: 'home', why: 'fix' });
+  expect(label(feed(start(), [fix(2400, 0)]), home).text).toBe('Here · 2.4 km from home');
 });
