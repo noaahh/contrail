@@ -61,3 +61,7 @@ test('the card of a plane that has no time any more tells why', () => {
   expect(goneOf({ ...p, lostAt: T }, false, T + MIN)).toEqual({ name: 'Lost track of a', line: 'Last seen at 21:26.' });
   expect(goneOf(p, false, T + 9 * MIN).line).toBe('That pass has ended.');
 });
+test('a plane that comes into sight low passes overhead later, one already up there is overhead', () => {
+  const at = (elevation: number) => reasonOf({ plane: plane('a', { inView: true, reason: 'Almost straight overhead', now: { bearing: 90, elevation, dist: 9000 } as Plane['now'] }), live: true } as any, T);
+  expect([at(15), at(89)]).toEqual(['Passes almost straight overhead', 'Almost straight overhead']);
+});

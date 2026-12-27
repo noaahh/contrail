@@ -18,7 +18,7 @@ import { Context, useMeasures } from '../ui/TimeRow';
 export function Light() {
   const { config, origin } = useSession(), e = useEngine(), { where } = useLocation(), minute = Math.floor(e.now / 60000), l = e.location, z = useMemo(() => zone(config.timeZone), [config.timeZone]);
   const light = useMemo(() => eveningLight(e.now, l.lat, l.lon, hhmm), [minute, l.lat, l.lon]) as Evening, [air, setAir] = useState<any>(null), home = e.at.atHome;
-  const c = useTheme(), { side, scale, stacked } = useMeasures(), all = bars(light, e.now), words = (all.some((b) => b.until.length > 5) ? 136 : 42) * scale; // one width, so that the bars share a scale
+  const c = useTheme(), { side, scale, stacked } = useMeasures(), all = bars(light, e.now), words = (all.some((b) => b.until.length > 5) ? 136 : 56) * scale; // one width, so that the bars share a scale
   useEffect(() => {
     setAir(null);
     if (!home) return;

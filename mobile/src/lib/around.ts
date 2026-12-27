@@ -33,6 +33,8 @@ export const liveLine = (p: Plane) => { const m = moving(p.motion)?.toLowerCase(
 export const lineOf = (t: Timed) => (t.live ? liveLine(t.plane) : from(t.plane.opening!));
 // One reason to look, or none: why it is recommended, else how long there is to see it.
 export function reasonOf({ plane: p, live }: Timed, now: number): string | null {
+  // The reason is about the highest point, the line above it about where the plane comes into sight.
+  if (p.reason === 'Almost straight overhead' && !overhead(live ? p.now : p.opening!)) return 'Passes almost straight overhead';
   if (p.reason) return p.reason;
   const from = live ? now : p.opening?.at, min = p.closesAt != null && from != null ? Math.round((p.closesAt - from) / 60000) : 0;
   return min < 1 ? null : `In sight for ${live ? 'another ' : ''}${min} ${min === 1 ? 'minute' : 'minutes'}`;
