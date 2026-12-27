@@ -44,7 +44,7 @@ export function BottomSheet({ short, full, large, still, cover, onUp, onDown, ch
       {large ? (
         <>
           <GestureDetector gesture={pan}><View>{grabber}<View style={{ paddingTop: 12, paddingHorizontal: 20 }}>{header}</View></View></GestureDetector>
-          <View style={{ height: full - 68 }}>{body}</View>
+          <View style={{ flex: 1, marginBottom: 40 }}>{body}</View>
         </>
       ) : (
         <GestureDetector gesture={pan}><View style={{ height: full }}>{grabber}{children}</View></GestureDetector>

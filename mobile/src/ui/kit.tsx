@@ -10,6 +10,8 @@ const inter = 'Inter_400Regular', interBold = 'Inter_600SemiBold', space = 'Spac
 export const TYPE = StyleSheet.create({
   display: { fontFamily: space, fontSize: 32, lineHeight: 38 },
   heading: { fontFamily: space, fontSize: 24, lineHeight: 30 },
+  title: { fontFamily: space, fontSize: 23, lineHeight: 28 },
+  section: { fontFamily: space, fontSize: 19, lineHeight: 25 },
   row: { fontFamily: space, fontSize: 20, lineHeight: 25 },
   body: { fontFamily: inter, fontSize: 17, lineHeight: 23 },
   support: { fontFamily: inter, fontSize: 15, lineHeight: 20 },
@@ -59,7 +61,7 @@ export function Sheet({ style, children, ...rest }: ViewProps) {
 const WEB: Record<string, string> = {
   ellipsis: 'more_horiz', 'location.north.fill': 'navigation', 'chevron.up': 'keyboard_arrow_up', 'chevron.down': 'keyboard_arrow_down', 'chevron.right': 'chevron_right', 'chevron.left': 'chevron_left',
   xmark: 'close', scope: 'center_focus_weak', checkmark: 'check', 'checkmark.circle.fill': 'check_circle', airplane: 'flight', 'book.closed': 'menu_book', clock: 'schedule', gearshape: 'settings',
-  'arrow.clockwise': 'refresh', 'wifi.slash': 'wifi_off', 'arrow.up': 'arrow_upward', map: 'map', 'cloud.sun': 'partly_cloudy_day', 'house.fill': 'home', 'location.fill': 'near_me', mappin: 'location_on', 'viewfinder': 'filter_center_focus', trash: 'delete', 'info.circle': 'info',
+  'arrow.clockwise': 'refresh', 'wifi.slash': 'wifi_off', 'arrow.up': 'arrow_upward', 'arrow.down': 'arrow_downward', book: 'menu_book', house: 'home', map: 'map', 'cloud.sun': 'partly_cloudy_day', 'house.fill': 'home', 'location.fill': 'near_me', mappin: 'location_on', 'viewfinder': 'filter_center_focus', trash: 'delete', 'info.circle': 'info',
 };
 export function Icon({ name, size = 19, color, style }: { name: string; size?: number; color?: string; style?: StyleProp<ViewStyle> }) {
   const c = useTheme();
@@ -89,12 +91,16 @@ export function Round({ icon, label, onPress, style, color }: { icon: string; la
 export function Pair({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return <View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, style]}>{children}</View>;
 }
-export const half = { flexGrow: 1, flexBasis: '45%' } as const;
+export const half = { flexGrow: 1, flexBasis: '45%' } as const, whole = { flexGrow: 1, flexBasis: '100%' } as const;
 
-export function SheetHead({ title, onDone, done = 'Done' }: { title: string; onDone: () => void; done?: string }) {
+// under: a line below the title, which is then a little smaller.
+export function SheetHead({ title, under, onDone, done = 'Done' }: { title: string; under?: string | null; onDone: () => void; done?: string }) {
   return (
     <View style={styles.head}>
-      <T t="heading" accessibilityRole="header" style={{ flex: 1 }}>{title}</T>
+      <View style={{ flex: 1 }}>
+        <T t={under === undefined ? 'heading' : 'title'} accessibilityRole="header">{title}</T>
+        {under ? <T t="caption" soft>{under}</T> : null}
+      </View>
       <TextBtn title={done} onPress={onDone} />
     </View>
   );

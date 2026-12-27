@@ -10,7 +10,7 @@ if (!out || !CHROME) throw new Error('usage: CHROME=... bun test/shots.ts OUT [n
 mkdirSync(out, { recursive: true });
 const DIR = process.env.DIST ?? 'dist';
 type Page = Awaited<ReturnType<typeof open>>;
-type Shot = { set?: string; store?: Record<string, unknown> | null; at?: [number, number, number?]; streets?: boolean; slow?: number; text?: number; pose?: [number, number, number | null]; noLocation?: boolean; run?: (p: Page) => Promise<void> };
+type Shot = { set?: string; width?: number; store?: Record<string, unknown> | null; at?: [number, number, number?]; streets?: boolean; slow?: number; text?: number; pose?: [number, number, number | null]; noLocation?: boolean; run?: (p: Page) => Promise<void> };
 const CONNECTED = { follow: true, place: 'home' };
 const find = (accuracy = 10, right = 0) => async (p: Page) => {
   await p.click('Find plane');
@@ -50,6 +50,13 @@ async function identify(p: Page, cs?: string) {
     await Bun.sleep(200);
   }
 }
+const data = (name: string, says: string) => async (p: Page) => { await pick(name)(p); await p.click('Flight data'); await Bun.sleep(1200); await until(p, says, 6); };
+const until = async (p: Page, text: string, s = 30) => { for (let i = 0; i < s * 4; i++) { if (await p.run(`document.body.innerText.includes(${JSON.stringify(text)})`)) return; await Bun.sleep(250); } await p.expect(text); };
+const swipe = async (p: Page, by: number) => {
+  await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 640 }] });
+  for (let i = 1; i <= 10; i++) { await Bun.sleep(40); await p.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: 640 + (by * i) / 10 }] }); }
+  await Bun.sleep(300); await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await Bun.sleep(900);
+};
 export const SHOTS: Record<string, Shot> = {
   connect: { store: null },
   'first-run': { store: { place: null } },
@@ -72,7 +79,25 @@ export const SHOTS: Record<string, Shot> = {
   'text-selected': { set: 'hour=22', text: 1.35, run: pick('Swiss A220') }, 'text-selected-xl': { set: 'hour=22', text: 1.94, run: pick('Swiss A220') },
   'text-flight': { set: 'hour=22', text: 1.35, run: async (p) => { await pick('Swiss A220')(p); await p.click('Flight data'); await Bun.sleep(1200); } },
   'text-flight-xl': { set: 'hour=22', text: 1.94, run: async (p) => { await pick('Swiss A220')(p); await p.click('Flight data'); await Bun.sleep(1200); } },
-  'flight-none': { set: 'hour=22', run: async (p) => { await pick('Cessna 172')(p); await p.click('Flight data'); await Bun.sleep(1200); await p.expect('No photo of this aircraft.'); } },
+  'flight-none': { set: 'hour=22', run: data('Cessna 172', 'Route unknown') },
+  'flight-day': { set: 'hour=14', run: data('KLM 737', 'Estimated progress') },
+  'flight-fast': { set: 'hour=14', ...WALK, run: async (p) => { await data('Swiss A220', 'Your history')(p); await drive(p, 12, 14); await p.expect('Moving quickly · positions are approximate'); } },
+  'flight-end': { set: 'hour=22', run: async (p) => { await data('Swiss A220', 'Estimated progress')(p); await swipe(p, -520); } },
+  'flight-narrow': { set: 'hour=22&doubt=1', width: 375, run: data('easyJet A320neo', 'Route uncertain') },
+  'flight-small': { set: 'hour=22&doubt=1', width: 320, run: data('easyJet A320neo', 'Route uncertain') },
+  'flight-doubt': { set: 'hour=22&doubt=1', run: data('easyJet A320neo', 'Route uncertain') },
+  'flight-climb': { set: 'hour=22&doubt=1', run: data('Citation', 'Climbing, so it may not be heading to Talstadt.') },
+  'short-doubt': { set: 'hour=22&doubt=1', run: async (p) => { await pick('easyJet A320neo')(p); await p.expect('Possible route · LIS to GVA'); } },
+  'flight-old': { set: 'hour=22&stale=14', run: async (p) => { await pick('Swiss A220')(p); await p.click('Flight data'); await until(p, 'As of'); await Bun.sleep(600); } },
+  'flight-lost': { set: 'hour=22&stale=14', run: async (p) => { await pick('Swiss A220')(p); await p.click('Flight data'); await until(p, 'Lost track', 80); await Bun.sleep(600); } },
+  // The photo's address comes while the sheet is open: at the top, and scrolled down.
+  'flight-late': { set: 'hour=22&late=8', run: async (p) => { await pick('Swiss A220')(p); await p.click('Flight data'); await until(p, 'Image via'); await Bun.sleep(1500); } },
+  'flight-late-down': { set: 'hour=22&late=9', run: async (p) => {
+    await pick('Swiss A220')(p); await p.click('Flight data'); await Bun.sleep(1000); await swipe(p, -200);
+    const y = () => p.run(`[...document.querySelectorAll('*')].find((e) => e.childElementCount === 0 && e.textContent === 'Aircraft').getBoundingClientRect().y`);
+    const was = await y(); await until(p, 'Image via'); await Bun.sleep(1000);
+    if (Math.abs((await y()) - was) > 1) p.log.push(`moved from ${was} to ${await y()}`);
+  } },
   map: { set: 'hour=22', streets: true, run: async (p) => { await p.click('Map'); await Bun.sleep(9000); } },
   'map-selected': { set: 'hour=22', streets: true, run: async (p) => { await pick('Swiss A220')(p); await p.click('Map'); await Bun.sleep(12000); } },
   // As in Expo Go: a server with streets, an app without MapLibre.
@@ -169,7 +194,7 @@ async function open(name: string, shot: Shot, port: number) {
   const pose = shot.pose ?? (shot.at && name !== 'no-compass' ? [200, 25, 10] : null);
   if (pose) await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__pose = { heading: ${pose[0]}, pitch: ${pose[1]}, accuracy: ${pose[2]} }` });
   if (shot.streets) await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__streets = true' });
-  await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: +(process.env.DPR ?? 2), mobile: true });
+  await send('Emulation.setDeviceMetricsOverride', { width: shot.width ?? 393, height: 852, deviceScaleFactor: +(process.env.DPR ?? 2), mobile: true });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34 } });
   await send('Emulation.setTimezoneOverride', { timezoneId: 'Europe/Zurich' });

@@ -53,13 +53,13 @@ export function createPhotos({ cached, download, discard, waitMs = WAIT_MS }: {
 export type Photos = ReturnType<typeof createPhotos>;
 
 // What the small preview and the large photo show. 'still': their place, held by a tint; null: no
-// room taken. Flight data also has a button after a failure ('retry'), and says when there is no
-// photo of this aircraft ('none'): about half of them have none on file.
-export type Shown = { small: 'photo' | 'still' | null; large: 'photo' | 'still' | 'retry' | 'none' | null };
+// room taken. Flight data takes no room before there is an address (about half of them have no photo
+// on file), and has a button after a failure ('retry').
+export type Shown = { small: 'photo' | 'still' | null; large: 'photo' | 'still' | 'retry' | null };
 export function shown({ meta, url, entry, network }: { meta: string; url: string | null; entry?: Entry; network: boolean }): Shown {
   const both = (x: 'photo' | 'still' | null): Shown => ({ small: x, large: x });
   if (url && entry?.state === 'ready') return both('photo');
   if (!network) return both(null);
-  if (!url) return meta === 'pending' ? both('still') : { small: null, large: 'none' };
+  if (!url) return { small: meta === 'pending' ? 'still' : null, large: null };
   return entry?.state === 'failed' ? { small: 'still', large: 'retry' } : both('still');
 }

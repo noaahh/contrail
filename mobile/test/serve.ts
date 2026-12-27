@@ -12,7 +12,7 @@ export const HOME = { lat: 46.5, lon: 7.5 };
 const FT = 0.3048, KT = 0.514444;
 
 // Each flight in a straight line: at `at` seconds it is `off` metres from home, square to its track.
-type Flight = { hex: string; cs: string; reg: string; t: string; desc: string; alt: number; gs: number; track: number; at: number; off: number; vs?: number; airline?: string; from?: [string, string]; to?: [string, string] };
+type Flight = { hex: string; cs: string; reg: string; t: string; desc: string; alt: number; gs: number; track: number; at: number; off: number; vs?: number; airline?: string; from?: [string, string]; to?: [string, string]; maker?: string };
 const FLIGHTS: Flight[] = [
   { hex: 'a00001', cs: 'IBE631', reg: 'EC-LRG', t: 'A319', desc: 'AIRBUS A-319', alt: 36000, gs: 440, track: 48, at: 395, off: 6000, airline: 'Iberia', from: ['MAD', 'Madrid'], to: ['ZRH', 'Zurich'] },
   { hex: 'a00002', cs: 'SWR22Q', reg: 'HB-JCA', t: 'BCS3', desc: 'AIRBUS A-220-300', alt: 33000, gs: 430, track: 300, at: 150, off: -19000, airline: 'Swiss', from: ['ZRH', 'Zurich'], to: ['LIS', 'Lisbon'] },
@@ -22,21 +22,34 @@ const FLIGHTS: Flight[] = [
   { hex: 'a00006', cs: 'HBKXA', reg: 'HB-KXA', t: 'C172', desc: 'CESSNA 172', alt: 6500, gs: 105, track: 20, at: 60, off: -9000 },
 ];
 // Only with ?crowd=1: another one under the second, so that pointing there finds two.
+// With ?doubt=1: callsigns whose routes these planes do not fly. The second one's is to the field nearby.
+const DOUBTFUL: Flight[] = [
+  { hex: 'a00008', cs: 'EJU68PZ', reg: 'OE-LSV', t: 'A20N', desc: 'AIRBUS A-320neo', alt: 14600, gs: 367, track: 60, at: 40, off: 3000, vs: 2900, airline: 'easyJet Europe', from: ['LIS', 'Lisbon'], to: ['GVA', 'Geneva'], maker: 'Airbus' },
+  { hex: 'a00009', cs: 'DCT77', reg: 'D-IXAM', t: 'C25A', desc: 'CESSNA 525A Citation CJ2', alt: 12400, gs: 280, track: 95, at: 60, off: -5000, vs: 2900, from: ['LIS', 'Lisbon'], to: ['TAL', 'Talstadt'], maker: 'Cessna' },
+];
+// Where the invented routes lead: these airports are real.
+const PORTS: Record<string, [number, number]> = { MAD: [40.47, -3.56], ZRH: [47.46, 8.55], LIS: [38.77, -9.13], AMS: [52.31, 4.76], FCO: [41.8, 12.25], GVA: [46.24, 6.11], VIE: [48.11, 16.57], FRA: [50.03, 8.57], BCN: [41.3, 2.08], BER: [52.36, 13.5], TAL: [HOME.lat + 0.14, HOME.lon + 0.12] };
 const CROSSING: Flight = { hex: 'a00007', cs: 'EJU47KM', reg: 'OE-IJA', t: 'A320', desc: 'AIRBUS A-320', alt: 22000, gs: 390, track: 120, at: -134, off: 19000, airline: 'easyJet', from: ['GVA', 'Geneva'], to: ['BER', 'Berlin'] };
-const scene = { air: true, streets: true, crowd: false, start: 0, hour: 20.633, offline: false, quiet: false, hills: true, away: false };
+const scene = { air: true, streets: true, crowd: false, doubt: false, stale: 0, late: 0, start: 0, hour: 20.633, offline: false, quiet: false, hills: true, away: false };
 let began = Date.now();
 // 20 June: a long evening, so every light has its hour.
 const reset = () => { began = Date.now(); scene.start = Date.UTC(2026, 5, 20) + (scene.hour - 2) * 3600000; };
 reset();
 const now = () => scene.start + Date.now() - began;
+const flying = () => [...FLIGHTS, ...(scene.doubt ? DOUBTFUL : []), ...(scene.crowd ? [CROSSING] : [])];
+// stale=20: nothing is heard of the second flight any more, 20 s after the start.
 function aircraft() {
   const t = now(), s = (t - scene.start) / 1000, pos = Math.floor(t / 1000) * 1000;
-  const ac = scene.quiet ? [] : [...FLIGHTS, ...(scene.crowd ? [CROSSING] : [])].map((f) => {
-    const side = along(HOME.lat, HOME.lon, f.track + 90, f.off), p = along(side.lat, side.lon, f.track, f.gs * KT * (s - f.at - (t - pos) / 1000));
-    const end = (x?: [string, string]) => x && { code: x[0], city: x[1], name: x[1], icao: null, lat: 40, lon: 0 };
-    return { hex: f.hex, flight: f.cs, r: f.reg, t: f.t, desc: f.desc, squawk: '1000', lat: p.lat, lon: p.lon, alt_baro: f.alt, alt_geom: f.alt, gs: f.gs, track: f.track, baro_rate: f.vs ?? 0, geom_rate: f.vs ?? 0, pos_at: pos, src: 'test', route: f.from ? { origin: end(f.from), destination: end(f.to), airline: f.airline } : null };
+  const ac = scene.quiet ? [] : flying().map((f) => {
+    if (scene.stale && f === FLIGHTS[1] && s > scene.stale) { const u = scene.start + scene.stale * 1000; return fly(f, scene.stale, u, u); }
+    return fly(f, s, t, pos);
   });
   return { now: t, ac, sources: [{ id: 'test', kind: 'readsb', own: true, at: t - 300, error: null, count: ac.length, msgRate: 400 }], airports: scene.start ? [FIELD] : [] as unknown[] };
+}
+function fly(f: Flight, s: number, t: number, pos: number) {
+    const side = along(HOME.lat, HOME.lon, f.track + 90, f.off), p = along(side.lat, side.lon, f.track, f.gs * KT * (s - f.at - (t - pos) / 1000));
+    const end = (x?: [string, string]) => x && { code: x[0], city: x[1], name: x[1], icao: null, lat: PORTS[x[0]][0], lon: PORTS[x[0]][1] };
+    return { hex: f.hex, flight: f.cs, r: f.reg, t: f.t, desc: f.desc, squawk: '1000', lat: p.lat, lon: p.lon, alt_baro: f.alt, alt_geom: f.alt, gs: f.gs, track: f.track, baro_rate: f.vs ?? 0, geom_rate: f.vs ?? 0, pos_at: pos, src: 'test', route: f.from ? { origin: end(f.from), destination: end(f.to), airline: f.airline } : null };
 }
 // An invented airport.
 const end = (id: string, hdg: number, dx: number, dy: number) => ({ id, hdg, lat: HOME.lat + 0.14 + dy, lon: HOME.lon + 0.12 + dx });
@@ -98,7 +111,7 @@ const server = Bun.serve({
   async fetch(req) {
     const u = new URL(req.url), p = u.pathname;
     if (p === '/test/set') {
-      Object.assign(scene, { air: true, streets: true, offline: false, quiet: false, crowd: false, hills: true, hour: 20.633 }, Object.fromEntries([...u.searchParams].map(([k, v]) => [k, k === 'hour' ? +v : k === 'hills' || k === 'streets' || k === 'air' ? v !== '0' : v === '1'])));
+      Object.assign(scene, { air: true, streets: true, offline: false, quiet: false, crowd: false, doubt: false, stale: 0, late: 0, hills: true, hour: 20.633 }, Object.fromEntries([...u.searchParams].map(([k, v]) => [k, k === 'hour' || k === 'stale' || k === 'late' ? +v : k === 'hills' || k === 'streets' || k === 'air' ? v !== '0' : v === '1'])));
       sightings.clear(); reset();
       if (u.searchParams.has('log')) fillLog();
       return Response.json(scene);
@@ -112,7 +125,7 @@ const server = Bun.serve({
     if (p === '/api/stream') return stream.connect(req, new Headers());
     if (p === '/api/aircraft') return Response.json(aircraft());
     // Its photo's address does not exist: test/shots.ts answers for it.
-    if (p.startsWith('/api/flight/')) { const f = FLIGHTS.find((x) => x.hex === p.slice(12)); return Response.json({ hex: p.slice(12), status: f ? 'ok' : 'none', aircraft: f ? { registration: f.reg, icaoType: f.t, photo: f.t === 'C172' ? null : `https://photos.example/${f.reg}.svg` } : null }); }
+    if (p.startsWith('/api/flight/')) { const f = flying().find((x) => x.hex === p.slice(12)); if (scene.late) await Bun.sleep(scene.late * 1000); return Response.json({ hex: p.slice(12), status: f ? 'ok' : 'none', aircraft: f ? { registration: f.reg, icaoType: f.t, manufacturer: f.maker ?? f.desc.split(' ')[0].replace(/^(.)(.*)$/, (_, a, b) => a + b.toLowerCase()), photo: /^C/.test(f.t) || f.hex === 'a00008' ? null : `https://photos.example/${f.reg}.svg` } : null }); }
     if (p.startsWith('/api/profile/')) return Response.json({ hex: p.slice(13), visits: { count: 4, first: now() - 40 * 86400000, last: now() - 2 * 86400000 } });
     if (p === '/api/history') return Response.json({ passes: history(u), today: 12 });
     if (p === '/api/upper-air') return scene.air ? Response.json({ status: 'ok', source: 'Open-Meteo', at: now(), stale: false, hours: [0, 1, 2, 3].map((h) => ({ t: Math.floor(scene.start / 3600000) * 3600000 + h * 3600000, levels: [{ hPa: 300, tempC: -44, rh: 40, heightM: 9300 }, { hPa: 250, tempC: -54, rh: h > 1 ? 30 : 68, heightM: 10500 }, { hPa: 200, tempC: -58, rh: 20, heightM: 11900 }] })) }) : new Response(null, { status: 404 });

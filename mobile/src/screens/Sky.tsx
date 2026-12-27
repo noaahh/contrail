@@ -17,7 +17,7 @@ import { Identify, numberBadge } from '../find/Identify';
 import { label, pointing, quick } from '../lib/place';
 import { LiveMap, type Kept } from '../map/LiveMap';
 import { Picker } from '../map/Picker';
-import { cueOf, emptyCue, whileQuick, type Plane } from '../passes/cue';
+import { cueOf, emptyCue, verified, whileQuick, type Plane } from '../passes/cue';
 import { ahead, bearingWords, statusOf, type Do } from '../passes/status';
 import { drag, pinch, wrap360, type View as Look } from '../sky/camera';
 import { planeAt, whereAt } from '../sky/paint';
@@ -26,9 +26,10 @@ import { SkyCanvas } from '../sky/SkyCanvas';
 import { Turning } from '../sky/Turning';
 import { useSky, type Sky } from '../sky/useSky';
 import { BottomSheet } from '../ui/BottomSheet';
-import { Btn, Glass, half, Icon, Line, Pair, Round, Sheet, SheetHead, T, TextBtn, useReduced } from '../ui/kit';
+import { Btn, Glass, half, whole, Icon, Line, Pair, Round, Sheet, SheetHead, T, TextBtn, useReduced } from '../ui/kit';
 import { AMBER } from '../ui/theme';
-import { FlightData, PlaneHead } from './FlightData';
+import { callsignOf, freshOf } from '../lib/flight';
+import { FlightData, PlaneHead, useLast } from './FlightData';
 import { HomeAlert, useAlert } from './HomeAlert';
 import { choose } from './Place';
 import { Timeline } from './Timeline';
@@ -61,7 +62,7 @@ export function SkyScreen() {
     onGaze: (d, up) => { engine.setGaze(d); setOverhead(up); setHeading(((Math.atan2(d[0], d[1]) * 180) / Math.PI + 360) % 360); },
   });
   const plane = e.selected, fast = quick(where), cue = plane ? cueOf(plane, { now: e.now, feed: e.feed, hills: e.hills }) : null, say = cue && fast ? whileQuick(cue) : cue;
-  const pinned = finding ? e.pinned : null, spot = useSpot(pinned ?? plane), data = large === 'data' ? plane : null, photo = usePhoto(plane, !!data);
+  const pinned = finding ? e.pinned : null, spot = useSpot(pinned ?? plane), data = large === 'data' ? plane : null, photo = usePhoto(plane, !!data), fresh = plane && freshOf(plane, e.feed, e.now), last = useLast(plane, fresh?.state === 'live');
   const chosen = finding ?? plane?.id ?? null, inView = !!plane?.inView;
   useEffect(() => { sky.chosen.value = chosen; }, [chosen]);
   const mapped = map && !finding && !naming && s.place != null; // the map is what you see
@@ -195,6 +196,15 @@ export function SkyScreen() {
   const gesture = useSkyGestures(sky, select, finding || naming ? null : (h) => settings.set({ heading: h }), (on) => location.setTouching(on));
   const findTitle = can === 'no' ? 'Use my location' : 'Find plane';
 
+  const saved = spot.failed ? 'Couldn’t save. Try again.' : spot.state === 'undo' && spot.waiting ? 'Saved on this phone. Will sync when connected.' : null;
+  const spotted = (style: typeof half | typeof whole) => <Btn primary={fast && spot.state === 'none'} icon={spot.state === 'none' ? 'checkmark' : undefined} title={spot.title} hint={spot.state === 'already' ? 'Opens the logbook' : undefined} onPress={() => (spot.state === 'already' ? nav.navigate('Logbook', { open: spot.id }) : spot.press())} style={style} />;
+  const wide = size.fontScale >= 1.5 ? whole : half, at = where.place, note = saved ?? (fast ? 'Moving quickly · positions are approximate' : null);
+  const details = data && last && fresh && (
+    <FlightData plane={data} last={last} photo={photo} fresh={fresh} still={motion} from={at.kind === 'finding' ? 'home' : at.kind}
+      sure={verified(e.hills) && at.kind !== 'finding' && !(at.kind !== 'picked' && at.approximate)} steady={!fast || at.kind !== 'here' || (!!where.fix && e.now - where.fix.at < 15000)}
+      actions={<>{note && <T t="caption" soft accessibilityLiveRegion="polite" style={{ marginBottom: 8 }}>{note}</T>}<Pair>{say?.find && !fast && <Btn primary title={findTitle} onPress={() => { setLarge(false); point(data.id); }} style={wide} />}{spotted(wide)}</Pair></>} />
+  );
+
   let content: ReactNode;
   if (card) content = <HomeAlert alert={alert} onMap={() => setPicking(true)} onTimeline={() => setLarge('timeline')} />;
   else if (where.unsure && where.place.kind === 'finding') {
@@ -203,7 +213,7 @@ export function SkyScreen() {
   } else if (where.place.kind === 'finding') content = <Short title="Finding your sky…" line="Contrail is waiting for your position."><Btn title="Use home" onPress={() => location.useHome(false)} style={half} /><Btn title="On the map" onPress={() => setPicking(true)} style={half} /></Short>;
   else if (!plane && e.absent) content = <Short title="Not in this sky" line={[e.absent.name, e.absent.callsign].filter(Boolean).join(' · ')}><Btn title="Back to sky" onPress={() => { engine.select(null); setMap(false); }} style={half} /></Short>;
   else if (plane && say) {
-    const line = spot.failed ? 'Couldn’t save. Try again.' : spot.state === 'undo' && spot.waiting ? 'Saved on this phone. Will sync when connected.' : say.detail;
+    const line = saved ?? say.detail;
     content = (
       <View style={styles.chosen}>
         <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -217,7 +227,7 @@ export function SkyScreen() {
         <Pair style={{ marginTop: 14 }}>
           {say.find && (fast ? <Btn title="Flight data" onPress={() => setLarge('data')} style={half} /> : <Btn primary title={findTitle} onPress={() => point(plane.id)} style={half} />)}
           {say.back && <Btn title="Back to sky" onPress={() => select(null)} style={half} />}
-          <Btn primary={fast && spot.state === 'none'} icon={spot.state === 'none' ? 'checkmark' : undefined} title={spot.title} hint={spot.state === 'already' ? 'Opens the logbook' : undefined} onPress={() => (spot.state === 'already' ? nav.navigate('Logbook', { open: spot.id }) : spot.press())} style={half} />
+          {spotted(half)}
         </Pair>
       </View>
     );
@@ -291,8 +301,8 @@ export function SkyScreen() {
       {s.place == null ? <FirstRun cover={sky.cover} />
         : !finding && !naming && (
           <BottomSheet short={short} full={full} large={!!large} still={motion} cover={sky.cover} onUp={() => setLarge('timeline')} onDown={() => (large ? setLarge(false) : card ? alerts.done() : select(null))}
-            header={<SheetHead title={data ? data.name : 'Sky timeline'} onDone={() => setLarge(false)} />}
-            body={data ? <FlightData plane={data} photo={photo} /> : <Timeline onPick={(id) => { setLarge(false); fromList.current = true; select(id); }} />}>
+            header={<SheetHead title={data ? data.name : 'Sky timeline'} under={data ? callsignOf(data) : undefined} onDone={() => setLarge(false)} />}
+            body={details ? details : <Timeline onPick={(id) => { setLarge(false); fromList.current = true; select(id); }} />}>
             <View onLayout={(ev) => measured(ev.nativeEvent.layout.height)}>{content}</View>
           </BottomSheet>
         )}

@@ -53,9 +53,9 @@ test('too slow, failed or no picture: it can be tried again', async () => {
 test('what is shown', () => {
   const is = (o: object) => { const r = shown({ meta: 'ok', url: A, network: true, ...o }); return [r.small, r.large]; };
   const absent = { state: 'absent' } as const, ready = { state: 'ready', uri: 'x' } as const;
-  expect(is({ meta: 'pending', url: null })).toEqual(['still', 'still']);
-  expect(is({ url: null })).toEqual([null, 'none']);
-  expect(is({ meta: 'error', url: null })).toEqual([null, 'none']);
+  expect(is({ meta: 'pending', url: null })).toEqual(['still', null]);
+  expect(is({ url: null })).toEqual([null, null]);
+  expect(is({ meta: 'error', url: null })).toEqual([null, null]);
   expect(is({ entry: absent })).toEqual(['still', 'still']);
   expect(is({ entry: { state: 'loading' } })).toEqual(['still', 'still']);
   expect(is({ entry: { state: 'failed' } })).toEqual(['still', 'retry']);
