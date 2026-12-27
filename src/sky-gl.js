@@ -68,6 +68,7 @@ function program(gl, vs, fs) {
     gl.shaderSource(s, src); gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
     gl.attachShader(p, s);
+    gl.deleteShader(s); // goes with the program
   }
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
@@ -151,6 +152,11 @@ export function createSkyGL(canvas) {
       gl.drawArrays(gl.POINTS, 0, starCount);
       for (const a of attrs) gl.disableVertexAttribArray(a);
     },
-    dispose() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
+    // Not the context itself: the canvas stays, and the next scene on it (another place) gets the same one back.
+    dispose() {
+      for (const x of [sky.p, stars.p]) gl.deleteProgram(x);
+      for (const b of [quad, starBuf]) gl.deleteBuffer(b);
+      gl.deleteTexture(tex);
+    },
   };
 }
