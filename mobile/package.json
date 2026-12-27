@@ -8,7 +8,7 @@
     "go": "expo start --go",
     "ios": "expo run:ios --device",
     "test": "bun test src",
-    "boot": "expo export -p ios --no-bytecode --no-minify --output-dir dist-ios && bun test/boot.ts dist-ios && bun test/boot.ts dist-ios --sky",
+    "boot": "expo export -p ios --no-bytecode --no-minify --output-dir dist-ios && bun test/boot.ts dist-ios && bun test/boot.ts dist-ios --sky && bun test/boot.ts dist-ios --widgets && bun test/boot.ts dist-ios --sky --widgets",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -14,6 +14,8 @@ import { openSession, SessionContext, useEngine, type Session } from './state/se
 import { settings, useSettings } from './state/settings';
 import type { Phase } from './engine/heavens';
 import { readConfig, type Config } from './lib/server';
+import { layouts } from './surfaces';
+import { unconfigured } from './surfaces/surfaces';
 import { partition, storage } from './lib/storage';
 import { Connect } from './screens/Connect';
 import { Logbook } from './screens/Logbook';
@@ -40,6 +42,7 @@ export function App() {
     setSession(next);
   }, []);
   const connect = useCallback((origin: string, config: Config) => { keep(origin, config); settings.set({ server: origin }); void open(origin, config); }, [open]);
+  useEffect(() => { if (!server) unconfigured(layouts()); }, [server]);
   // The last configuration opens the sky at once, also without a connection; what the server says
   // now replaces it if it changed.
   useEffect(() => {

@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import vm from 'node:vm';
 
 const dir = process.argv[2] ?? 'dist-ios', file = [...new Bun.Glob('_expo/static/js/ios/*.js').scanSync(dir)][0];
-const MISSING = /ExpoWidgets|ExpoUI|MLRN|DevLauncher|DevMenu|ExpoDev/;
+// --widgets: as in a build of one's own, with the module for widgets and Live Activities.
+const WIDGETS = process.argv.includes('--widgets'), MISSING = WIDGETS ? /MLRN|DevLauncher|DevMenu|ExpoDev/ : /ExpoWidgets|ExpoUI|MLRN|DevLauncher|DevMenu|ExpoDev/;
 const asked = new Set<string>(), errors: string[] = [], logs: string[] = [], views = new Set<string>(), texts = new Set<string>();
 
 // Something that can be called, built, read and awaited without end.
@@ -39,11 +40,11 @@ const modules = new Map<string, any>();
 const turbo = (name: string) => {
   asked.add(name);
   if (MISSING.test(name)) return null;
-  if (!modules.has(name)) modules.set(name, stub(name, { getConstants: () => CONSTANTS[name] ?? {}, addListener() {}, removeListeners() {}, installTurboModule: () => true, ...(name === 'NativeMicrotasksCxx' && { queueMicrotask: (f: () => void) => queueMicrotask(f) }) }));
+  if (!modules.has(name)) modules.set(name, stub(name, { getInitialURL: async () => null, getConstants: () => CONSTANTS[name] ?? {}, addListener() {}, removeListeners() {}, installTurboModule: () => true, ...(name === 'NativeMicrotasksCxx' && { queueMicrotask: (f: () => void) => queueMicrotask(f) }) }));
   return modules.get(name);
 };
 class Emitter { addListener() { return { remove() {} }; } removeListener() {} removeAllListeners() {} emit() {} listenerCount() { return 0; } startObserving() {} stopObserving() {} }
-const expoModules = new Map<string, any>();
+const expoModules = new Map<string, any>(), widget: string[] = [];
 // What the phone has kept: nothing at first, then a server, so the sky opens.
 const SKY = process.argv.includes('--sky'), ORIGIN = 'https://contrail.invalid';
 const kept: Record<string, unknown> = SKY ? {
@@ -53,6 +54,10 @@ const kept: Record<string, unknown> = SKY ? {
 const rowOf = (params: any) => { const key = Object.values(params ?? {}).find((v) => typeof v === 'string' && v in kept) as string | undefined; return key ? [JSON.stringify(kept[key])] : null; };
 const EXPO: Record<string, any> = {
   ExpoFontLoader: { getLoadedFonts: () => [], loadAsync: async () => {}, addListener: () => ({ remove() {} }) },
+  ExpoWidgets: {
+    Widget: class { constructor(name: string, layout: unknown) { widget.push(`${name}: ${typeof layout}`); } updateTimeline(e: any[]) { widget.push(e.map((x) => x.props.title).join(', ')); } },
+    LiveActivityFactory: class { constructor(name: string, layout: unknown) { widget.push(`${name}: ${typeof layout}`); } getInstances() { return []; } },
+  },
   ExpoAsset: { downloadAsync: async (u: string) => u },
   ExponentConstants: { manifest: null, executionEnvironment: 'storeClient', statusBarHeight: 59, systemFonts: [], getWebViewUserAgentAsync: async () => '' },
   ExpoSQLite: { NativeDatabase: class { initSync() {} execSync() {} prepareSync() {} closeSync() {} }, NativeStatement: class { runSync(_: any, p: any) { return { changes: 0, lastInsertRowId: 0, firstRowValues: rowOf(p) ?? [] }; } getColumnNamesSync() { return ['value']; } finalizeSync() {} resetSync() {} stepSync() { return null; } getAllSync() { return []; } }, defaultDatabaseDirectory: '/tmp' },
@@ -99,6 +104,7 @@ console.log(`missing and asked for: ${[...asked].filter((n) => MISSING.test(n)).
 if (process.env.VERBOSE) console.log('modules:', [...asked].join(', '), '\nwarnings:', logs.join('\n'));
 // react-navigation asks whether a masked view is there, and does without.
 const bad = errors.filter((e) => !e.includes('RNCMaskedView'));
+if (WIDGETS) { console.log(`widgets: ${widget.join(' | ')}`); if (!widget.includes('NextPass: string') || !widget.includes('FindPlane: string') || (!SKY && !widget.includes('Connect Contrail'))) bad.push('the widgets did not get their layouts'); }
 if (bad.length) { console.error(bad.slice(0, 6).join('\n---\n')); process.exit(1); }
 if (!texts.has(SKY ? 'Sky timeline' : 'Contrail')) { console.error('the first screen did not appear'); process.exit(1); }
 console.log('started');

@@ -98,6 +98,7 @@ export function createAlerts({ api, engine, location, home, now, known }: {
     set({ id, pass: null, state: 'checking' });
     if (OURS.test(id)) { until = now() + LOOK_MS; return step(); }
     let pass = known?.(id) ?? null;
+    if (!pass && id.startsWith('w-')) return set({ id, pass, state: 'over' }); // a widget's own, from longer ago
     if (!pass) {
       try { pass = readPass(await api.readAlert(id)); } catch (e: any) { if (mine === turn) set({ id, pass: null, state: e?.status === 404 ? 'other' : 'offline' }); return; }
       if (mine !== turn) return;

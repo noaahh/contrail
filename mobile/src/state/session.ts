@@ -2,7 +2,8 @@ import { createContext, useContext, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import * as Network from 'expo-network';
 import { randomUUID } from 'expo-crypto';
-import { createApi } from '@core/api.js';
+import { apiUrl, createApi } from '@core/api.js';
+import { timeoutSignal } from '@core/signal.js';
 import { parseStars } from '@core/astro.js';
 import { parseGeoid } from '@core/geoid.js';
 import { createClock } from '../lib/clock';
@@ -13,6 +14,8 @@ import { createHorizons, type Geoid, type Horizon } from '../engine/horizon';
 import type { Config } from '../lib/server';
 import { pointOf } from '../lib/place';
 import { createAlerts } from '../lib/alert';
+import { layouts } from '../surfaces';
+import { createSurfaces } from '../surfaces/surfaces';
 import { createPhotos } from '../lib/photos';
 import { partition, storage } from '../lib/storage';
 import { eventSource } from '../lib/stream';
@@ -52,7 +55,13 @@ export async function openSession(origin: string, config: Config) {
   });
   const location = createLocation({ home: config.location, now: clock.now });
 
-  const alerts = createAlerts({ api, engine, location, home: config.location, now: clock.now });
+  const surfaces = createSurfaces({
+    out: layouts(), engine, location, home: config.location, now: clock.now, skew: () => clock.now() - Date.now(),
+    spotted: (p) => !!log.spotted(p),
+    readPasses: () => fetch(apiUrl('/api/passes', origin), { signal: timeoutSignal(8000) }).then((r) => { if (!r.ok) throw new Error(`passes: ${r.status}`); return r.json(); }),
+    store: { load: () => storage.get(partition(origin, 'next')), save: (t) => storage.set(partition(origin, 'next'), t) },
+  });
+  const alerts = createAlerts({ api, engine, location, home: config.location, now: clock.now, known: surfaces.known });
 
   // The place that was found is the place the engine stands at.
   function follow() {
@@ -85,8 +94,8 @@ export async function openSession(origin: string, config: Config) {
     connected = on;
   });
   const front = (s: string) => {
-    if (s === 'active') { engine.setActive(true); void log.load(); void readStats(); }
-    else if (s === 'background') engine.setActive(false); // 'inactive' is only a glance at something else
+    if (s === 'active') { engine.setActive(true); surfaces.setActive(true); void log.load(); void readStats(); }
+    else if (s === 'background') { surfaces.setActive(false); engine.setActive(false); } // 'inactive' is only a glance at something else
   };
   const app = AppState.addEventListener('change', front);
   engine.setActive(true);
@@ -103,7 +112,7 @@ export async function openSession(origin: string, config: Config) {
       if (ridge) p.horizon(...ridge);
       if (scene) p.scene(scene);
     },
-    close() { closed = true; unsub.forEach((f) => f()); net.remove(); app.remove(); alerts.close(); engine.close(); location.close(); log.close(); },
+    close() { closed = true; unsub.forEach((f) => f()); net.remove(); app.remove(); alerts.close(); surfaces.close(); engine.close(); location.close(); log.close(); },
   };
 }
 export type Session = Awaited<ReturnType<typeof openSession>>;
