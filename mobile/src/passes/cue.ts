@@ -112,7 +112,3 @@ export function emptyCue(feed: Feed, aircraft: number): { title: string; line: s
   if (feed.state === 'offline') return feed.at == null ? { title: 'Connect to load your sky.', line: null } : { title: 'Offline', line: 'Your sky comes back when you reconnect.' };
   return { title: aircraft ? 'Nothing coming over yet' : 'The sky is quiet.', line: aircraft ? 'Tap a plane or check back later.' : null };
 }
-
-// What a row in Upcoming, a widget and the Live Activity say about an opening.
-export const rowTime = (p: Plane, c: Cue, now: number) =>
-  c.time ?? (p.opening && p.opening.at > now && c.kind !== 'turning' ? inTime(p.opening.at - now) : null);

@@ -180,3 +180,22 @@ test('a route the plane does not fly stays in doubt when you walk on', async () 
   s.later(1000); s.send([plane('aaa111', 55, s.now(), { baro_rate: null })]);
   expect(s.e.get().selected).toMatchObject({ routeStatus: 'none', fit: null, vsKnown: false });
 });
+
+test('a phone whose clock is ahead still hears that updates are late', async () => {
+  const s = setup();
+  s.e.stand(null, null); await settle(); s.later(10000);
+  const at = s.now() - 600000;
+  s.feeds.at(-1).onData({ now: at, ac: [], sources: [{ id: 's', at }] });
+  expect(s.e.get().feed.state).toBe('live');
+  s.later(16000);
+  expect(s.e.get().feed.state).toBe('delayed');
+});
+test('a plane is live while there is news of it, and only then', async () => {
+  const s = setup();
+  s.e.stand(null, null); await settle();
+  s.send([plane('aaa111', 60, T)]);
+  const id = s.e.get().passes[0].id;
+  expect(s.e.live(id)?.hex).toBe('aaa111');
+  s.later(16000); s.send([]);
+  expect([s.e.live(id), s.e.get().passes.length]).toEqual([null, 0]);
+});

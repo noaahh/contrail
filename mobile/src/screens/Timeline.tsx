@@ -1,174 +1,141 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { StyleSheet, View, type FlatList } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { apiUrl } from '@core/api.js';
-import { timeoutSignal } from '@core/signal.js';
-import { contrailOutlook, eveningLight } from '@core/sky-conditions.js';
-import { useEngine, useLocation, useLog, useSession } from '../state/session';
-import { furthest, LIMIT, nameOfDay, rowsOf, slice, zone, type Row } from '../lib/history';
-import { label } from '../lib/place';
-import { airportWords } from '../map/overlay';
-import { cueOf, rowTime, type Plane } from '../passes/cue';
+import { eveningLight } from '@core/sky-conditions.js';
+import { sunPosition } from '@core/sun.js';
+import { phaseOf } from '@core/theme.js';
+import type { Phase } from '../engine/heavens';
+import type { EngineState } from '../engine/engine';
+import { around, firstOf, goneOf, lineOf, marksOf, noticeOf, quietRows, reasonOf, rowsFor, step, stillLit, sunRow, type Also, type Light as Evening, type Timed } from '../lib/around';
+import { zone, zoneNote } from '../lib/history';
+import { pointing, quick } from '../lib/place';
+import { dayLight, groupsOf, SPAN_MS, sunsetAt } from '../lib/strip';
+import { cueOf, verified, type Plane } from '../passes/cue';
 import { hhmm } from '../passes/words';
-import { Btn, Icon, Line, T, TextBtn } from '../ui/kit';
-import { AMBER, useTheme } from '../ui/theme';
+import { useEngine, useLocation, useSession } from '../state/session';
+import { SheetList } from '../ui/BottomSheet';
+import { Btn, half, Pair, T, useReduced } from '../ui/kit';
+import { Strip } from '../ui/Strip';
+import { useTheme } from '../ui/theme';
+import { Context, DIM, FocusCard, MoreRow, Note, TimeRow, useMeasures } from '../ui/TimeRow';
+import { History } from './History';
+import { Light } from './Light';
 
-// The large sheet: what comes over, what passed over home, and the light.
-const TABS = ['Upcoming', 'History', 'Light & sky'] as const;
-export function Timeline({ onPick }: { onPick: (id: string) => void }) {
-  const c = useTheme(), [tab, setTab] = useState<(typeof TABS)[number]>('Upcoming');
+// The large sheet: the next 20 minutes from where you stand, what passed over home, and the light.
+export function Timeline({ onPick, onFind }: { onPick: (id: string) => void; onFind: (id: string) => void }) {
+  const c = useTheme(), { side } = useMeasures(), { where } = useLocation(), inset = useSafeAreaInsets(), [past, setPast] = useState(false), [light, setLight] = useState(false), [room, setRoom] = useState(0), [foot, setFoot] = useState(0);
+  // In the largest text the buttons go along with the page when they would leave it too little room.
+  const inline = room > 0 && room - foot < 240, button = { ...half, minHeight: 46, borderRadius: 15 };
+  const actions = (
+    <View onLayout={(e) => setFoot(e.nativeEvent.layout.height)} style={[styles.foot, { borderTopColor: c.line, paddingHorizontal: side }, inline ? { borderTopWidth: 0, paddingTop: 0 } : { paddingBottom: inset.bottom + 10 }]}>
+      <Pair style={{ gap: 12 }}>
+        {light ? <Btn small icon="arrow.left" title="Back to timeline" onPress={() => setLight(false)} style={button} />
+          : <><Btn small icon={past ? 'location' : 'clock.arrow.circlepath'} title={past ? 'Back to now' : 'History'} onPress={() => setPast(!past)} style={button} /><Btn small icon="sun.max" title="Light & sky" onPress={() => setLight(true)} style={button} /></>}
+      </Pair>
+    </View>
+  );
+  const under = light ? ({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const) : {};
   return (
-    <View style={{ flex: 1 }}>
-      <View accessibilityRole="tablist" style={[styles.tabs, { backgroundColor: c.fill }]}>
-        {TABS.map((t) => (
-          <Pressable key={t} accessibilityRole="tab" accessibilityLabel={t} accessibilityState={{ selected: t === tab }} hitSlop={{ top: 6, bottom: 6 }} onPress={() => setTab(t)} style={[styles.tab, t === tab && { backgroundColor: c.fill }]}>
-            <T t="label" amber={t === tab} soft={t !== tab} numberOfLines={1} maxFontSizeMultiplier={1.25}>{t}</T>
-          </Pressable>
-        ))}
+    <View style={{ flex: 1 }} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
+      <View style={{ flex: 1 }}>
+        {/* It stays where it is under the light: the way back finds the same place and plane. */}
+        <View style={{ flex: 1 }} {...under}>{past ? <History /> : <Upcoming key={where.place.kind} onPick={onPick} onFind={onFind} onLight={() => setLight(true)} actions={inline && !light ? actions : null} />}</View>
+        {light && <View style={[StyleSheet.absoluteFill, { backgroundColor: c.sheet }]}><Light /></View>}
       </View>
-      <View style={{ flex: 1 }}>{tab === 'Upcoming' ? <Upcoming onPick={onPick} /> : tab === 'History' ? <History /> : <Light />}</View>
+      {(!inline || past || light) && actions}
     </View>
   );
 }
 
-// What comes over, soonest first, then everything else in view: also the way to every plane without seeing the picture.
-function Upcoming({ onPick }: { onPick: (id: string) => void }) {
-  const { engine } = useSession(), e = useEngine(), { where } = useLocation(), picked = where.place.kind === 'picked', inset = useSafeAreaInsets(), touching = useRef(false), order = useRef<string[]>([]);
-  const all = [...e.passes, ...e.others], sure = e.hills === 'ready' || e.hills === 'none';
-  // Rows do not change places under a finger.
-  if (!touching.current) order.current = all.map((p) => p.id);
-  const sorted = [...all].sort((a, b) => order.current.indexOf(a.id) - order.current.indexOf(b.id)), over = new Set(e.passes.map((p) => p.id));
-  const row = (p: Plane) => {
-    const c = cueOf(p, { now: e.now, feed: e.feed, hills: e.hills }), time = rowTime(p, c, e.now);
-    return (
-      <Pressable key={p.id} accessibilityRole="button" onPress={() => onPick(p.id)} style={({ pressed }) => [{ minHeight: 80, paddingHorizontal: 20, paddingVertical: 12, justifyContent: 'center', opacity: pressed ? 0.6 : 1 }]}>
-        <View style={styles.row}><T t="row" style={{ flex: 1 }}>{p.name}</T>{time && over.has(p.id) ? <T t="label" amber style={{ fontVariant: ['tabular-nums'] }}>{time}</T> : null}</View>
-        <T t="support" soft style={{ marginTop: 4 }}>{[c.status, c.line].filter(Boolean).join(' · ')}</T>
-        {p.reason && <T t="caption" amber style={{ marginTop: 2 }}>{p.reason}</T>}
-        <View style={{ position: 'absolute', left: 20, right: 0, bottom: 0 }}><Line /></View>
-      </Pressable>
-    );
-  };
-  const first = sorted.filter((p) => over.has(p.id) && sure), rest = sorted.filter((p) => !first.includes(p));
-  return (
-    <ScrollView onTouchStart={() => { touching.current = true; }} onTouchEnd={() => { touching.current = false; }} onTouchCancel={() => { touching.current = false; }}
-      refreshControl={<RefreshControl refreshing={false} tintColor="#fff" onRefresh={() => engine.retry()} />} contentContainerStyle={{ paddingBottom: inset.bottom + 60 }}>
-      <T t="support" soft style={styles.note}>{picked ? 'Upcoming at picked point.' : e.at.atHome ? 'Over home.' : 'Upcoming here · estimated from live tracks.'} Times are estimates. Planes can turn.</T>
-      {first.map(row)}
-      {!first.length && <T soft style={styles.note}>{e.feed.state === 'starting' ? 'Checking the sky…' : e.feed.state === 'offline' ? 'Your sky comes back when you reconnect.' : sure ? 'No passes coming up.' : 'Checking what will clear the hills…'}</T>}
-      {rest.length > 0 && <T t="label" soft accessibilityRole="header" style={{ marginHorizontal: 20, marginTop: 24 }}>Also in the sky</T>}
-      {rest.map(row)}
-    </ScrollView>
-  );
+// What the list is made from. It stands still under a finger and while the feed is late, but never
+// against news that the feed is gone or that you are somewhere else.
+function useSteady(e: EngineState) {
+  const kept = useRef(e), held = useRef(0), k = kept.current, same = k.location.lat === e.location.lat && k.location.lon === e.location.lon;
+  const late = same && e.feed.state === 'delayed' && k.feed.state === 'live';
+  // ponytail: a hold ends by itself after 10 s, should iOS keep the end of a touch to itself.
+  if (!late && !(same && e.feed.state === k.feed.state && Date.now() - held.current < 10000)) kept.current = e;
+  return { s: kept.current, hold: (on: boolean) => { held.current = on ? Date.now() : 0; } };
 }
 
+type Item = { key: string; timed?: Timed; also?: Also; more?: boolean };
+function Upcoming({ onPick, onFind, onLight, actions }: { onPick: (id: string) => void; onFind: (id: string) => void; onLight: () => void; actions: ReactNode }) {
+  const { engine, config } = useSession(), e = useEngine(), { where } = useLocation(), { motion } = useReduced(), { width, side, scale } = useMeasures();
+  const { s, hold } = useSteady(e), l = e.location, minute = Math.floor(e.now / 60000), start = s.now;
+  const list = useRef<FlatList<Item>>(null), box = useRef({ y: 0, high: 0, room: 0, from: 0 }), [chosen, setChosen] = useState<string | null>(null), [open, setOpen] = useState<boolean | null>(null);
+  const fast = quick(where), live = e.feed.state === 'live', sure = verified(s.hills) && !fast, { timed, also, unsure } = around(s, { now: start, hills: s.hills, fast });
 
-// A day of home at a time, as the server recorded it.
-function History() {
-  const { api, clock, config, log, stats } = useSession(), book = useLog(), inset = useSafeAreaInsets(), z = useMemo(() => zone(config.timeZone), [config.timeZone]);
-  const [back, setBack] = useState(0), [open, setOpen] = useState<string | null>(null), [turn, setTurn] = useState(0), [passes, setPasses] = useState<any[] | 'failed' | null>(null), now = clock.now();
-  useEffect(() => {
-    let on = true;
-    setPasses(null);
-    const load = () => { const { since, until } = slice(z, clock.now(), back); api.readHistory(LIMIT, since, until).then((r: any) => { if (on) setPasses(Array.isArray(r?.passes) ? r.passes : 'failed'); }, () => { if (on) setPasses((p) => (Array.isArray(p) ? p : 'failed')); }); };
-    load();
-    const t = back ? undefined : setInterval(load, 60000);
-    return () => { on = false; clearInterval(t); };
-  }, [back, turn, z]);
-  const rows = useMemo(() => (Array.isArray(passes) ? rowsOf(passes, book.log, z) : []), [passes, book.log, z]), most = furthest(z, now, stats()?.totals?.since);
-  const go = (n: number) => { setOpen(null); setBack(n); };
-  const arrow = (title: string, icon: string, off: boolean, n: number) => <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: off }} disabled={off} onPress={() => go(n)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: off ? 0.35 : 1 }}><Icon name={icon} size={16} /></Pressable>;
-  return (
-    <FlatList data={rows} keyExtractor={(r) => r.key} extraData={open} initialNumToRender={12} contentContainerStyle={{ paddingBottom: inset.bottom + 60 }}
-      ListHeaderComponent={
-        <>
-          <T t="support" soft style={styles.note}>Recorded over home{zoneNote(z, now) && ` · ${zoneNote(z, now)}`}</T>
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: 8 }}>
-            {arrow('Previous day', 'chevron.left', back >= most, back + 1)}
-            <T t="row" accessibilityRole="header" accessibilityLiveRegion="polite" style={{ flex: 1, textAlign: 'center' }}>{nameOfDay(z, now, back)}</T>
-            {arrow('Next day', 'chevron.right', !back, back - 1)}
-          </View>
-          {passes === null && <T soft style={styles.note}>Looking back…</T>}
-          {passes === 'failed' && <View style={[styles.note, { flexDirection: 'row', alignItems: 'center' }]}><T soft style={{ flex: 1 }}>Can’t load history.</T><TextBtn title="Retry" onPress={() => setTurn(turn + 1)} /></View>}
-          {Array.isArray(passes) && !passes.length && <T soft style={styles.note}>No passes recorded that day.</T>}
-          {rows.length >= LIMIT && <T t="caption" soft style={styles.note}>Showing the latest 500 passes.</T>}
-        </>
-      }
-      renderItem={({ item: r }) => <Passed row={r} open={open === r.key} onPress={() => setOpen(open === r.key ? null : r.key)}
-        onMark={() => (r.sighting ? log.remove(r.sighting) : !!log.mark(r.pass, null, r.pass.at))} />} />
-  );
-}
-function Passed({ row: r, open, onPress, onMark }: { row: Row; open: boolean; onPress: () => void; onMark: () => boolean }) {
-  const [mine, setMine] = useState(false), [failed, setFailed] = useState(false);
-  return (
-    <View style={{ paddingHorizontal: 20 }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={[r.name, r.time, r.route, r.angle, r.sighting && 'Spotted'].filter(Boolean).join(', ')} onPress={onPress} style={({ pressed }) => ({ minHeight: 72, paddingVertical: 10, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-          <T t="action" style={{ flexShrink: 1 }}>{r.name}</T>{r.sighting ? <Icon name="checkmark" size={13} color={AMBER} /> : null}<View style={{ flex: 1 }} /><T t="support" style={{ fontVariant: ['tabular-nums'] }}>{r.time}</T>
-        </View>
-        <T t="support" soft style={{ marginTop: 2 }}>{r.route}</T><T t="caption" soft style={{ marginTop: 2 }}>{r.angle}</T>
-      </Pressable>
-      {open && (
-        <View style={{ paddingBottom: 12 }}>
-          <T t="support" soft>{r.detail}</T>
-          {failed && <T t="support" style={{ marginTop: 4 }}>Couldn’t save. Try again.</T>}
-          <Btn small icon={r.sighting ? undefined : 'checkmark'} disabled={!!r.sighting && !mine} title={!r.sighting ? 'Spotted it' : mine ? 'Spotted · Undo' : 'Already spotted'} onPress={() => { const ok = onMark(); setFailed(!ok); if (ok) setMine(!r.sighting); }} style={{ marginTop: 8 }} />
-        </View>
+  // The card: the one you chose for as long as it means anything, else the one worth catching.
+  const own = useRef<string | null>(null), last = useRef<Plane | null>(null), want = chosen && (engine.resolve(chosen) ?? chosen);
+  if (!timed.some((t) => t.plane.id === own.current)) own.current = firstOf(timed);
+  const focus = want ?? own.current, card = timed.find((t) => t.plane.id === focus) ?? null;
+  if (card) last.current = card.plane;
+  const news = want && !card ? engine.live(want) : null, gone = want && !card && live && sure && last.current ? goneOf(news ?? engine.find(want) ?? last.current, !!news, e.now) : null;
+
+  const light = useMemo(() => eveningLight(e.now, l.lat, l.lon, hhmm), [minute, l.lat, l.lon]) as Evening;
+  const { phase, word } = useMemo(() => {
+    const up = (t: number) => sunPosition(t, l.lat, l.lon).altitude, now = up(e.now);
+    return { phase: phaseOf(up(e.now + SPAN_MS / 2)) as Phase, word: dayLight(now, phaseOf(now) as Phase, up(e.now + 600000) > now) };
+  }, [minute, l.lat, l.lon]);
+  const groups = groupsOf(marksOf(timed), start, width), sunset = sunsetAt(light.sunset, start, width, scale), ids = timed.map((t) => t.plane.id);
+  const rows = rowsFor(timed, card ? focus : null, groups.find((g) => g.ids.includes(focus ?? ''))?.ids ?? []);
+  const quiet = live && sure && !timed.length && !gone, first = useRef<boolean | null>(null);
+  if (first.current == null && live && sure) first.current = also.length <= 2;
+  const unfolded = open ?? (first.current !== false || !timed.length), dim = !live;
+
+  function choose(id: string | null) {
+    if (!id) return;
+    setChosen(id);
+    const { y, high, room, from } = box.current;
+    if (y < from) list.current?.scrollToOffset({ offset: Math.max(0, y - 12), animated: !motion });
+    else if (y + high > from + room) list.current?.scrollToOffset({ offset: y + high - room + 12, animated: !motion });
+  }
+  const pick = (id: string) => () => { if (engine.find(id)) onPick(id); };
+  // Find has to be right now, not when the button was drawn.
+  const find = (id: string) => () => { const p = engine.live(id), q = engine.get(); if (p && cueOf(p, { now: q.now, feed: q.feed, hills: q.hills }).find) onFind(id); };
+  const view = pointing(where, config.location) === 'no', notice = noticeOf({ feed: e.feed, hills: e.hills, busy: e.busy, fast });
+  const place = where.place.kind === 'picked' ? 'Picked point' : where.place.kind === 'here' ? 'Here' : 'Home';
+
+  const data: Item[] = [...rows.map((t) => ({ key: t.plane.id, timed: t })), ...(also.length ? [{ key: 'also', more: true }] : []), ...(unfolded ? also.map((a) => ({ key: `also ${a.plane.id}`, also: a })) : [])];
+  const head = (
+    <View>
+      <Context>{[place, !fast && 'Next 20 minutes', zoneNote(zone(config.timeZone), e.now) && 'Phone time'].filter(Boolean).join(' · ')}</Context>
+      {actions}
+      {!fast && (
+        <Strip start={start} groups={groups} focus={focus} onFocus={choose} labels={['Now', '+5 min', '+10', '+15', '+20']} now lane={sunset ? `Sunset · ${hhmm(light.sunset!)}` : word} sunset={sunset} onLane={onLight}
+          phase={phase} dim={dim} still={motion} onHold={hold} label="Passes, next 20 minutes" said={card ? [card.plane.name, card.said, lineOf(card)].join(', ') : 'None'} onStep={(by) => choose(step(ids, focus, by))} />
       )}
-      <Line />
+      {quiet ? (
+        <View style={{ paddingHorizontal: side, paddingTop: 20, paddingBottom: 6 }}>
+          <T t="title" accessibilityRole="header">{unsure ? 'No reliable times yet.' : 'A quiet stretch'}</T>
+          {!unsure && <T t="support" soft style={{ marginTop: 6 }}>No passes on current tracks. A new plane can appear at any time.</T>}
+          {stillLit(light, e.now) && <T t="action" accessibilityRole="header" style={{ marginTop: 22 }}>Still catching the sun</T>}
+          <T t="support" soft style={{ marginTop: stillLit(light, e.now) ? 6 : 16 }}>{light.line}</T>
+        </View>
+      ) : <MoreRow icon="sunset.fill" title={sunRow(light, e.now, !!sunset?.words)} onPress={onLight} />}
+      {quiet && quietRows(light, e.now).map((t) => <MoreRow key={t} icon="sunset.fill" title={t} onPress={onLight} />)}
+      {notice && <Note title={notice.title} onRetry={notice.retry ? engine.retry : undefined} />}
+      {card ? (
+        <FocusCard onLayout={(ev) => { const { y, height } = ev.nativeEvent.layout; Object.assign(box.current, { y, high: height }); }} dim={dim}
+          time={card.time} name={card.plane.name} line={lineOf(card)} why={reasonOf(card, start)} said={[card.plane.name, card.said, lineOf(card), reasonOf(card, start)].filter(Boolean).join(', ')} onPress={pick(card.plane.id)}>
+          {live && <Btn primary={!view} title={view ? 'Show plane' : ['Find plane', card.wait].filter(Boolean).join(' · ')} onPress={(view ? pick : find)(card.plane.id)} style={styles.find} textStyle={{ fontVariant: ['tabular-nums'] }} />}
+        </FocusCard>
+      ) : gone && <FocusCard name={gone.name} line={gone.line} onPress={news ? pick(news.id) : undefined} />}
     </View>
   );
-}
-// Only said when it matters: home's clock shows another time than this phone.
-const zoneNote = (z: ReturnType<typeof zone>, now: number) => (z.hhmm(now) === hhmm(now) ? null : `home time, ${z.hhmm(now)} there now`);
-
-// How long planes catch the sun after it has set, and the air they fly in.
-function Light() {
-  const { config, origin } = useSession(), e = useEngine(), { where } = useLocation(), inset = useSafeAreaInsets(), minute = Math.floor(e.now / 60000), l = e.location, z = useMemo(() => zone(config.timeZone), [config.timeZone]);
-  const light = useMemo(() => eveningLight(e.now, l.lat, l.lon, hhmm), [minute, l.lat, l.lon]) as any, [air, setAir] = useState<any>(null), home = e.at.atHome;
-  useEffect(() => {
-    setAir(null);
-    if (!home) return;
-    let on = true;
-    // Off, missing or broken is all the same here: there is no outlook.
-    fetch(apiUrl('/api/upper-air', origin), { signal: timeoutSignal(10000) }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (on && d?.status === 'ok') setAir(d); }).catch(() => {});
-    return () => { on = false; };
-  }, [home]);
-  const outlook = useMemo(() => (air ? (contrailOutlook(air.hours, e.now, hhmm) as any) : null), [air, minute]);
-  const field = e.airports.find((a) => a.landing?.length || a.metar) ?? e.airports[0], said = field && airportWords(field);
-  const from = [...e.sources].sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0], age = from?.at ? Math.max(0, Math.round((e.now - from.at) / 1000)) : null;
-  const head = (t: string) => <T t="label" soft accessibilityRole="header" style={{ marginTop: 24, marginBottom: 4 }}>{t}</T>;
-  const fact = (k: string, v: string) => <View key={k} accessible accessibilityLabel={`${k}, ${v}`}><View style={styles.fact}><T t="support" soft>{k}</T><T t="support" style={{ flexShrink: 1, textAlign: 'right', fontVariant: ['tabular-nums'] }}>{v}</T></View><Line /></View>;
   return (
-    <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: inset.bottom + 60 }}>
-      <T t="support" soft>{label(where, config.location).text}{home && zoneNote(z, e.now) ? ` · times on this phone · ${z.hhmm(e.now)} at home` : ''}</T>
-      <T style={{ marginTop: 12 }}>{light.line}</T>
-      {light.sunset != null && (
-        <>
-          {head('Sunlit until')}
-          {fact('Sunset', hhmm(light.sunset))}
-          {light.rows.map((r: any) => fact(`${r.heightM / 1000} km up`, r.until == null ? 'Sunlit all night' : r.until <= e.now ? 'Already in shadow' : hhmm(r.until)))}
-        </>
-      )}
-      {outlook && (
-        <>
-          {head('Contrails over home')}
-          <T>{[outlook.headline, outlook.later].filter(Boolean).join(' ')}</T>
-          {outlook.levels.map((v: any) => <T key={v.hPa} t="support" soft style={{ marginTop: 4 }}>{v.label}</T>)}
-          <T t="caption" soft style={{ marginTop: 8 }}>Estimated from the {hhmm(outlook.at)} forecast{air.stale ? ', not updated for a while' : ''}. Engines and the air vary.</T>
-          <TextBtn title="Weather data by Open-Meteo.com" onPress={() => void Linking.openURL('https://open-meteo.com/')} />
-        </>
-      )}
-      {head('Right now')}
-      {said ? fact(said.title, said.line) : fact('Airport', 'No weather report')}
-      {fact('Aircraft', from && age != null ? `${from.own ? 'Your receiver' : from.id} · ${age < 5 ? 'just now' : age < 90 ? `${age} s ago` : `at ${hhmm(from.at)}`}` : 'No news yet')}
-    </ScrollView>
+    <SheetList<Item> ref={list} data={data} keyExtractor={(i) => i.key} initialNumToRender={12} ListHeaderComponent={head} contentContainerStyle={{ paddingBottom: 20 }}
+      onLayout={(ev) => { box.current.room = ev.nativeEvent.layout.height; }} onScroll={(ev) => { box.current.from = ev.nativeEvent.contentOffset.y; }}
+      onTouchStart={() => hold(true)} onTouchEnd={() => hold(false)} onTouchCancel={() => hold(false)} onMomentumScrollBegin={() => hold(true)} onMomentumScrollEnd={() => hold(false)}
+      renderItem={({ item: { timed: t, also: a } }) => (
+        <View style={{ opacity: dim ? DIM : 1 }}>
+          {t ? <TimeRow time={t.time} name={t.plane.name} line={lineOf(t)} said={[t.plane.name, t.said, lineOf(t)].join(', ')} onPress={() => choose(t.plane.id)} />
+            : a ? <TimeRow time={a.plane.inView ? 'Now' : null} name={a.plane.name} line={a.line} onPress={pick(a.plane.id)} />
+              : <MoreRow title={`Also in the sky · ${also.length}`} open={unfolded} onPress={() => setOpen(!unfolded)} />}
+        </View>
+      )} />
   );
 }
 const styles = StyleSheet.create({
-  tabs: { height: 36, marginHorizontal: 20, marginTop: 4, marginBottom: 8, borderRadius: 10, padding: 2, flexDirection: 'row' },
-  tab: { flex: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  row: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
-  note: { paddingHorizontal: 20, paddingVertical: 8 },
-  fact: { minHeight: 44, paddingVertical: 10, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 16 },
+  foot: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, paddingBottom: 10 },
+  find: { marginTop: 12, minHeight: 48, borderRadius: 15 },
 });

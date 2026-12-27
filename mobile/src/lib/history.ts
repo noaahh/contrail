@@ -1,6 +1,6 @@
 import { timeline } from '@core/tonight.js';
 import { direction } from '@core/words.js';
-import { cap, cities } from '../passes/words';
+import { cap, cities, hhmm } from '../passes/words';
 import { dayName } from './sessions';
 import type { Sighting } from './logbook';
 
@@ -39,3 +39,5 @@ export function rowsOf(passes: any[], log: Sighting[], z: Zone): Row[] {
     detail: [p.registration, p.callsign?.trim(), p.model ?? p.type, `${cap(direction(p.bearing))} · ${(p.dist / 1000).toFixed(1)} km at its closest`].filter(Boolean).join(' · '),
   }));
 }
+// Only said when it matters: home's clock shows another time than this phone.
+export const zoneNote = (z: Zone, now: number) => (z.hhmm(now) === hhmm(now) ? null : `home time, ${z.hhmm(now)} there now`);

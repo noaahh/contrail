@@ -19,7 +19,15 @@ const find = (accuracy = 10, right = 0) => async (p: Page) => {
 };
 // An invented photo, with a credit in it that must stay whole. Nothing is asked of anyone.
 const drawing = (reg: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="640" viewBox="0 0 900 640"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#4f86bd"/><stop offset="1" stop-color="#c9dcea"/></linearGradient></defs><rect width="900" height="640" fill="url(#g)"/><path d="M95 330q35-42 130-42h470l70-105h52l-25 118q45 12 45 28t-60 25H190q-70 0-95-24z" fill="#f7f8fa"/><path d="M360 335l-90 150h52l190-150z" fill="#b9c4d0"/><path d="M695 288l70-105h52l-25 118z" fill="hsl(${(reg.charCodeAt(0) * 47) % 360} 65% 50%)"/><g fill="#34495e">${Array.from({ length: 18 }, (_, i) => `<rect x="${235 + i * 24}" y="306" width="10" height="13" rx="4"/>`).join('')}</g><text x="470" y="352" font-family="sans-serif" font-size="26" fill="#34495e">${reg}</text><rect y="600" width="900" height="40" fill="#111"/><text x="16" y="628" font-family="sans-serif" font-size="24" fill="#fff">${reg} · drawing for a test · © nobody</text></svg>`;
-const pick = (name: string) => async (p: Page) => { await p.click('Sky timeline'); await until(p, name, 10); await Bun.sleep(900); await p.click(name); await Bun.sleep(1500); };
+const pick = (name: string) => async (p: Page) => { await p.click('Sky timeline'); await row(p, name); };
+// In the timeline: one that is only in the sky is under the fold, one with a time goes on the card first.
+const row = async (p: Page, name: string) => {
+  await until(p, 'Also in the sky', 10); await Bun.sleep(600);
+  if (!(await p.run(`document.body.innerText.includes(${JSON.stringify(name)})`))) await p.click('Also in the sky');
+  await until(p, name, 10); await Bun.sleep(600); await p.click(name); await Bun.sleep(800);
+  if (await p.run(`document.body.innerText.includes('Next 20 minutes')`)) await p.click(name);
+  await Bun.sleep(1500);
+};
 // Along a road at so many metres a second, from the walk's place.
 const drive = async (p: Page, seconds: number, speed: number, from = 0) => {
   for (let i = 0; i < seconds; i++) { await p.send('Emulation.setGeolocationOverride', { latitude: 46.52 + (from + i * speed) / 111195, longitude: 7.515, accuracy: 8, speed }); await Bun.sleep(1000); }
@@ -52,6 +60,11 @@ async function identify(p: Page, cs?: string) {
 }
 const data = (name: string, says: string) => async (p: Page) => { await pick(name)(p); await p.click('Flight data'); await Bun.sleep(1200); await until(p, says, 6); };
 const until = async (p: Page, text: string, s = 30) => { for (let i = 0; i < s * 4; i++) { if (await p.run(`document.body.innerText.includes(${JSON.stringify(text)})`)) return; await Bun.sleep(250); } await p.expect(text); };
+const move = async (p: Page, from: [number, number], to: [number, number]) => {
+  await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from[0], y: from[1] }] });
+  for (let i = 1; i <= 12; i++) { await Bun.sleep(40); await p.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from[0] + ((to[0] - from[0]) * i) / 12, y: from[1] + ((to[1] - from[1]) * i) / 12 }] }); }
+  await Bun.sleep(200); await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await Bun.sleep(1200);
+};
 const swipe = async (p: Page, by: number) => {
   await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 640 }] });
   for (let i = 1; i <= 10; i++) { await Bun.sleep(40); await p.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: 640 + (by * i) / 10 }] }); }
@@ -61,11 +74,11 @@ export const SHOTS: Record<string, Shot> = {
   connect: { store: null },
   'first-run': { store: { place: null } },
   'sky-day': { set: 'hour=14' }, 'sky-golden': { set: 'hour=20.9' }, 'sky-dusk': { set: 'hour=22.3' }, 'sky-night': { set: 'hour=0.8' },
-  selected: { set: 'hour=22', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(600); await p.click('Swiss A220'); await Bun.sleep(1500); } },
+  selected: { set: 'hour=22', run: pick('Swiss A220') },
   flight: { set: 'hour=22', run: async (p) => { await pick('Swiss A220')(p); await p.click('Flight data'); await Bun.sleep(1200); } },
   'flight-slow': { set: 'hour=14', slow: 60000, run: async (p) => { await pick('Swiss A220')(p); await p.click('Flight data'); await Bun.sleep(9000); } },
   // The first photo is still on its way when another plane is chosen.
-  switched: { set: 'hour=22', slow: 2500, run: async (p) => { await pick('Swiss A220')(p); await p.click('Back'); await Bun.sleep(600); await p.click('KLM 737'); await Bun.sleep(4500); } },
+  switched: { set: 'hour=22', slow: 2500, run: async (p) => { await pick('Swiss A220')(p); await p.click('Back'); await row(p, 'KLM 737'); await Bun.sleep(4500); } },
   fast: { set: 'hour=14', ...WALK, run: (p) => drive(p, 15, 14) },
   'fast-selected': { set: 'hour=14', ...WALK, run: async (p) => { await pick('Swiss A220')(p); await drive(p, 15, 14); } },
   // Too fast while finding: Find ends, the plane stays chosen.
@@ -74,7 +87,7 @@ export const SHOTS: Record<string, Shot> = {
   'fast-over': { set: 'hour=14', ...WALK, run: async (p) => { await pick('Swiss A220')(p); await drive(p, 13, 14); await p.click('Flight data'); await drive(p, 13, 1, 182); await p.expect('Done'); await p.click('Done'); await Bun.sleep(900); await p.expect('Find plane'); } },
   // The same with the short sheet, and with the timeline open: it stays open, and Find is back behind it.
   'slow-short': { set: 'hour=14', ...WALK, run: async (p) => { await pick('Swiss A220')(p); await drive(p, 12, 14); await p.expect('Find resumes when you slow down.'); await drive(p, 13, 1, 168); await p.expect('Find plane'); } },
-  'slow-timeline': { set: 'hour=14', ...WALK, run: async (p) => { await p.click('Sky timeline'); await drive(p, 12, 14); await p.expect('Upcoming here'); await drive(p, 13, 1, 168); await p.expect('Upcoming here'); await p.click('Done'); await Bun.sleep(900); await p.expect('Identify'); } },
+  'slow-timeline': { set: 'hour=14', ...WALK, run: async (p) => { await p.click('Sky timeline'); await drive(p, 12, 14); await p.expect('Moving quickly'); await drive(p, 13, 1, 168); await p.expect('Here · Next 20 minutes'); await p.click('Done'); await Bun.sleep(900); await p.expect('Identify'); } },
   'fast-identify': { set: 'hour=14', ...WALK, run: async (p) => { await p.click('Identify'); await Bun.sleep(800); await p.run('window.__pose = { heading: 200, pitch: 25, accuracy: 10 }'); await Bun.sleep(1000); await drive(p, 13, 14); await p.expect('Identify resumes when you slow down.'); } },
   'text-selected': { set: 'hour=22', text: 1.35, run: pick('Swiss A220') }, 'text-selected-xl': { set: 'hour=22', text: 1.94, run: pick('Swiss A220') },
   'text-flight': { set: 'hour=22', text: 1.35, run: async (p) => { await pick('Swiss A220')(p); await p.click('Flight data'); await Bun.sleep(1200); } },
@@ -125,7 +138,28 @@ export const SHOTS: Record<string, Shot> = {
   'location-off': { set: 'hour=22', noLocation: true, run: async (p) => { await p.expect('Location off'); await sensors(p, 0); } },
   'follow-ask': { set: 'hour=22', store: { follow: null, place: 'home' }, run: async (p) => { await p.click('Follow phone'); await Bun.sleep(900); await p.expect('Your view stays at home.'); } },
   'follow-off': { set: 'hour=22', ...HOME, store: { follow: false, place: 'auto' }, pose: [20, 10, 10], run: async (p) => { await sensors(p, 0); } },
-  timeline: { set: 'hour=22', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(800); } },
+  timeline: { set: 'hour=21.4155&evening=1', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); await p.expect('Sunset · 21:27'); await p.expect('Iberia A319'); } },
+  'timeline-busy': { set: 'hour=21.6&busy=1', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); } },
+  'timeline-quiet': { set: 'hour=21.5&quiet=1', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); await p.expect('A quiet stretch'); } },
+  'timeline-away': { set: 'hour=14&evening=1', ...WALK, run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); await p.expect('Here · Next 20 minutes'); } },
+  'timeline-late': { set: 'hour=22&evening=1&freeze=8', run: async (p) => { await p.click('Sky timeline'); await until(p, 'Updates delayed', 40); await Bun.sleep(900); } },
+  'timeline-offline': { set: 'hour=22&evening=1&freeze=1', run: async (p) => { await p.click('Sky timeline'); await until(p, 'Offline · last update', 90); await Bun.sleep(900); } },
+  'timeline-fast': { set: 'hour=14&evening=1', ...WALK, run: async (p) => { await p.click('Sky timeline'); await drive(p, 13, 14); await p.expect('Moving quickly'); } },
+  'timeline-text': { set: 'hour=21.4155&evening=1', text: 1.35, run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); } },
+  'timeline-text-xl': { set: 'hour=21.4155&evening=1', text: 1.94, run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); } },
+  'timeline-narrow': { set: 'hour=21.4155&evening=1', width: 375, run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); } },
+  'timeline-small': { set: 'hour=21.4155&evening=1', width: 320, run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); } },
+  // Along the strip, up the list, and from its top down: the last one closes the sheet, the others do not.
+  'timeline-drag': { set: 'hour=22&evening=1', run: async (p) => {
+    await p.click('Sky timeline'); await Bun.sleep(1500); await move(p, [90, 240], [250, 246]); await p.expect('North · '); await p.expect('Find plane · in about 1');
+    await move(p, [200, 700], [200, 500]); await p.expect('Home · Next 20 minutes');
+  } },
+  'timeline-pull': { set: 'hour=22&evening=1', run: async (p) => {
+    await p.click('Sky timeline'); await Bun.sleep(1500); await move(p, [200, 640], [205, 700]); await p.expect('Home · Next 20 minutes');
+    await move(p, [200, 420], [205, 660]); if (await p.run("document.body.innerText.includes('Next 20 minutes')")) p.log.push('still open');
+  } },
+  // Find from the card, with the large sheet open above the sky.
+  'timeline-find': { set: 'hour=22&evening=1', ...HOME, run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); await p.click('Find plane'); await hold(p, 200, 25, 10); await Bun.sleep(3500); await p.expect('Done'); await p.expect('Swiss A220'); } },
   history: { set: 'hour=22&log=1', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(700); await p.click('History'); await Bun.sleep(900); await p.click('Austrian E195'); await Bun.sleep(300); await p.expect('OE-LWA'); await Bun.sleep(400); } },
   'history-marked': { set: 'hour=22', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(700); await p.click('History'); await Bun.sleep(900); await p.click('Previous day'); await Bun.sleep(900); await p.expect('Yesterday'); await p.click('KLM 737'); await Bun.sleep(300); await p.click('Spotted it'); await Bun.sleep(700); await p.expect('Spotted · Undo'); } },
   light: { set: 'hour=21.55', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(700); await p.click('Light & sky'); await Bun.sleep(900); await p.expect('Talstadt'); await p.expect('Your receiver'); } },
@@ -152,7 +186,7 @@ export const SHOTS: Record<string, Shot> = {
   'find-moved': { set: 'hour=22', ...HOME, run: async (p) => { await pick('Swiss A220')(p); await p.click('Find plane'); await hold(p, 200, 10, 10); await Bun.sleep(1000); for (let i = 0; i < 8; i++) { await p.send('Emulation.setGeolocationOverride', { latitude: 46.74 + i * 1e-5, longitude: 7.7, accuracy: 8 }); await Bun.sleep(900); } await p.expect('Done'); } },
   'find-uncertain': { set: 'hour=0.8', store: { ...CONNECTED, place: 'auto' }, at: [46.5, 7.5], run: find(50) },
   'find-aligned': { set: 'hour=0.8', store: { ...CONNECTED, place: 'auto' }, at: [46.5, 7.5], run: async (p) => {
-    await p.click('Sky timeline'); await Bun.sleep(600); await p.click('KLM 737'); await Bun.sleep(1200); await p.expect('KLM 737'); await p.click('Find plane'); await Bun.sleep(300); await p.expect('Done');
+    await pick('KLM 737')(p); await p.expect('KLM 737'); await p.click('Find plane'); await Bun.sleep(300); await p.expect('Done');
     for (let i = 0; i < 25; i++) { const w = await fetch(`${p.base}/test/where?cs=KLM1951`).then((r) => r.json()); await p.run(`window.__pose = ${JSON.stringify({ ...w, accuracy: 10 })}`); await Bun.sleep(200); }
     await p.expect('Look up here');
   } },
@@ -211,7 +245,7 @@ async function open(name: string, shot: Shot, port: number) {
     base, send, run, log,
     // By what is on it or what it is called, as a person or VoiceOver would.
     async click(text: string) {
-      const at = await run(`(() => { const t = ${JSON.stringify(text)}, all = [...document.querySelectorAll('[role=button],button,[tabindex="0"]')].filter((e) => e.getBoundingClientRect().width); const e = all.find((e) => e.getAttribute('aria-label') === t || e.innerText.trim() === t) ?? all.find((e) => (e.getAttribute('aria-label') ?? '').includes(t) || e.innerText.includes(t)); if (!e) return null; const v = e.getBoundingClientRect(); if (v.top < 0 || v.bottom > innerHeight) e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
+      const at = await run(`(() => { const t = ${JSON.stringify(text)}, all = [...document.querySelectorAll('[role=button],button,[tabindex="0"]')].filter((e) => e.getBoundingClientRect().width); const e = all.find((e) => e.getAttribute('aria-label') === t || e.innerText.trim() === t) ?? all.find((e) => (e.getAttribute('aria-label') ?? '').includes(t) || e.innerText.includes(t)); if (!e) return null; const v = e.getBoundingClientRect(); const top = document.elementFromPoint(v.x + v.width / 2, v.y + v.height / 2); if (v.top < 0 || v.bottom > innerHeight || !top || !(e.contains(top) || top.contains(e))) e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
       if (!at) { log.push(`no button "${text}"`); return; }
       await page.tap(at[0], at[1]);
     },

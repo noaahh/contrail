@@ -305,8 +305,8 @@ export function SkyScreen() {
       {s.place == null ? <FirstRun cover={sky.cover} />
         : !finding && !naming && (
           <BottomSheet short={short} full={full} large={!!large} still={motion} cover={sky.cover} onUp={() => setLarge('timeline')} onDown={() => (large ? setLarge(false) : card ? alerts.done() : select(null))}
-            header={<SheetHead title={data ? data.name : 'Sky timeline'} under={data ? callsignOf(data) : undefined} onDone={() => setLarge(false)} />}
-            body={details ? details : <Timeline onPick={(id) => { setLarge(false); fromList.current = true; select(id); }} />}>
+            header={<SheetHead title={data ? data.name : 'Sky timeline'} under={data ? callsignOf(data) : null} onDone={() => setLarge(false)} />}
+            body={details ? details : <Timeline onPick={(id) => { setLarge(false); fromList.current = true; select(id); }} onFind={(id) => { setLarge(false); fromList.current = false; point(id); }} />}>
             <View onLayout={(ev) => measured(ev.nativeEvent.layout.height)}>{content}</View>
           </BottomSheet>
         )}

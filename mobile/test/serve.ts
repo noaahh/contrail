@@ -27,16 +27,21 @@ const DOUBTFUL: Flight[] = [
   { hex: 'a00008', cs: 'EJU68PZ', reg: 'OE-LSV', t: 'A20N', desc: 'AIRBUS A-320neo', alt: 14600, gs: 367, track: 60, at: 40, off: 3000, vs: 2900, airline: 'easyJet Europe', from: ['LIS', 'Lisbon'], to: ['GVA', 'Geneva'], maker: 'Airbus' },
   { hex: 'a00009', cs: 'DCT77', reg: 'D-IXAM', t: 'C25A', desc: 'CESSNA 525A Citation CJ2', alt: 12400, gs: 280, track: 95, at: 60, off: -5000, vs: 2900, from: ['LIS', 'Lisbon'], to: ['TAL', 'Talstadt'], maker: 'Cessna' },
 ];
+// With ?evening=1: two more on their way, too far off for an exact time. With ?busy=1: three that come out together.
+const more = (hex: string, cs: string, reg: string, t: string, desc: string, airline: string, track: number, at: number, off: number): Flight => ({ hex, cs, reg, t, desc, alt: 36000, gs: 440, track, at, off, airline, from: ['ZRH', 'Zurich'], to: ['LIS', 'Lisbon'] });
+const EVENING = [more('a00010', 'SWR81K', 'HB-JCB', 'BCS3', 'AIRBUS A-220-300', 'Swiss', 275, 720, 4000), more('a00011', 'KLM73B', 'PH-BXB', 'B738', 'BOEING 737-800', 'KLM', 190, 1080, -5000)];
+const BUSY = [more('a00012', 'SWR81K', 'HB-JCB', 'BCS3', 'AIRBUS A-220-300', 'Swiss', 275, 430, 4000), more('a00013', 'AUA7PX', 'OE-LWB', 'E195', 'EMBRAER ERJ-190-200', 'Austrian', 95, 450, 5000), more('a00014', 'KLM73B', 'PH-BXB', 'B738', 'BOEING 737-800', 'KLM', 190, 1080, -5000)];
 // Where the invented routes lead: these airports are real.
 const PORTS: Record<string, [number, number]> = { MAD: [40.47, -3.56], ZRH: [47.46, 8.55], LIS: [38.77, -9.13], AMS: [52.31, 4.76], FCO: [41.8, 12.25], GVA: [46.24, 6.11], VIE: [48.11, 16.57], FRA: [50.03, 8.57], BCN: [41.3, 2.08], BER: [52.36, 13.5], TAL: [HOME.lat + 0.14, HOME.lon + 0.12] };
 const CROSSING: Flight = { hex: 'a00007', cs: 'EJU47KM', reg: 'OE-IJA', t: 'A320', desc: 'AIRBUS A-320', alt: 22000, gs: 390, track: 120, at: -134, off: 19000, airline: 'easyJet', from: ['GVA', 'Geneva'], to: ['BER', 'Berlin'] };
-const scene = { air: true, streets: true, crowd: false, doubt: false, stale: 0, late: 0, start: 0, hour: 20.633, offline: false, quiet: false, hills: true, away: false };
+const scene = { air: true, streets: true, evening: false, busy: false, freeze: 0, crowd: false, doubt: false, stale: 0, late: 0, start: 0, hour: 20.633, offline: false, quiet: false, hills: true, away: false };
 let began = Date.now();
 // 20 June: a long evening, so every light has its hour.
 const reset = () => { began = Date.now(); scene.start = Date.UTC(2026, 5, 20) + (scene.hour - 2) * 3600000; };
 reset();
 const now = () => scene.start + Date.now() - began;
-const flying = () => [...FLIGHTS, ...(scene.doubt ? DOUBTFUL : []), ...(scene.crowd ? [CROSSING] : [])];
+const flying = () => [...FLIGHTS, ...(scene.doubt ? DOUBTFUL : []), ...(scene.crowd ? [CROSSING] : []), ...(scene.evening ? EVENING : []), ...(scene.busy ? BUSY : [])];
+// freeze=20: the receiver hears nothing new after that.
 // stale=20: nothing is heard of the second flight any more, 20 s after the start.
 function aircraft() {
   const t = now(), s = (t - scene.start) / 1000, pos = Math.floor(t / 1000) * 1000;
@@ -44,7 +49,7 @@ function aircraft() {
     if (scene.stale && f === FLIGHTS[1] && s > scene.stale) { const u = scene.start + scene.stale * 1000; return fly(f, scene.stale, u, u); }
     return fly(f, s, t, pos);
   });
-  return { now: t, ac, sources: [{ id: 'test', kind: 'readsb', own: true, at: t - 300, error: null, count: ac.length, msgRate: 400 }], airports: scene.start ? [FIELD] : [] as unknown[] };
+  return { now: t, ac, sources: [{ id: 'test', kind: 'readsb', own: true, at: scene.freeze ? Math.min(t - 300, scene.start + scene.freeze * 1000) : t - 300, error: null, count: ac.length, msgRate: 400 }], airports: scene.start ? [FIELD] : [] as unknown[] };
 }
 function fly(f: Flight, s: number, t: number, pos: number) {
     const side = along(HOME.lat, HOME.lon, f.track + 90, f.off), p = along(side.lat, side.lon, f.track, f.gs * KT * (s - f.at - (t - pos) / 1000));
@@ -111,7 +116,7 @@ const server = Bun.serve({
   async fetch(req) {
     const u = new URL(req.url), p = u.pathname;
     if (p === '/test/set') {
-      Object.assign(scene, { air: true, streets: true, offline: false, quiet: false, crowd: false, doubt: false, stale: 0, late: 0, hills: true, hour: 20.633 }, Object.fromEntries([...u.searchParams].map(([k, v]) => [k, k === 'hour' || k === 'stale' || k === 'late' ? +v : k === 'hills' || k === 'streets' || k === 'air' ? v !== '0' : v === '1'])));
+      Object.assign(scene, { air: true, streets: true, evening: false, busy: false, freeze: 0, offline: false, quiet: false, crowd: false, doubt: false, stale: 0, late: 0, hills: true, hour: 20.633 }, Object.fromEntries([...u.searchParams].map(([k, v]) => [k, k === 'hour' || k === 'stale' || k === 'freeze' || k === 'late' ? +v : k === 'hills' || k === 'streets' || k === 'air' ? v !== '0' : v === '1'])));
       sightings.clear(); reset();
       if (u.searchParams.has('log')) fillLog();
       return Response.json(scene);

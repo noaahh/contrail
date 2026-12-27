@@ -62,6 +62,7 @@ const WEB: Record<string, string> = {
   ellipsis: 'more_horiz', 'location.north.fill': 'navigation', 'chevron.up': 'keyboard_arrow_up', 'chevron.down': 'keyboard_arrow_down', 'chevron.right': 'chevron_right', 'chevron.left': 'chevron_left',
   xmark: 'close', scope: 'center_focus_weak', checkmark: 'check', 'checkmark.circle.fill': 'check_circle', airplane: 'flight', 'book.closed': 'menu_book', clock: 'schedule', gearshape: 'settings',
   'arrow.clockwise': 'refresh', 'wifi.slash': 'wifi_off', 'arrow.up': 'arrow_upward', 'arrow.down': 'arrow_downward', book: 'menu_book', house: 'home', map: 'map', 'cloud.sun': 'partly_cloudy_day', 'house.fill': 'home', 'location.fill': 'near_me', mappin: 'location_on', 'viewfinder': 'filter_center_focus', trash: 'delete', 'info.circle': 'info',
+  'sunset.fill': 'wb_twilight', 'sun.max': 'light_mode', 'clock.arrow.circlepath': 'history', location: 'near_me', 'arrow.left': 'arrow_back',
 };
 export function Icon({ name, size = 19, color, style }: { name: string; size?: number; color?: string; style?: StyleProp<ViewStyle> }) {
   const c = useTheme();
