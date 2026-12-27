@@ -50,6 +50,14 @@ const MIGRATIONS = [
        CASE WHEN instr(leg, ' → ') > 1 THEN substr(leg, 1, instr(leg, ' → ') - 1) END,
        CASE WHEN instr(leg, ' → ') > 1 THEN nullif(substr(leg, instr(leg, ' → ') + 3), '') END
      FROM seen;`,
+  // Phones that want alerts (server/devices.js) and the alerts of the last day.
+  `CREATE TABLE devices (
+     id TEXT PRIMARY KEY, environment TEXT NOT NULL, token TEXT, start_token TEXT, alerts TEXT NOT NULL,
+     created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+   CREATE TABLE alerts (
+     id TEXT PRIMARY KEY, device_id TEXT NOT NULL, hex TEXT NOT NULL, at INTEGER NOT NULL, best_at INTEGER NOT NULL,
+     pass TEXT NOT NULL, activity_token TEXT, updated_at INTEGER, ended_at INTEGER);
+   CREATE INDEX alerts_device ON alerts (device_id, at);`,
 ];
 export { MIGRATIONS };
 
