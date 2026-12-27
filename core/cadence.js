@@ -5,7 +5,7 @@
 export const IDLE = {
   pxPerFrame: 1.5, // on-screen motion of the fastest visible aircraft per idle frame
   minFps: 2,       // floor while visible: the sun, slow traffic and the panel's selection still move
-  maxFps: 60,      // a close overhead pass may need this much; phones are capped at 30 anyway
+  maxFps: 60,      // a close overhead pass may need this much; an idle phone is capped at 30 anyway
 };
 
 // state: { hidden, covered, busy, pxPerS }

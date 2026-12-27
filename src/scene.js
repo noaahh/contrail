@@ -580,8 +580,9 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
       raf = 0;
       clearTimeout(frameTimer); frameTimer = 0;
       if (!isActive()) return; // visibilitychange asks again
-      // Phones and low power: 30 fps at most.
-      if ((phone || settings.lowPower) && now - lastFrame < 30) { redraw(); return; }
+      // Low power: 30 fps at most. Phones too, unless someone is moving the view or it is moving itself.
+      const moving = !!anim || orientSettling || now < busyUntil || look.isInteracting() || (mode === 'overview' && mapView?.busy());
+      if ((settings.lowPower || (phone && !moving)) && now - lastFrame < 30) { redraw(); return; }
       lastFrame = now;
       const t0 = performance.now();
       if (updateSky()) lastHillKey = '';
