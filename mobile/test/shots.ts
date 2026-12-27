@@ -10,7 +10,7 @@ if (!out || !CHROME) throw new Error('usage: CHROME=... bun test/shots.ts OUT [n
 mkdirSync(out, { recursive: true });
 const DIR = process.env.DIST ?? 'dist';
 type Page = Awaited<ReturnType<typeof open>>;
-type Shot = { set?: string; store?: Record<string, unknown> | null; at?: [number, number, number?]; cellular?: boolean; slow?: number; run?: (p: Page) => Promise<void> };
+type Shot = { set?: string; store?: Record<string, unknown> | null; at?: [number, number, number?]; cellular?: boolean; streets?: boolean; slow?: number; run?: (p: Page) => Promise<void> };
 const CONNECTED = { follow: true, place: 'home' };
 const find = (accuracy = 10, right = 0) => async (p: Page) => {
   await p.click('Find plane');
@@ -54,6 +54,13 @@ export const SHOTS: Record<string, Shot> = {
   'fast-find': { set: 'hour=0.8', ...WALK, run: async (p) => { await pick('Swiss A220')(p); await find()(p); await drive(p, 14, 14); } },
   // Fast and slow again with Flight data open: it stays, and behind it Find is back.
   'fast-over': { set: 'hour=14', ...WALK, run: async (p) => { await pick('Swiss A220')(p); await drive(p, 13, 14); await p.click('Flight data'); await drive(p, 13, 1, 182); await p.expect('Done'); await p.click('Done'); await Bun.sleep(900); await p.expect('Find plane'); } },
+  map: { set: 'hour=22', streets: true, run: async (p) => { await p.click('Map'); await Bun.sleep(9000); } },
+  'map-selected': { set: 'hour=22', streets: true, run: async (p) => { await pick('Swiss A220')(p); await p.click('Map'); await Bun.sleep(12000); } },
+  // As in Expo Go: a server with streets, an app without MapLibre.
+  'map-plain': { set: 'hour=14', ...WALK, run: async (p) => { await p.click('Map'); await Bun.sleep(1500); } },
+  'map-failed': { set: 'hour=22&streets=0', streets: true, run: async (p) => { await p.click('Map'); await Bun.sleep(3500); } },
+  'map-pick': { set: 'hour=14', ...WALK, streets: true, run: async (p) => { await p.click('Where you stand'); await Bun.sleep(700); await p.click('On the map'); await Bun.sleep(4000); } },
+  'seen-here': { set: 'hour=22&log=1', streets: true, run: async (p) => { await p.run(`window.__choose = 'Logbook'`); await p.click('Menu'); await Bun.sleep(900); await p.click('Swiss A220'); await Bun.sleep(400); await p.click('Show on map'); await Bun.sleep(4000); } },
   timeline: { set: 'hour=22', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(800); } },
   place: { set: 'hour=22', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515], run: async (p) => { await p.click('Where you stand'); await Bun.sleep(600); } },
   walk: { set: 'hour=14', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515] },
@@ -100,6 +107,7 @@ async function open(name: string, shot: Shot, port: number) {
   const send = (method: string, params = {}) => new Promise<any>((r) => { waits.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
   const run = async (expression: string) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.value;
   await send('Page.enable'); await send('Runtime.enable'); await send('Fetch.enable', { patterns: [{ urlPattern: 'https://photos.example/*' }] });
+  if (shot.streets) await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__streets = true' });
   if (shot.cellular) await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__cellular = true' });
   await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: +(process.env.DPR ?? 2), mobile: true });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true });

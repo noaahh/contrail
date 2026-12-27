@@ -147,3 +147,22 @@ test('the details of a chosen plane reach it, and stay when you walk on', async 
   expect(s.e.get().selected).toMatchObject({ photo: 'https://a.example/1.jpg', metaStatus: 'ok' });
   expect(s.e.get().passes.find((p) => p.hex === 'bbb222')).toMatchObject({ photo: null, metaStatus: 'pending' });
 });
+
+test('another place, another feed: the chosen flight is taken along if it is in that sky, never another', async () => {
+  const s = setup(), far = { lat: 47.5, lon: 9 };
+  const chosen = async (there: any[]) => {
+    s.e.stand(null, null); await settle();
+    s.send([plane('aaa111', 60, s.now())]);
+    s.e.select(s.e.get().passes[0].id);
+    s.e.stand(far, null); await settle();
+    s.send(there);
+    return s.e.get();
+  };
+  const near = (hex: string, o = {}) => ({ ...plane(hex, 0, s.now(), o), lat: 47.4, lon: 9 });
+  expect((await chosen([near('aaa111')])).selected).toMatchObject({ hex: 'aaa111', lostAt: null });
+  s.e.stand(null, null);
+  const gone = await chosen([near('ccc333')]);
+  expect([gone.selected, gone.absent?.hex]).toEqual([null, 'aaa111']);
+  s.e.select(null);
+  expect(s.e.get().absent).toBeNull();
+});

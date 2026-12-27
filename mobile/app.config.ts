@@ -44,6 +44,7 @@ const config: ExpoConfig = {
       locationAlwaysAndWhenInUsePermission: false,
       motionUsagePermission: MOTION,
     }],
+    '@maplibre/maplibre-react-native',
     'expo-asset',
     'expo-sqlite',
     ...(extensions ? [['expo-widgets', {

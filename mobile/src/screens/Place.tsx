@@ -1,4 +1,5 @@
 import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useState } from 'react';
 import { ActionSheetIOS, Linking, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useEngine, useLocation, useSession } from '../state/session';
@@ -7,6 +8,7 @@ import { standLine } from '../passes/status';
 import { Btn, Icon, Line, SheetHead, T, TextBtn, TYPE } from '../ui/kit';
 import { AMBER, useTheme } from '../ui/theme';
 import { SheetScreen } from './SheetScreen';
+import type { Routes } from './Sky';
 
 // A native list to choose one from.
 export function choose(title: string, options: string[], onPick: (i: number) => void) {
@@ -16,7 +18,7 @@ export function choose(title: string, options: string[], onPick: (i: number) => 
 }
 
 export function Place() {
-  const nav = useNavigation(), { config, location } = useSession(), { where, access } = useLocation(), { at } = useEngine(), s = useSettings();
+  const nav = useNavigation<NativeStackNavigationProp<Routes>>(), { config, location } = useSession(), { where, access } = useLocation(), { at } = useEngine(), s = useSettings();
   const [marks, setMarks] = useState(false), [busy, setBusy] = useState(false);
   const p = where.place, home = p.kind === 'home', off = access.status === 'denied' || access.status === 'off';
   const eye = home ? s.eyeHome : s.eyeAway, eyeWords = eye == null ? 'As set up' : EYE_HEIGHTS.find(([m]) => m === eye)?.[1] ?? `${eye} m`;
@@ -32,6 +34,7 @@ export function Place() {
       <View style={{ flexDirection: 'row', gap: 6, marginVertical: 16 }}>
         <Choice title="Home" on={home} onPress={() => location.useHome(access.status !== 'granted')} />
         <Choice title="Here" on={p.kind === 'here'} busy={busy} onPress={here} />
+        <Choice title="On the map" on={p.kind === 'picked'} wide onPress={() => nav.popTo('Sky', { then: 'pick' })} />
       </View>
       {off && (
         <View style={{ marginBottom: 12 }}>
@@ -58,8 +61,8 @@ export function Place() {
     </SheetScreen>
   );
 }
-const Choice = ({ title, on, onPress, busy }: { title: string; on: boolean; onPress: () => void; busy?: boolean }) =>
-  <Btn small primary={on} selected={on} busy={busy} icon={on ? 'checkmark' : undefined} title={title} onPress={onPress} style={{ flex: 1, minHeight: 48 }} />;
+const Choice = ({ title, on, onPress, busy, wide }: { wide?: boolean; title: string; on: boolean; onPress: () => void; busy?: boolean }) =>
+  <Btn small primary={on} selected={on} busy={busy} icon={on ? 'checkmark' : undefined} title={title} onPress={onPress} style={{ flex: wide ? 1.4 : 1, minHeight: 48 }} />;
 
 // Names for what stands on the skyline, for Find to point by. They stay on this phone.
 function Landmarks() {

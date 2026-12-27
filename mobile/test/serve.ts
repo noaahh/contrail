@@ -23,7 +23,7 @@ const FLIGHTS: Flight[] = [
 ];
 // Only with ?crowd=1: another one under the second, so that pointing there finds two.
 const CROSSING: Flight = { hex: 'a00007', cs: 'EJU47KM', reg: 'OE-IJA', t: 'A320', desc: 'AIRBUS A-320', alt: 22000, gs: 390, track: 120, at: -134, off: 19000, airline: 'easyJet', from: ['GVA', 'Geneva'], to: ['BER', 'Berlin'] };
-const scene = { crowd: false, start: 0, hour: 20.633, offline: false, quiet: false, hills: true, away: false };
+const scene = { streets: true, crowd: false, start: 0, hour: 20.633, offline: false, quiet: false, hills: true, away: false };
 let began = Date.now();
 // 20 June: a long evening, so every light has its hour.
 const reset = () => { began = Date.now(); scene.start = Date.UTC(2026, 5, 20) + (scene.hour - 2) * 3600000; };
@@ -36,7 +36,21 @@ function aircraft() {
     const end = (x?: [string, string]) => x && { code: x[0], city: x[1], name: x[1], icao: null, lat: 40, lon: 0 };
     return { hex: f.hex, flight: f.cs, r: f.reg, t: f.t, desc: f.desc, squawk: '1000', lat: p.lat, lon: p.lon, alt_baro: f.alt, alt_geom: f.alt, gs: f.gs, track: f.track, baro_rate: f.vs ?? 0, geom_rate: f.vs ?? 0, pos_at: pos, src: 'test', route: f.from ? { origin: end(f.from), destination: end(f.to), airline: f.airline } : null };
   });
-  return { now: t, ac, sources: [{ id: 'test', kind: 'readsb', own: true, at: t - 300, error: null, count: ac.length, msgRate: 400 }], airports: [] as unknown[] };
+  return { now: t, ac, sources: [{ id: 'test', kind: 'readsb', own: true, at: t - 300, error: null, count: ac.length, msgRate: 400 }], airports: scene.start ? [FIELD] : [] as unknown[] };
+}
+// An invented airport.
+const end = (id: string, hdg: number, dx: number, dy: number) => ({ id, hdg, lat: HOME.lat + 0.14 + dy, lon: HOME.lon + 0.12 + dx });
+const FIELD = { icao: 'XTAL', iata: 'TAL', code: 'TAL', name: 'Talstadt', city: 'Talstadt', lat: HOME.lat + 0.14, lon: HOME.lon + 0.12, runways: [end('15', 150, -0.012, 0.014), end('33', 330, 0.012, -0.014)], landing: [{ id: '15' }], departing: [], metar: { wdir: 160, wspd: 8 } };
+// Invented streets, a river and towns as a MapLibre style, light and dark.
+function streets(dark: boolean) {
+  const line = (pts: number[][], kind: string) => ({ type: 'Feature', properties: { kind }, geometry: { type: 'LineString', coordinates: pts.map(([x, y]) => [HOME.lon + x, HOME.lat + y]) } });
+  const wave = (a: number, amp: number, off: number, kind: string) => line(Array.from({ length: 60 }, (_, i) => { const t = (i - 30) / 45, s = off + amp * Math.sin(i / 5 + off * 30); return [t * Math.cos(a) - s * Math.sin(a), (t * Math.sin(a) + s * Math.cos(a)) * 0.7]; }), kind);
+  const features = [wave(1.1, 0.03, 0.02, 'river'), ...[0, 0.6, 1.4, 2.1, 2.7].map((a, i) => wave(a, 0.01, (i - 2) * 0.03, 'main')), ...Array.from({ length: 46 }, (_, i) => wave(i * 0.41, 0.006, ((i * 37) % 60) / 100 - 0.3, 'street'))];
+  const towns = [['Talstadt', 0.02, 0.03], ['Linden', -0.15, 0.13], ['Hohenau', 0.18, 0.04], ['Westfeld', -0.14, -0.09], ['Seedorf', 0.12, -0.12]].map(([name, x, y]) => ({ type: 'Feature', properties: { name }, geometry: { type: 'Point', coordinates: [HOME.lon + +x, HOME.lat + +y] } }));
+  const ink = dark ? ['#1b2027', '#33404b', '#4a5663', '#163245', '#8b95a3'] : ['#eceef0', '#d5dadf', '#ffffff', '#b9d2e2', '#6b7480'];
+  const ways = (id: string, color: string, width: number) => ({ id, type: 'line', source: 'ways', filter: ['==', 'kind', id], paint: { 'line-color': color, 'line-width': width } });
+  return { version: 8, sources: { ways: { type: 'geojson', attribution: '<a href="https://openfreemap.example/">OpenFreeMap</a> <a href="https://openmaptiles.example/">© OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', data: { type: 'FeatureCollection', features } }, towns: { type: 'geojson', data: { type: 'FeatureCollection', features: towns } } },
+    layers: [{ id: 'ground', type: 'background', paint: { 'background-color': ink[0] } }, ways('street', ink[1], 1), ways('main', ink[2], 2.5), ways('river', ink[3], 9), { id: 'towns', type: 'symbol', source: 'towns', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 12 }, paint: { 'text-color': ink[4] } }] };
 }
 
 // Hills in rows behind each other round a valley, as Terrarium tiles.
@@ -78,7 +92,7 @@ const server = Bun.serve({
   async fetch(req) {
     const u = new URL(req.url), p = u.pathname;
     if (p === '/test/set') {
-      Object.assign(scene, { offline: false, quiet: false, crowd: false, hills: true, hour: 20.633 }, Object.fromEntries([...u.searchParams].map(([k, v]) => [k, k === 'hour' ? +v : k === 'hills' ? v !== '0' : v === '1'])));
+      Object.assign(scene, { streets: true, offline: false, quiet: false, crowd: false, hills: true, hour: 20.633 }, Object.fromEntries([...u.searchParams].map(([k, v]) => [k, k === 'hour' ? +v : k === 'hills' || k === 'streets' ? v !== '0' : v === '1'])));
       sightings.clear(); reset();
       if (u.searchParams.has('log')) fillLog();
       return Response.json(scene);
@@ -86,7 +100,9 @@ const server = Bun.serve({
     // Where one flight is in home's sky right now, for the shots that point at it.
     if (p === '/test/where') { const a = aircraft().ac.find((x) => x.flight === u.searchParams.get('cs')); if (!a) return Response.json(null); const d = distance(HOME, a); return Response.json({ heading: bearing(HOME, a), pitch: (Math.atan2(a.alt_geom * FT - 511 - (d * d) / 14.9e6, d) * 180) / Math.PI }); }
     if (p.startsWith('/api/') && scene.offline) return new Response(null, { status: 502 });
-    if (p === '/api/config') return Response.json({ location: { ...HOME, alt: null, eyeHeightM: 11 }, radiusNm: 60, nearHomeNm: 15, blocked: [[100, 160, 14]], elevation: { url: `http://127.0.0.1:${PORT}/tiles/{z}/{x}/{y}.png`, maximumLevel: 12, tileSize: 256, datum: 'geoid' }, map: null, timeZone: 'Europe/Zurich', airports: [] });
+    if (p === '/api/config') return Response.json({ location: { ...HOME, alt: null, eyeHeightM: 11 }, radiusNm: 60, nearHomeNm: 15, blocked: [[100, 160, 14]], elevation: { url: `http://127.0.0.1:${PORT}/tiles/{z}/{x}/{y}.png`, maximumLevel: 12, tileSize: 256, datum: 'geoid' }, map: { style: `http://127.0.0.1:${PORT}/map/light.json`, darkStyle: `http://127.0.0.1:${PORT}/map/dark.json` }, timeZone: 'Europe/Zurich', airports: [] });
+    if (p.startsWith('/map/')) return scene.streets ? Response.json(streets(p.includes('dark'))) : new Response(null, { status: 503 });
+    if (p === '/maplibre-gl.js') return new Response(Bun.file(new URL('../../node_modules/maplibre-gl/dist/maplibre-gl.js', import.meta.url).pathname));
     if (p === '/api/stream') return stream.connect(req, new Headers());
     if (p === '/api/aircraft') return Response.json(aircraft());
     // Its photo's address does not exist: test/shots.ts answers for it.
@@ -103,7 +119,7 @@ const server = Bun.serve({
     const m = /^\/tiles\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(p);
     if (m) return scene.hills ? new Response(tile(+m[1], +m[2], +m[3])) : new Response(null, { status: 500 });
     if (p.includes('..')) return new Response(null, { status: 404 });
-    const file = Bun.file(p === '/canvaskit.wasm' ? new URL('../node_modules/canvaskit-wasm/bin/full/canvaskit.wasm', import.meta.url).pathname : ROOT + (p === '/' ? '/index.html' : p));
+    const file = Bun.file(p === '/canvaskit.wasm' ? new URL('../node_modules/canvaskit-wasm/bin/full/canvaskit.wasm', import.meta.url).pathname : ROOT + (p === '/' ? '/index.html' : p.replace(/(plane-\w+\.\w+)\.png$/, '$1@3x.png')));
     return (await file.exists()) ? new Response(file) : new Response(null, { status: 404 });
   },
 });

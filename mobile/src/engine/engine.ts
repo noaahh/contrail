@@ -38,6 +38,7 @@ export type EngineState = {
   now: number; seen: boolean;      // the server has answered for this place
   passes: Plane[]; others: Plane[]; // coming over, soonest first; everything else you could see now
   featured: Plane | null; selected: Plane | null; pinned: Plane | null;
+  absent: Plane | null; // was chosen before you changed place, and is not in the sky there
   aircraft: number; sunAlt: number; location: Config['location']; at: Standing['where']; airports: any[]; sources: any[];
 };
 export type Standing = Config & { where: { atHome: boolean; away: boolean; dist: number }; query: Point | null };
@@ -59,6 +60,7 @@ export function createEngine(deps: {
   let active = false, network = true, since = clock.now(), goodAt: number | null = null, busy = false, moving = false;
   let hills: HillsState = 'loading', refreshing = false, drawn: Horizon | null = null, anchor: (Point & { eye: number; at: number }) | null = null, building: AbortController | null = null, retryHills: any;
   let stream: AbortController | null = null, streamKey = '';
+  let wanted: Plane | null = null, absent: Plane | null = null; // the chosen plane, on the way to another feed
   let selected: string | null = null, pinned: string | null = null, pick: any = null, gaze: number[] | null = null;
   const held = new Map<string, Plane>();      // the last news of the planes in use
   const calm = new Map<string, { t: number; n: number }>(); // straight fixes in a row
@@ -67,7 +69,7 @@ export function createEngine(deps: {
   const wakes = new Set<() => void>(), subs = new Set<() => void>();
   let timer: ReturnType<typeof setInterval> | null = null;
   let state: EngineState = {
-    feed: { state: 'starting', slow: false }, network, hills, refreshing, busy, now: since, seen: false, passes: [], others: [], featured: null, selected: null, pinned: null,
+    feed: { state: 'starting', slow: false }, network, hills, refreshing, busy, now: since, seen: false, passes: [], others: [], featured: null, selected: null, pinned: null, absent: null,
     aircraft: 0, sunAlt: 0, location: config.location, at: { atHome: true, away: false, dist: 0 }, airports: config.airports, sources: [],
   };
 
@@ -88,7 +90,7 @@ export function createEngine(deps: {
       tracker.update(last, t);
       for (const p of tracker.planes.values() as Iterable<any>) { const q = (old.planes as Map<string, any>).get(p.hex); if (q) { p.trail = q.trail; p.corr = q.corr; p.turn = q.turn; } }
     }
-    if (!sameFeed) { last = null; goodAt = null; since = t; busy = false; encounters = createEncounters(); held.clear(); calm.clear(); known.clear(); pick = null; }
+    if (!sameFeed) { wanted = (selected && held.get(selected)) || wanted; if (wanted) selected = null; absent = null; last = null; goodAt = null; since = t; busy = false; encounters = createEncounters(); held.clear(); calm.clear(); known.clear(); pick = null; }
     const near = anchor && was && distance(anchor, l) < ANCHOR_M && anchor.eye === eyeM && hills === 'ready' && was.where.atHome === next.where.atHome;
     const ground = old ? old.ground : (l.alt ?? 0) + geoid.undulation(l.lat, l.lon);
     tracker.setHorizon((near ? old!.horizon : flatHorizon(eyeM)) as any, ground);
@@ -186,8 +188,10 @@ export function createEngine(deps: {
     const byHex = new Map(rows.map((r: any) => [r.hex, r])), list: Plane[] = [], gone = feed.state === 'offline';
     if (!gone) for (const { p } of all) {
       const row = byHex.get(p.hex), id = encounters.observe({ hex: p.hex, callsign: p.ac.flight?.trim() || null }, t).id;
-      if (row || id === selected || id === pinned || (p.el > 0 && p.dist < VISIBLE_KM * 1000 * 2)) list.push(planeOf(p, row, t));
+      if (row || (wanted && p.hex === wanted.hex) || id === selected || id === pinned || (p.el > 0 && p.dist < VISIBLE_KM * 1000 * 2)) list.push(planeOf(p, row, t));
     }
+    // Another place, the same flight: chosen again if it is in that sky too, never replaced.
+    if (wanted && goodAt != null) { const p = list.find((x) => x.hex === wanted!.hex && x.callsign === wanted!.callsign); if (p) selected = p.id; else absent = wanted; wanted = null; }
     const alive = new Map(list.map((p) => [p.id, p]));
     for (const id of [selected, pinned]) {
       if (!id) continue;
@@ -203,7 +207,7 @@ export function createEngine(deps: {
     state = {
       feed, network, hills, refreshing, busy, now: t, seen: goodAt != null, passes, others,
       featured: home ? best : ahead(live) ?? best,
-      selected: selected ? held.get(selected) ?? null : null, pinned: pinned ? held.get(pinned) ?? null : null,
+      selected: selected ? held.get(selected) ?? null : null, pinned: pinned ? held.get(pinned) ?? null : null, absent,
       aircraft: gone ? 0 : all.length, sunAlt, location: l, at: here.where, airports: here.where.away ? last?.airports ?? [] : last?.airports?.length ? last.airports : config.airports, sources: last?.sources ?? [],
     };
     subs.forEach((fn) => fn());
@@ -277,7 +281,7 @@ export function createEngine(deps: {
     },
     setNetwork(on: boolean) { if (on !== network) { network = on; wake(); publish(); } },
     retry() { busy = false; wake(); if (here && (hills === 'flat' || hills === 'loading')) void build('drop'); publish(); },
-    select(id: string | null) { selected = id; if (id) keep(id); tick(); },
+    select(id: string | null) { selected = id; wanted = absent = null; if (id) keep(id); tick(); },
     pin(id: string | null) { pinned = id; if (id) keep(id); tick(); },
     setMeta(hex: string, m: any) { metas.set(hex, m); tick(); },
     setGaze(dir: number[]) { gaze = dir; },
