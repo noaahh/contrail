@@ -1,4 +1,5 @@
 import { TEX } from '@core/sky-color.js';
+import { ROWS } from '../engine/horizon';
 
 // The sky on the GPU, two passes over the same projection (core/projection.js, inverted per pixel):
 // the colours with sun and moon behind the planes' trails, the hills in front of them.
@@ -54,9 +55,10 @@ const top = (s: string) => `float top_${s}(float az, float row) {
 }
 `;
 // SkSL takes no shader as an argument, so the lookup is written out for each of the two pictures.
-const codeOf = (s: string) => `float code_${s}(float col, float row) {
-  float4 t = float4(${s}.eval(float2(mod(col, uCols) + 0.5, row + 0.5))); // half could not hold the 16 bits
-  return (floor(t.r * 255.0 + 0.5) * 256.0 + floor(t.g * 255.0 + 0.5)) / 65535.0 * 180.0 - 90.0;
+// Two texels make an angle (engine/horizon.ts skyline).
+export const codeOf = (s: string) => `float code_${s}(float col, float row) {
+  float x = mod(col, uCols) + 0.5, high = float(${s}.eval(float2(x, row + 0.5)).g), low = float(${s}.eval(float2(x, row + ${ROWS.toFixed(1)} + 0.5)).g);
+  return (floor(high * 255.0 + 0.5) * 256.0 + floor(low * 255.0 + 0.5)) / 65535.0 * 180.0 - 90.0;
 }
 `;
 export const HILLS = HEAD_HILLS + ['uNow', 'uNext'].map((s) => codeOf(s) + top(s)).join('') + `

@@ -26,5 +26,6 @@ export const SkyCanvas = memo(function SkyCanvas({ sky }: { sky: Sky }) {
       if (m) paintMark(canvas, c, m);
     }, Skia.XYWHRect(0, 0, c.width, c.height));
   });
-  return <Canvas style={StyleSheet.absoluteFill} pointerEvents="none"><Picture picture={picture} /></Canvas>;
+  // sRGB, not iOS's default P3: the hills' texture holds angles, and a conversion would bend them.
+  return <Canvas colorSpace="srgb" style={StyleSheet.absoluteFill} pointerEvents="none"><Picture picture={picture} /></Canvas>;
 });

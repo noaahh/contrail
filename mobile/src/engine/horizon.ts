@@ -72,11 +72,14 @@ export function createHorizons({ store, fetchTile, run, geoid }: {
 }
 
 // The skyline as a picture for the shader: a column per quarter degree; rows are the five
-// distance bands, then trees and roofs of the blocked sectors. Angles are 16 bits in red and green.
+// distance bands, then trees and roofs of the blocked sectors. Angles are 16 bits: the high byte in
+// these rows, the low byte in as many below them, each as a grey. A canvas in another colour space
+// (Display P3 is Skia's default on iOS) mixes red, green and blue on the way to the shader, and
+// leaves greys as they are.
 export const ROWS = 7;
 export const code = (deg: number) => Math.round(((Math.min(90, Math.max(-90, deg)) + 90) / 180) * 65535);
 export function skyline(h: Horizon, blocked: [number, number, number][]): { width: number; height: number; bytes: Uint8Array } {
-  const n = h.bands[0].angle.length, bytes = new Uint8Array(n * ROWS * 4).fill(255);
+  const n = h.bands[0].angle.length, bytes = new Uint8Array(n * ROWS * 2 * 4).fill(255);
   const rows = h.bands.map((b, i) => Float32Array.from(b.angle, (a) => (a <= NONE ? (i === 0 || i === h.bands.length - 1 ? -0.3 : -30) : Math.max(a, -60))));
   if (h.flat) rows[0].fill(-90);
   const trees = new Float32Array(n).fill(-90), roofs = new Float32Array(n).fill(-90);
@@ -87,9 +90,9 @@ export function skyline(h: Horizon, blocked: [number, number, number][]): { widt
   }
   [...rows, trees, roofs].forEach((row, j) => row.forEach((deg, i) => {
     const v = code(deg), o = (j * n + i) * 4;
-    bytes[o] = v >> 8; bytes[o + 1] = v & 255; bytes[o + 2] = 0;
+    bytes.fill(v >> 8, o, o + 3); bytes.fill(v & 255, o + n * ROWS * 4, o + n * ROWS * 4 + 3);
   }));
-  return { width: n, height: ROWS, bytes };
+  return { width: n, height: ROWS * 2, bytes };
 }
 // The top of an outline ([azimuth, elevation] along rising azimuth) at every column it covers.
 function trace(row: Float32Array, pts: number[][], step: number) {
