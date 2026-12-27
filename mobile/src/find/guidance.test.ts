@@ -23,11 +23,11 @@ const gaps = (taps: [number, Tap][]) => taps.slice(1).map(([t], i) => t - taps[i
 
 test('nothing until the phone is raised, and it stops when lowered', () => {
   const g = newGuide(), at = (now: number, pitch: number) => guide(g, { ...base, now, pitch }).cue;
-  expect(at(0, -80)).toBe('raise'); expect(at(100, -10)).toBe('raise'); expect(at(300, -10)).toBe('raise');
-  expect(at(401, -10)).toBe('right');
-  expect(at(500, -25)).toBe('right'); // between the two limits it stays on
-  expect(at(600, -31)).toBe('raise');
-  expect(at(700, -20)).toBe('raise');
+  expect(at(0, -80)).toBe('raise'); expect(at(100, -9)).toBe('raise'); expect(at(300, -9)).toBe('raise');
+  expect(at(401, -9)).toBe('right');
+  expect(at(500, -15)).toBe('right'); // between the two limits it stays on
+  expect(at(600, -21)).toBe('raise');
+  expect(at(700, -15)).toBe('raise');
 });
 
 test('the taps come at the spacing of their band', () => {

@@ -163,6 +163,10 @@ export function SkyScreen() {
     if (plane && aside) sky.following.value = plane.inView;
   }
 
+  // The plane is gone with the feed it came from (you are somewhere else now): Find ends with it,
+  // or nothing would be left on the screen, not even a way back.
+  useEffect(() => { if (finding && !e.pinned) stop(); }, [finding, !e.pinned]);
+
   // A link: whatever was going on makes room for it.
   useEffect(() => {
     if (s.place == null) return;

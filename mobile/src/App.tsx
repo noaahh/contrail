@@ -25,6 +25,7 @@ import { SeenHere } from './screens/SeenHere';
 import { SettingsScreen } from './screens/Settings';
 import { sheetOptions } from './screens/SheetScreen';
 import { SkyScreen, type Routes } from './screens/Sky';
+import { Crash } from './ui/Crash';
 import { ThemeContext, THEMES } from './ui/theme';
 
 const Stack = createNativeStackNavigator<Routes>();
@@ -66,6 +67,7 @@ export function App() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: THEMES.night.page }}>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <StatusBar barStyle="light-content" />
+        <Crash>
         {!fonts && !fontError ? null : !server ? <Connect onDone={connect} /> : !session ? <View /> : (
           <SessionContext.Provider value={session} key={session.origin}>
             <Themed>
@@ -82,6 +84,7 @@ export function App() {
             </Themed>
           </SessionContext.Provider>
         )}
+        </Crash>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

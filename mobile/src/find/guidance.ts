@@ -53,7 +53,8 @@ export const BANDS: [number, number][] = [[90, 1600], [45, 1100], [25, 700], [15
 const INSIDE = BANDS.length, HYSTERESIS = 2, NEAR = 3; // from band NEAR + 1 on you are within 15 degrees
 const HOLD_MS = 350, SECOND_MS = 140, OUT_DEG = 15, OUT_MS = 400, AGAIN_MS = 2000, SMOOTH_MS = 100;
 export const LATE_MS = 50; // a tap this late would mislead: it is dropped
-const RAISE = -15, LOWER = -30, RAISE_MS = 300, AXIS_DEG = 4, OVERHEAD = 70, BEHIND = 175;
+export const RAISE = -10, LOWER = -20; // lower than this the picture would be mostly ground
+const RAISE_MS = 300, AXIS_DEG = 4, OVERHEAD = 70, BEHIND = 175;
 
 export type Cue = 'raise' | 'right' | 'left' | 'up' | 'down' | 'watch' | 'locked' | 'none';
 export type Tap = 'light' | 'medium';

@@ -146,6 +146,10 @@ export const SHOTS: Record<string, Shot> = {
   // iOS was never asked, and is not asked now: words only.
   'find-unasked': { set: 'hour=0.8', store: { place: 'home', follow: null }, run: async (p) => { await p.click('Find plane'); await Bun.sleep(1500); await p.expect('Face south west'); await p.expect('Spotted it'); } },
   'find-search': { set: 'hour=0.8', store: { ...CONNECTED, place: 'auto' }, at: [46.5, 7.5], run: find() },
+  // Lowered again while finding: the sky stays level, not a screen full of dark ground.
+  'find-lowered': { set: 'hour=22', ...HOME, run: async (p) => { await pick('Swiss A220')(p); await p.click('Find plane'); await hold(p, 200, 10, 10); await Bun.sleep(1500); await hold(p, 200, -50, 10); await Bun.sleep(1800); await p.expect('Raise your phone'); } },
+  // Found to be somewhere else while finding: the plane went with the feed, and Find ends with it.
+  'find-moved': { set: 'hour=22', ...HOME, run: async (p) => { await pick('Swiss A220')(p); await p.click('Find plane'); await hold(p, 200, 10, 10); await Bun.sleep(1000); for (let i = 0; i < 8; i++) { await p.send('Emulation.setGeolocationOverride', { latitude: 46.74 + i * 1e-5, longitude: 7.7, accuracy: 8 }); await Bun.sleep(900); } await p.expect('Back'); } },
   'find-uncertain': { set: 'hour=0.8', store: { ...CONNECTED, place: 'auto' }, at: [46.5, 7.5], run: find(50) },
   'find-aligned': { set: 'hour=0.8', store: { ...CONNECTED, place: 'auto' }, at: [46.5, 7.5], run: async (p) => {
     await p.click('Sky timeline'); await Bun.sleep(600); await p.click('KLM 737'); await Bun.sleep(1200); await p.expect('KLM 737'); await p.click('Find plane'); await Bun.sleep(300); await p.expect('Done');

@@ -27,6 +27,14 @@ const compile = (name: string, src: string) => {
 };
 
 export type Sky = ReturnType<typeof useSky>;
+// The phone points at the ground: back to a level sky in the direction it had.
+export function lowerSky(s: Pick<Sky, 'cam' | 'view' | 'phone' | 'held' | 'flyTo'>) {
+  'worklet';
+  const c = s.cam.value;
+  s.view.value = { heading: c.heading, pitch: Math.max(-20, c.pitch), fov: c.fov };
+  s.phone.value = false; s.held.value = null;
+  s.flyTo({ heading: c.heading, pitch: PITCH, fov: FOV });
+}
 export function useSky(session: Session, size: { width: number; height: number }, o: { top: number; heading: number; still: boolean; lowPower: boolean; onMoved: () => void; onGaze: (dir: number[], overhead: boolean) => void }) {
   const kit = useMemo<Kit | null>(() => { try { return { sky: compile('sky', SKY), hills: compile('hills', HILLS), plane: planePath() }; } catch (e) { console.warn(e); return null; } }, []);
   const scene = useSharedValue<Scene | null>(null), backdrop = useSharedValue<Backdrop | null>(null);

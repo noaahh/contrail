@@ -5,9 +5,9 @@ import { project } from '@core/projection.js';
 import type { Cue as Say } from '../passes/cue';
 import { FOV, frameOn, offAxis, phoneCamera } from '../sky/camera';
 import { whereAt } from '../sky/paint';
-import type { Sky } from '../sky/useSky';
+import { lowerSky, type Sky } from '../sky/useSky';
 import { attitudeOf } from './attitude';
-import { guide, newGuide, newTrust, START_MS, type Cue } from './guidance';
+import { guide, LOWER, newGuide, newTrust, START_MS, type Cue } from './guidance';
 import { tapAt } from './haptics';
 import type { Pose } from './usePose';
 import type { Follow } from './words';
@@ -40,7 +40,10 @@ export function useFind({ sky, pose, said, on, taps, lowered }: {
     const { axes, pitch, heading, ok } = attitudeOf(pose, t, now, dt), R = 180 / Math.PI;
     // An uncertain compass freezes the sky; it does not spin it.
     s.attitude.value = ok ? q : null;
-    if (ok && g.value.raised && !s.phone.value) { s.held.value = null; s.phone.value = true; }
+    if (ok && g.value.raised && pitch >= LOWER && !s.phone.value) { s.held.value = null; s.phone.value = true; }
+
+    // Lowered again: the sky stays where it was, level, instead of following the phone into the ground.
+    if (axes && pitch < LOWER && s.phone.value) lowerSky(s);
 
     const scene = s.scene.value, id = s.chosen.value, server = now + s.skew.value;
     const plane = scene?.planes.find((p) => p.id === id);

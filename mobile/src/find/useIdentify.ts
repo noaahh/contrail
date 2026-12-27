@@ -3,9 +3,9 @@ import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { offAxis } from '../sky/camera';
 import { whereAt } from '../sky/paint';
-import type { Sky } from '../sky/useSky';
+import { lowerSky, type Sky } from '../sky/useSky';
 import { attitudeOf } from './attitude';
-import { newTrust, START_MS } from './guidance';
+import { newTrust, START_MS, LOWER, RAISE } from './guidance';
 import { idle, match, newMatcher, within, type Match } from './match';
 import type { Pose } from './usePose';
 
@@ -13,7 +13,7 @@ import type { Pose } from './usePose';
 // axis are ranked. React hears when the answer changes, with how far each of them is off.
 export type Off = { id: string; right: number; up: number; dist: number };
 export type Seen = Match & { state: 'waiting' | 'raise' | 'unsure' | 'on'; off: Off[] };
-const EACH_MS = 100, FAR_M = 100000, RAISE = -15, LOWER = -30;
+const EACH_MS = 100, FAR_M = 100000;
 
 export function useIdentify({ sky, pose, on, loading, onIdle }: { sky: Sky; pose: Pose; on: boolean; loading: boolean; onIdle: () => void }) {
   const [seen, setSeen] = useState<Seen>({ state: 'waiting', kind: 'steady', ids: [], off: [] });
@@ -31,6 +31,7 @@ export function useIdentify({ sky, pose, on, loading, onIdle }: { sky: Sky; pose
     raised.value = pitch > (raised.value ? LOWER : RAISE);
     s.attitude.value = ok ? pose.q.value : null;
     if (ok && raised.value && !s.phone.value) { s.held.value = null; s.phone.value = true; }
+    if (axes && !raised.value && s.phone.value) lowerSky(s);
     s.mark.value = { arrow: null, locked: 0, alpha: 1, ring: false };
     if (now - last.value < EACH_MS) return;
     last.value = now;
