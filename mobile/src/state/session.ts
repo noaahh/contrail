@@ -12,6 +12,7 @@ import { heavens, type Catalogue, type Heavens } from '../engine/heavens';
 import { createHorizons, type Geoid, type Horizon } from '../engine/horizon';
 import type { Config } from '../lib/server';
 import { pointOf } from '../lib/place';
+import { createAlerts } from '../lib/alert';
 import { createPhotos } from '../lib/photos';
 import { partition, storage } from '../lib/storage';
 import { eventSource } from '../lib/stream';
@@ -50,6 +51,8 @@ export async function openSession(origin: string, config: Config) {
     onHorizon: (h, blocked, { dim }) => { ridge = [h, blocked, dim]; painter?.horizon(h, blocked, dim); },
   });
   const location = createLocation({ home: config.location, now: clock.now });
+
+  const alerts = createAlerts({ api, engine, location, home: config.location, now: clock.now });
 
   // The place that was found is the place the engine stands at.
   function follow() {
@@ -91,7 +94,7 @@ export async function openSession(origin: string, config: Config) {
   void log.load(); void readStats();
 
   return {
-    origin, config, api, clock, engine, log, location, photos,
+    origin, config, api, clock, engine, log, location, photos, alerts,
     stats: () => stats,
     attach(p: Painter | null) {
       painter = p;
@@ -100,7 +103,7 @@ export async function openSession(origin: string, config: Config) {
       if (ridge) p.horizon(...ridge);
       if (scene) p.scene(scene);
     },
-    close() { closed = true; unsub.forEach((f) => f()); net.remove(); app.remove(); engine.close(); location.close(); log.close(); },
+    close() { closed = true; unsub.forEach((f) => f()); net.remove(); app.remove(); alerts.close(); engine.close(); location.close(); log.close(); },
   };
 }
 export type Session = Awaited<ReturnType<typeof openSession>>;

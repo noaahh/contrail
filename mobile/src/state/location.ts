@@ -35,6 +35,7 @@ export function createLocation({ home, now }: { home: Point; now: () => number }
     if (want === watching || closed) return;
     watching = want;
     watch?.remove(); watch = null;
+    silent = true; // until this watch has spoken, what is known may be from before a break
     if (!want) return;
     const options = want === 'high' ? { accuracy: Location.Accuracy.High, distanceInterval: 0 }
       : want === 'walk' ? { accuracy: Location.Accuracy.High, distanceInterval: 25 } : { accuracy: Location.Accuracy.Balanced, distanceInterval: 50 };
@@ -80,9 +81,10 @@ export function createLocation({ home, now }: { home: Point; now: () => number }
       });
     },
     // Only from a button: asks iOS, once.
-    async useMine(): Promise<Access> {
+    // once: for this look only, what is set stays.
+    async useMine(once = false): Promise<Access> {
       const a = await check(true);
-      if (a.status === 'granted') { settings.set({ place: 'auto' }); set(chooseHere(where, home, now(), true), a); } else set(where.place.kind === 'finding' ? newWhere('auto', now(), false) : where, a);
+      if (a.status === 'granted') { if (!once) settings.set({ place: 'auto' }); set(chooseHere(where, home, now(), true), a); } else set(where.place.kind === 'finding' ? newWhere('auto', now(), false) : where, a);
       return a;
     },
     // True north needs the permission too, whatever place is chosen.

@@ -116,6 +116,8 @@ const server = Bun.serve({
     if (p.startsWith('/api/profile/')) return Response.json({ hex: p.slice(13), visits: { count: 4, first: now() - 40 * 86400000, last: now() - 2 * 86400000 } });
     if (p === '/api/history') return Response.json({ passes: history(u), today: 12 });
     if (p === '/api/upper-air') return scene.air ? Response.json({ status: 'ok', source: 'Open-Meteo', at: now(), stale: false, hours: [0, 1, 2, 3].map((h) => ({ t: Math.floor(scene.start / 3600000) * 3600000 + h * 3600000, levels: [{ hPa: 300, tempC: -44, rh: 40, heightM: 9300 }, { hPa: 250, tempC: -54, rh: h > 1 ? 30 : 68, heightM: 10500 }, { hPa: 200, tempC: -58, rh: 20, heightM: 11900 }] })) }) : new Response(null, { status: 404 });
+    // An alert about the first flight, and one from an hour ago.
+    if (p.startsWith('/api/alerts/')) { const id = p.slice(12), f = FLIGHTS[0], best = scene.start + (id === 'pass-old' ? -3600000 : f.at * 1000); return /^pass-(1|old)$/.test(id) ? Response.json({ id, hex: f.hex, name: 'Iberia A319', callsign: f.cs, registration: f.reg, type: f.t, airline: f.airline, origin: 'MAD', destination: 'ZRH', originCity: 'Madrid', destinationCity: 'Zurich', startAt: best - 240000, bestAt: best, endAt: best + 200000, bearing: 225, elevation: 40 }) : new Response(null, { status: 404 }); }
     if (p === '/api/stats') return Response.json({ totals: { today: 12, since: scene.start - 3 * 86400000 }, types: [], airlines: [] });
     if (p === '/api/sightings') return Response.json([...sightings.values()].sort((a, b) => b.at - a.at));
     if (p.startsWith('/api/sightings/')) {

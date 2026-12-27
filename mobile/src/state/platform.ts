@@ -2,6 +2,7 @@ import { Asset } from 'expo-asset';
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { fetch as expoFetch } from 'expo/fetch';
+import { Linking } from 'react-native';
 import { decodeImage } from './decode';
 
 // Where iOS and the browser build differ in reading bytes. iOS: files from the app's bundle, and
@@ -9,6 +10,10 @@ import { decodeImage } from './decode';
 export async function readAsset(module: number): Promise<Uint8Array> {
   const a = await Asset.fromModule(module).downloadAsync();
   return new File(a.localUri!).bytes();
+}
+export function onLink(fn: (url: string | null) => void) {
+  Linking.getInitialURL().then((u) => fn(u ?? null)).catch(() => {});
+  Linking.addEventListener('url', (e) => fn(e.url));
 }
 export const streamFetch = (url: string, init: any) => expoFetch(url, init);
 

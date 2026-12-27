@@ -9,6 +9,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { project, unproject } from '@core/projection.js';
 import { useEngine, useLocation, useSession } from '../state/session';
 import { settings, useSettings } from '../state/settings';
+import { links } from '../state/link';
 import { usePhoto } from '../state/usePhoto';
 import { useSpot } from '../state/useSpot';
 import { Find } from '../find/Find';
@@ -26,6 +27,7 @@ import { BottomSheet } from '../ui/BottomSheet';
 import { Btn, Glass, half, Icon, Line, Pair, Round, Sheet, SheetHead, T, TextBtn, useReduced } from '../ui/kit';
 import { AMBER } from '../ui/theme';
 import { FlightData, PlaneHead } from './FlightData';
+import { HomeAlert, useAlert } from './HomeAlert';
 import { choose } from './Place';
 import { Timeline } from './Timeline';
 
@@ -35,7 +37,7 @@ export type Routes = { Sky: { then?: 'map' | 'pick' } | undefined; SeenHere: { l
 const NAME = 'identify'; // instead of a plane's id: no plane yet
 // The root: the sky, the sheet with the next plane or the chosen one, and Find in their place.
 export function SkyScreen() {
-  const session = useSession(), { engine, location, config, clock } = session, e = useEngine(), { where, access } = useLocation(), s = useSettings();
+  const session = useSession(), { engine, location, config, alerts } = session, alert = useAlert(), e = useEngine(), { where, access } = useLocation(), s = useSettings();
   const nav = useNavigation<NativeStackNavigationProp<Routes>>(), { params } = useRoute<RouteProp<Routes, 'Sky'>>(), focused = useIsFocused(), inset = useSafeAreaInsets(), size = useWindowDimensions(), { motion } = useReduced();
   const top = inset.top + 8 + 44 + 6 + 26, full = size.height - inset.top - 8;
   const [large, setLarge] = useState<false | 'timeline' | 'data'>(false), [moved, setMoved] = useState(false), [finding, setFinding] = useState<string | null>(null), [naming, setNaming] = useState(false), [hand, setHand] = useState(false);
@@ -130,6 +132,28 @@ export function SkyScreen() {
     if (plane) sky.following.value = plane.inView;
   }
 
+  // A link: whatever was going on makes room for it.
+  useEffect(() => {
+    if (s.place == null) return;
+    const open = () => {
+      const link = links.take();
+      if (!link || (finding && link.id && engine.resolve(link.id) === engine.resolve(finding))) return;
+      if (naming) named(null);
+      if (finding) stop();
+      pending.current = null; fromList.current = false;
+      engine.select(null); setLarge(false); setMap(false); setPicking(false); nav.popToTop();
+      void alerts.open(link.id);
+    };
+    open();
+    return links.subscribe(open);
+  }, [s.place == null, finding, naming]);
+  useEffect(() => {
+    if (alert?.state === 'found') { const { plane: id, find } = alert; alerts.done(); select(id); if (find) point(id); }
+    else if (alert?.state === 'preview' && alert.found) select(alerts.shown());
+  }, [alert]);
+  const preview = alert?.state === 'preview', card = alert && !(preview && alert.found) && !picking;
+  function endPreview() { engine.select(null); alerts.done(); }
+
   // Pointing ends when it gets too fast, and does not come back by itself; the plane stays chosen.
   useEffect(() => { if (!fast) return; pending.current = null; if (naming) named(null); if (finding) { if (!plane) engine.select(finding); stop(); } }, [fast]);
 
@@ -142,7 +166,8 @@ export function SkyScreen() {
   const findTitle = can === 'no' ? 'Use my location' : 'Find plane';
 
   let content: ReactNode;
-  if (where.unsure && where.place.kind === 'finding') {
+  if (card) content = <HomeAlert alert={alert} onMap={() => setPicking(true)} onTimeline={() => setLarge('timeline')} />;
+  else if (where.unsure && where.place.kind === 'finding') {
     const m = where.unsure.accuracy, far = m < 1000 ? `${Math.ceil(m / 50) * 50} m` : `${(m / 1000).toFixed(1)} km`;
     content = <Short title="Location is approximate" line={`Within about ${far}. Choose a place for a better view.`}><Btn title="Home" onPress={() => location.useHome(false)} style={half} /><Btn title="On the map" onPress={() => setPicking(true)} style={half} /><Btn primary title="Use it anyway" onPress={() => location.useAnyway()} style={half} /></Short>;
   } else if (where.place.kind === 'finding') content = <Short title="Finding your sky…" line="Contrail is waiting for your position."><Btn title="Use home" onPress={() => location.useHome(false)} style={half} /><Btn title="On the map" onPress={() => setPicking(true)} style={half} /></Short>;
@@ -209,7 +234,12 @@ export function SkyScreen() {
           </View>
           <Round icon={map ? 'cloud.sun' : 'map'} label={map ? 'Back to sky' : 'Map'} onPress={turnOver} style={{ position: 'absolute', top: inset.top + 8, left: 16 }} />
           <Round icon="ellipsis" label="Menu" onPress={menu} style={{ position: 'absolute', top: inset.top + 8, right: 16 }} />
-          {status && (
+          {preview ? (
+            <Glass style={[styles.strip, { top: map ? inset.top + 64 : top + 11 }]}>
+              <View style={{ flex: 1 }}><T t="support">View from home</T>{status && <T t="caption" soft>{status.title}</T>}</View>
+              <TextBtn title={alert.before?.place.kind === 'here' ? 'Return to Here' : 'Back to sky'} onPress={endPreview} style={{ marginVertical: -8 }} />
+            </Glass>
+          ) : status && (
             <Glass style={[styles.strip, { top: map ? inset.top + 64 : top + 11 }]} accessibilityLiveRegion="polite">
               <View style={{ flex: 1 }}><T t="support">{status.title}</T>{status.note && <T t="caption" soft>{status.note}</T>}</View>
               {status.actions.map((a) => <TextBtn key={a.do} title={a.title} onPress={() => act(a.do)} style={{ marginVertical: -8 }} />)}
@@ -221,7 +251,7 @@ export function SkyScreen() {
 
       {s.place == null ? <FirstRun cover={sky.cover} />
         : !finding && !naming && (
-          <BottomSheet short={short} full={full} large={!!large} still={motion} cover={sky.cover} onUp={() => setLarge('timeline')} onDown={() => (large ? setLarge(false) : select(null))}
+          <BottomSheet short={short} full={full} large={!!large} still={motion} cover={sky.cover} onUp={() => setLarge('timeline')} onDown={() => (large ? setLarge(false) : card ? alerts.done() : select(null))}
             header={<SheetHead title={data ? data.name : 'Sky timeline'} onDone={() => setLarge(false)} />}
             body={data ? <FlightData plane={data} photo={photo} /> : <Timeline onPick={(id) => { setLarge(false); fromList.current = true; select(id); }} />}>
             <View onLayout={(ev) => measured(ev.nativeEvent.layout.height)}>{content}</View>
@@ -232,7 +262,7 @@ export function SkyScreen() {
         <Find sky={sky} plane={pinned} guided={can === 'yes'} compass={s.follow === true} hand={hand} spot={spot} size={size} onDone={stop}
           onFollow={() => { setHand(false); setMoved(false); }} />
       )}
-      {picking && <Picker start={{ lat: e.location.lat, lon: e.location.lon }} onCancel={() => setPicking(false)} onPick={(p) => { location.usePoint(p); setPicking(false); }} />}
+      {picking && <Picker start={{ lat: e.location.lat, lon: e.location.lon }} onCancel={() => setPicking(false)} onPick={(p) => { location.usePoint(p); setPicking(false); if (alert) alerts.look(); }} />}
     </View>
   );
 }

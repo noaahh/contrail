@@ -23,3 +23,4 @@ export const photoStore = {
   },
   discard(url: string) { photos.delete(url); },
 };
+export const onLink = (fn: (url: string | null) => void) => { (globalThis as any).__link = fn; }; // test/shots.ts

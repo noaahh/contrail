@@ -25,6 +25,8 @@ const drive = async (p: Page, seconds: number, speed: number, from = 0) => {
   for (let i = 0; i < seconds; i++) { await p.send('Emulation.setGeolocationOverride', { latitude: 46.52 + (from + i * speed) / 111195, longitude: 7.515, accuracy: 8, speed }); await Bun.sleep(1000); }
 };
 const WALK = { store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515] as [number, number] };
+const link = async (p: Page, id: string) => { await p.run(`window.__link('contrail://find?pass=${id}')`); await Bun.sleep(1500); };
+const AWAY = { set: 'hour=22', store: { ...CONNECTED, place: 'auto' }, at: [46.74, 7.7] as [number, number] };
 // Points between the two planes that are closest together, or at one of them.
 async function identify(p: Page, cs?: string) {
   await p.click('Identify');
@@ -64,6 +66,17 @@ export const SHOTS: Record<string, Shot> = {
   history: { set: 'hour=22&log=1', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(700); await p.click('History'); await Bun.sleep(900); await p.click('Austrian E195'); await Bun.sleep(300); await p.expect('OE-LWA'); await Bun.sleep(400); } },
   'history-marked': { set: 'hour=22', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(700); await p.click('History'); await Bun.sleep(900); await p.click('Previous day'); await Bun.sleep(900); await p.expect('Yesterday'); await p.click('KLM 737'); await Bun.sleep(300); await p.click('Spotted it'); await Bun.sleep(700); await p.expect('Spotted · Undo'); } },
   light: { set: 'hour=21.55', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(700); await p.click('Light & sky'); await Bun.sleep(900); await p.expect('Talstadt'); await p.expect('Your receiver'); } },
+  // An alert about home, opened at home and somewhere else.
+  'alert-home': { set: 'hour=22', store: { ...CONNECTED, place: 'auto' }, at: [46.5, 7.5], run: async (p) => { await link(p, 'pass-1'); await p.run('window.__pose = { heading: 200, pitch: 25, accuracy: 10 }'); await Bun.sleep(3000); await p.expect('Done'); } },
+  'alert-away': { ...AWAY, run: async (p) => { await link(p, 'pass-1'); await p.expect('Check here'); } },
+  'alert-preview': { ...AWAY, run: async (p) => { await link(p, 'pass-1'); await p.click('Show home sky'); await Bun.sleep(4000); await p.expect('View from home'); await p.expect('Use my location'); } },
+  'alert-returned': { ...AWAY, run: async (p) => { await link(p, 'pass-1'); await p.click('Show home sky'); await Bun.sleep(3000); await p.click('Return to Here'); await Bun.sleep(1500); await p.expect('Here · '); } },
+  'alert-absent': { ...AWAY, run: async (p) => { await link(p, 'pass-1'); await p.click('Check here'); await Bun.sleep(21500); await p.expect('isn’t in your sky'); } },
+  'alert-here': { ...WALK, set: 'hour=22', run: async (p) => { await link(p, 'pass-1'); await p.click('Check here'); await Bun.sleep(4000); await p.expect('Iberia A319'); await p.expect('Find plane'); } },
+  'alert-ended': { ...AWAY, run: async (p) => { await link(p, 'pass-old'); await p.expect('Spotted it'); } },
+  'alert-other': { ...AWAY, run: async (p) => { await link(p, 'somebody-elses'); } },
+  // Driving: the plane is shown, nothing is pointed at and nothing is asked.
+  'alert-fast': { ...WALK, set: 'hour=22', run: async (p) => { await drive(p, 13, 14); await link(p, 'pass-1'); await p.click('Check here'); await drive(p, 3, 14, 182); await p.expect('Find resumes when you slow down.'); } },
   place: { set: 'hour=22', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515], run: async (p) => { await p.click('Where you stand'); await Bun.sleep(600); } },
   walk: { set: 'hour=14', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515] },
   offline: { set: 'hour=0.8', run: async (p) => { await p.send('Network.enable'); await p.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 }); await Bun.sleep(1500); } },
