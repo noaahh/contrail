@@ -1,0 +1,106 @@
+// The real screens in a browser the size of an iPhone, against test/serve.ts, for comparing with
+// docs/mobile/mockups.html. The browser build is only this: a way to look.
+//   npx expo export -p web && CHROME=/path/to/chrome-headless-shell bun test/shots.ts OUT [name ...]
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const [out, ...only] = process.argv.slice(2), CHROME = process.env.CHROME;
+if (!out || !CHROME) throw new Error('usage: CHROME=... bun test/shots.ts OUT [name ...]');
+mkdirSync(out, { recursive: true });
+const DIR = process.env.DIST ?? 'dist';
+type Page = Awaited<ReturnType<typeof open>>;
+type Shot = { set?: string; store?: Record<string, unknown> | null; at?: [number, number, number?]; run?: (p: Page) => Promise<void> };
+const CONNECTED = { follow: true, place: 'home' };
+const find = (accuracy = 10, right = 0) => async (p: Page) => {
+  await p.click('Find plane');
+  await p.run(`window.__pose = { heading: ${200 + right}, pitch: 25, accuracy: ${accuracy} }`);
+  await Bun.sleep(4500);
+};
+export const SHOTS: Record<string, Shot> = {
+  connect: { store: null },
+  'first-run': { store: { place: null } },
+  'sky-day': { set: 'hour=14' }, 'sky-golden': { set: 'hour=20.9' }, 'sky-dusk': { set: 'hour=22.3' }, 'sky-night': { set: 'hour=0.8' },
+  selected: { set: 'hour=22', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(600); await p.click('Swiss A220'); await Bun.sleep(1500); } },
+  timeline: { set: 'hour=22', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(800); } },
+  place: { set: 'hour=22', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515], run: async (p) => { await p.click('Where you stand'); await Bun.sleep(600); } },
+  walk: { set: 'hour=14', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515] },
+  offline: { set: 'hour=0.8', run: async (p) => { await fetch(`${p.base}/test/set?hour=0.8&offline=1`); await Bun.sleep(62000); } },
+  'find-consent': { set: 'hour=0.8', store: { place: 'auto', follow: null }, at: [46.5, 7.5], run: async (p) => { await p.click('Find plane'); await Bun.sleep(600); } },
+  'find-search': { set: 'hour=0.8', store: { ...CONNECTED, place: 'auto' }, at: [46.5, 7.5], run: find() },
+  'find-uncertain': { set: 'hour=0.8', store: { ...CONNECTED, place: 'auto' }, at: [46.5, 7.5], run: find(50) },
+  'find-aligned': { set: 'hour=0.8', store: { ...CONNECTED, place: 'auto' }, at: [46.5, 7.5], run: async (p) => {
+    await p.click('Sky timeline'); await Bun.sleep(600); await p.click('KLM 737'); await Bun.sleep(800); await p.click('Find plane');
+    for (let i = 0; i < 25; i++) { const w = await fetch(`${p.base}/test/where?cs=KLM1951`).then((r) => r.json()); await p.run(`window.__pose = ${JSON.stringify({ ...w, accuracy: 10 })}`); await Bun.sleep(200); }
+  } },
+  settings: { set: 'hour=22', run: async (p) => { await p.run(`window.__choose = 'Settings'`); await p.click('Menu'); await Bun.sleep(600); } },
+};
+
+// Whatever ends this script ends what it started.
+const started = new Set<{ kill(): void }>();
+process.on('exit', () => started.forEach((p) => p.kill()));
+for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => process.exit(1));
+
+async function open(name: string, shot: Shot, port: number) {
+  const base = `http://127.0.0.1:${port}`, dir = mkdtempSync(join(tmpdir(), 'contrail-shot-')), dbg = port + 1000;
+  const fixture = Bun.spawn(['bun', join(import.meta.dir, 'serve.ts'), '--port', `${port}`, '--dir', DIR], { stdout: 'ignore', stderr: 'inherit' });
+  const chrome = Bun.spawn([CHROME!, `--remote-debugging-port=${dbg}`, `--user-data-dir=${dir}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-first-run', 'about:blank'], { stdout: 'ignore', stderr: 'ignore' });
+  started.add(fixture); started.add(chrome);
+  let target: any;
+  for (let i = 0; i < 300 && !target; i++) { await Bun.sleep(100); target = (await fetch(`http://127.0.0.1:${dbg}/json/list`).then((r) => r.json()).catch(() => [])).find((t: any) => t.type === 'page'); }
+  for (let i = 0; i < 100; i++) { if (await fetch(`${base}/test/set?${shot.set ?? ''}`).then((r) => r.ok).catch(() => false)) break; await Bun.sleep(100); }
+  const ws = new WebSocket(target.webSocketDebuggerUrl), waits = new Map<number, (v: any) => void>(), log: string[] = [];
+  await new Promise((r) => { ws.onopen = r; });
+  let n = 0;
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data as string);
+    if (m.id) waits.get(m.id)?.(m.result ?? m.error);
+    else if (m.method === 'Runtime.exceptionThrown') log.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    else if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) log.push(m.params.args.map((a: any) => a.value ?? a.description).join(' '));
+  };
+  const send = (method: string, params = {}) => new Promise<any>((r) => { waits.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
+  const run = async (expression: string) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.value;
+  await send('Page.enable'); await send('Runtime.enable');
+  await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: +(process.env.DPR ?? 2), mobile: true });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34 } });
+  await send('Emulation.setTimezoneOverride', { timezoneId: 'Europe/Zurich' });
+  if (shot.at) { await send('Browser.grantPermissions', { permissions: ['geolocation'] }); await send('Emulation.setGeolocationOverride', { latitude: shot.at[0], longitude: shot.at[1], accuracy: shot.at[2] ?? 8 }); }
+  if (shot.store !== null) await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('settings', ${JSON.stringify(JSON.stringify({ server: base, ...CONNECTED, ...shot.store }))})` });
+  // The shaders run on the CPU here: ten frames a second leave it time for the rest.
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 100); window.cancelAnimationFrame = clearTimeout;' });
+  await send('Page.navigate', { url: base });
+  const page = {
+    base, send, run, log,
+    // By what is on it or what it is called, as a person or VoiceOver would.
+    async click(text: string) {
+      const at = await run(`(() => { const t = ${JSON.stringify(text)}, all = [...document.querySelectorAll('[role=button],button,[tabindex="0"]')].filter((e) => e.getBoundingClientRect().width); const e = all.find((e) => e.getAttribute('aria-label') === t || e.innerText.trim() === t) ?? all.find((e) => (e.getAttribute('aria-label') ?? '').includes(t) || e.innerText.includes(t)); if (!e) return null; const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
+      if (!at) { log.push(`no button "${text}"`); return; }
+      await page.tap(at[0], at[1]);
+    },
+    async tap(x: number, y: number) {
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await Bun.sleep(60);
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    },
+    async save() { const { data } = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(out, `${name}.png`), Buffer.from(data, 'base64')); },
+    close() { ws.close(); chrome.kill(); fixture.kill(); try { rmSync(dir, { recursive: true, force: true }); } catch { /* still closing */ } },
+  };
+  return page;
+}
+
+// A few at a time: each has its own server, so each has its own hour.
+const list = Object.entries(SHOTS).filter(([k]) => !only.length || only.includes(k));
+let next = 0;
+await Promise.all([0, 1].map(async (lane) => {
+  while (next < list.length) {
+    const [name, shot] = list[next++], page = await open(name, shot, 5400 + lane * 50 + (next % 50));
+    try {
+      await Bun.sleep(+(process.env.WAIT ?? 9000));
+      await shot.run?.(page);
+      await page.save();
+      console.log(name, [...new Set(page.log)].map((l) => String(l).slice(0, 300)).join('\n   ') || 'ok');
+    } finally { page.close(); }
+  }
+}));
+process.exit(0);

@@ -34,7 +34,7 @@ export type Scene = {
 export const AHEAD_S = 6, AHEAD_MAX_S = 300;
 export type MapPlane = { id: string; lat: number; lon: number; track: number; name: string; trail: [number, number][] };
 export type EngineState = {
-  feed: Feed; hills: HillsState; refreshing: boolean; busy: boolean; // busy: the server watches two other places
+  feed: Feed; network: boolean; hills: HillsState; refreshing: boolean; busy: boolean; // busy: the server watches two other places
   now: number; seen: boolean;      // the server has answered for this place
   passes: Plane[]; others: Plane[]; // coming over, soonest first; everything else you could see now
   featured: Plane | null; selected: Plane | null; pinned: Plane | null;
@@ -66,7 +66,7 @@ export function createEngine(deps: {
   const wakes = new Set<() => void>(), subs = new Set<() => void>();
   let timer: ReturnType<typeof setInterval> | null = null;
   let state: EngineState = {
-    feed: { state: 'starting', slow: false }, hills, refreshing, busy, now: since, seen: false, passes: [], others: [], featured: null, selected: null, pinned: null,
+    feed: { state: 'starting', slow: false }, network, hills, refreshing, busy, now: since, seen: false, passes: [], others: [], featured: null, selected: null, pinned: null,
     aircraft: 0, sunAlt: 0, location: config.location, at: { atHome: true, away: false, dist: 0 }, airports: config.airports, sources: [],
   };
 
@@ -198,7 +198,7 @@ export function createEngine(deps: {
     const others = live.filter((p) => !passes.includes(p) && p.inView).sort((a, b) => a.now.dist - b.now.dist);
     const best = passes.find((p) => p.hex === pick?.hex && !p.turning) ?? passes.find((p) => !p.turning) ?? null;
     state = {
-      feed, hills, refreshing, busy, now: t, seen: goodAt != null, passes, others,
+      feed, network, hills, refreshing, busy, now: t, seen: goodAt != null, passes, others,
       featured: home ? best : ahead(live) ?? best,
       selected: selected ? held.get(selected) ?? null : null, pinned: pinned ? held.get(pinned) ?? null : null,
       aircraft: gone ? 0 : all.length, sunAlt, location: l, at: here.where, airports: here.where.away ? last?.airports ?? [] : last?.airports?.length ? last.airports : config.airports, sources: last?.sources ?? [],
@@ -207,7 +207,7 @@ export function createEngine(deps: {
     deps.onScene?.(sceneAt(t, all, feed));
   }
   const feedNow = (t: number): Feed => feedState({ now: t, since, goodAt, network });
-  const publish = () => { state = { ...state, hills, refreshing, busy, feed: feedNow(clock.now()) }; subs.forEach((fn) => fn()); };
+  const publish = () => { state = { ...state, network, hills, refreshing, busy, feed: feedNow(clock.now()) }; subs.forEach((fn) => fn()); };
 
   // Out on a walk the plane that matters is the one you are looking towards.
   function ahead(live: Plane[]): Plane | null {

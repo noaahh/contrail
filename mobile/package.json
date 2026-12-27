@@ -2,9 +2,10 @@
   "name": "contrail-mobile",
   "version": "1.0.0",
   "private": true,
-  "main": "index.ts",
+  "main": "index",
   "scripts": {
     "start": "expo start --dev-client",
+    "go": "expo start --go",
     "ios": "expo run:ios --device",
     "test": "bun test src",
     "typecheck": "tsc --noEmit"

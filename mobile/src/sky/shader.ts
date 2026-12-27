@@ -1,4 +1,3 @@
-import { Skia } from '@shopify/react-native-skia';
 import { TEX } from '@core/sky-color.js';
 
 // The sky on the GPU, two passes over the same projection (core/projection.js, inverted per pixel):
@@ -22,7 +21,7 @@ float3 skyAt(float az, float el) {
 float noise(float2 p) { return (fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; }
 `;
 
-const SKY = `${HEAD}
+export const SKY = `${HEAD}
 uniform float3 uSun, uSunColor, uMoon; uniform float uSunR, uSunOn, uMoonR, uLit, uDark;
 half4 main(float2 xy) {
   float3 d = look(xy);
@@ -46,7 +45,7 @@ half4 main(float2 xy) {
 }`;
 
 // Distance bands from far and pale to near and dark, then the trees and roofs of blocked sectors.
-const HILLS = `${HEAD}
+const HEAD_HILLS = `${HEAD}
 uniform shader uNow, uNext; uniform float uBlend, uNight, uDim, uCols; uniform float3 uGround;
 `;
 const top = (s: string) => `float top_${s}(float az, float row) {
@@ -56,11 +55,11 @@ const top = (s: string) => `float top_${s}(float az, float row) {
 `;
 // SkSL takes no shader as an argument, so the lookup is written out for each of the two pictures.
 const codeOf = (s: string) => `float code_${s}(float col, float row) {
-  half4 t = ${s}.eval(float2(mod(col, uCols) + 0.5, row + 0.5));
+  float4 t = float4(${s}.eval(float2(mod(col, uCols) + 0.5, row + 0.5))); // half could not hold the 16 bits
   return (floor(t.r * 255.0 + 0.5) * 256.0 + floor(t.g * 255.0 + 0.5)) / 65535.0 * 180.0 - 90.0;
 }
 `;
-const HILLS_SRC = HILLS + ['uNow', 'uNext'].map((s) => codeOf(s) + top(s)).join('') + `
+export const HILLS = HEAD_HILLS + ['uNow', 'uNext'].map((s) => codeOf(s) + top(s)).join('') + `
 float ridge(float az, float row) { return uBlend <= 0.0 ? top_uNow(az, row) : mix(top_uNow(az, row), top_uNext(az, row), uBlend); }
 half4 main(float2 xy) {
   float3 d = look(xy);
@@ -81,11 +80,3 @@ half4 main(float2 xy) {
   }
   return half4(half4(float4((c.rgb + noise(xy)) * c.a, c.a)));
 }`;
-
-const compile = (name: string, src: string) => {
-  const e = Skia.RuntimeEffect.Make(src);
-  if (!e) throw new Error(`${name} shader did not compile`);
-  return e;
-};
-export const skyEffect = () => compile('sky', SKY);
-export const hillsEffect = () => compile('hills', HILLS_SRC);

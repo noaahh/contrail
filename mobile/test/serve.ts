@@ -1,0 +1,95 @@
+// A made-up Contrail server for the browser build: invented flights over an invented place, hills
+// from a formula, any time of day. Only for looking at screens (test/shots.ts); nothing here is real.
+//   bun test/serve.ts [--port 5391] [--dir dist]
+// GET /test/set?hour=20.6&offline=1&quiet=1&hills=0 changes the scene; the clock starts again.
+import { deflateSync } from 'node:zlib';
+import { along, bearing, distance } from '../../core/geo.js';
+import { createStream } from '../../server/stream.js';
+
+const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
+const PORT = +arg('port', '5391'), ROOT = new URL(`../${arg('dir', 'dist')}`, import.meta.url).pathname;
+export const HOME = { lat: 46.5, lon: 7.5 };
+const FT = 0.3048, KT = 0.514444;
+
+// Each flight in a straight line: at `at` seconds it is `off` metres from home, square to its track.
+type Flight = { hex: string; cs: string; reg: string; t: string; desc: string; alt: number; gs: number; track: number; at: number; off: number; vs?: number; airline?: string; from?: [string, string]; to?: [string, string] };
+const FLIGHTS: Flight[] = [
+  { hex: 'a00001', cs: 'IBE631', reg: 'EC-LRG', t: 'A319', desc: 'AIRBUS A-319', alt: 36000, gs: 440, track: 48, at: 395, off: 6000, airline: 'Iberia', from: ['MAD', 'Madrid'], to: ['ZRH', 'Zurich'] },
+  { hex: 'a00002', cs: 'SWR22Q', reg: 'HB-JCA', t: 'BCS3', desc: 'AIRBUS A-220-300', alt: 33000, gs: 430, track: 300, at: 150, off: -19000, airline: 'Swiss', from: ['ZRH', 'Zurich'], to: ['LIS', 'Lisbon'] },
+  { hex: 'a00003', cs: 'KLM1951', reg: 'PH-BXA', t: 'B738', desc: 'BOEING 737-800', alt: 37000, gs: 450, track: 130, at: 240, off: 26000, airline: 'KLM', from: ['AMS', 'Amsterdam'], to: ['FCO', 'Rome'] },
+  { hex: 'a00004', cs: 'AUA45F', reg: 'OE-LWA', t: 'E195', desc: 'EMBRAER ERJ-190-200', alt: 24000, gs: 390, track: 80, at: 900, off: 9000, vs: 0, airline: 'Austrian', from: ['GVA', 'Geneva'], to: ['VIE', 'Vienna'] },
+  { hex: 'a00005', cs: 'DLH9AB', reg: 'D-AINA', t: 'A20N', desc: 'AIRBUS A-320neo', alt: 38000, gs: 455, track: 190, at: -60, off: 14000, airline: 'Lufthansa', from: ['FRA', 'Frankfurt'], to: ['BCN', 'Barcelona'] },
+  { hex: 'a00006', cs: 'HBKXA', reg: 'HB-KXA', t: 'C172', desc: 'CESSNA 172', alt: 6500, gs: 105, track: 20, at: 60, off: -9000 },
+];
+const scene = { start: 0, hour: 20.633, offline: false, quiet: false, hills: true, away: false };
+let began = Date.now();
+// 20 June: a long evening, so every light has its hour.
+const reset = () => { began = Date.now(); scene.start = Date.UTC(2026, 5, 20) + (scene.hour - 2) * 3600000; };
+reset();
+const now = () => scene.start + Date.now() - began;
+function aircraft() {
+  const t = now(), s = (t - scene.start) / 1000, pos = Math.floor(t / 1000) * 1000;
+  const ac = scene.quiet ? [] : FLIGHTS.map((f) => {
+    const side = along(HOME.lat, HOME.lon, f.track + 90, f.off), p = along(side.lat, side.lon, f.track, f.gs * KT * (s - f.at - (t - pos) / 1000));
+    const end = (x?: [string, string]) => x && { code: x[0], city: x[1], name: x[1], icao: null, lat: 40, lon: 0 };
+    return { hex: f.hex, flight: f.cs, r: f.reg, t: f.t, desc: f.desc, squawk: '1000', lat: p.lat, lon: p.lon, alt_baro: f.alt, alt_geom: f.alt, gs: f.gs, track: f.track, baro_rate: f.vs ?? 0, geom_rate: f.vs ?? 0, pos_at: pos, src: 'test', route: f.from ? { origin: end(f.from), destination: end(f.to), airline: f.airline } : null };
+  });
+  return { now: t, ac, sources: [{ id: 'test', kind: 'readsb', own: true, at: t - 300, error: null, count: ac.length, msgRate: 400 }], airports: [] as unknown[] };
+}
+
+// Hills in rows behind each other round a valley, as Terrarium tiles.
+const height = (lat: number, lon: number) => {
+  const x = (lon - HOME.lon) * 76500, y = (lat - HOME.lat) * 111195, r = Math.hypot(x, y) / 1000, a = Math.atan2(x, y);
+  const rough = Math.sin(x / 2300 + 1.3) * Math.cos(y / 1900) + 0.5 * Math.sin(x / 900 + y / 1100) + 0.25 * Math.sin(x / 410 - y / 330);
+  const rise = Math.max(0, 1 - Math.exp(-Math.max(0, r - 1.5) / 9));
+  return 500 + rise * (700 + 420 * Math.sin(a * 3 + r / 7) + 330 * rough) + 260 * rise * Math.min(1, r / 40) * (1 + Math.sin(a * 5));
+};
+const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc = (b: Buffer) => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+const chunk = (type: string, data: Buffer) => { const b = Buffer.concat([Buffer.from(type), data]), n = Buffer.alloc(4), e = Buffer.alloc(4); n.writeUInt32BE(data.length); e.writeUInt32BE(crc(b)); return Buffer.concat([n, b, e]); };
+function tile(z: number, x: number, y: number) {
+  const N = 256, raw = Buffer.alloc(N * (N * 3 + 1)), n = 2 ** z;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const lon = ((x + (i + 0.5) / N) / n) * 360 - 180, lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + (j + 0.5) / N)) / n))) * 180) / Math.PI;
+    const v = height(lat, lon) + 32768, o = j * (N * 3 + 1) + 1 + i * 3;
+    raw[o] = v >> 8; raw[o + 1] = v & 255; raw[o + 2] = (v % 1) * 256;
+  }
+  const head = Buffer.alloc(13); head.writeUInt32BE(N, 0); head.writeUInt32BE(N, 4); head[8] = 8; head[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw, { level: 1 })), chunk('IEND', Buffer.alloc(0))]);
+}
+
+const sightings = new Map<string, any>();
+let version = 0;
+const stream = createStream({ current: () => { const { airports, ...rest } = aircraft(); return { version: ++version, aircraft: JSON.stringify(rest), airports: JSON.stringify(airports) }; }, minIntervalMs: 1000 } as any) as any;
+setInterval(() => { if (!scene.offline) stream.changed(); }, 1000);
+const server = Bun.serve({
+  port: PORT, hostname: '127.0.0.1', idleTimeout: 0,
+  async fetch(req) {
+    const u = new URL(req.url), p = u.pathname;
+    if (p === '/test/set') {
+      Object.assign(scene, { offline: false, quiet: false, hills: true, hour: 20.633 }, Object.fromEntries([...u.searchParams].map(([k, v]) => [k, k === 'hour' ? +v : k === 'hills' ? v !== '0' : v === '1'])));
+      sightings.clear(); reset();
+      return Response.json(scene);
+    }
+    // Where one flight is in home's sky right now, for the shots that point at it.
+    if (p === '/test/where') { const a = aircraft().ac.find((x) => x.flight === u.searchParams.get('cs'))!, d = distance(HOME, a); return Response.json({ heading: bearing(HOME, a), pitch: (Math.atan2(a.alt_geom * FT - 511 - (d * d) / 14.9e6, d) * 180) / Math.PI }); }
+    if (p.startsWith('/api/') && scene.offline) return new Response(null, { status: 502 });
+    if (p === '/api/config') return Response.json({ location: { ...HOME, alt: null, eyeHeightM: 11 }, radiusNm: 60, nearHomeNm: 15, blocked: [[100, 160, 14]], elevation: { url: `http://127.0.0.1:${PORT}/tiles/{z}/{x}/{y}.png`, maximumLevel: 12, tileSize: 256, datum: 'geoid' }, map: null, timeZone: 'Europe/Zurich', airports: [] });
+    if (p === '/api/stream') return stream.connect(req, new Headers());
+    if (p === '/api/aircraft') return Response.json(aircraft());
+    if (p === '/api/stats') return Response.json({ totals: { today: 12 }, types: [], airlines: [] });
+    if (p === '/api/sightings') return Response.json([...sightings.values()]);
+    if (p.startsWith('/api/sightings/')) {
+      const id = p.split('/')[3];
+      if (req.method === 'PUT') { const e = { ...((await req.json()) as object), id }; sightings.set(id, e); return Response.json(e); }
+      if (p.endsWith('/place')) delete sightings.get(id)?.place; else sightings.delete(id);
+      return new Response(null, { status: 204 });
+    }
+    const m = /^\/tiles\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(p);
+    if (m) return scene.hills ? new Response(tile(+m[1], +m[2], +m[3])) : new Response(null, { status: 500 });
+    if (p.includes('..')) return new Response(null, { status: 404 });
+    const file = Bun.file(p === '/canvaskit.wasm' ? new URL('../node_modules/canvaskit-wasm/bin/full/canvaskit.wasm', import.meta.url).pathname : ROOT + (p === '/' ? '/index.html' : p));
+    return (await file.exists()) ? new Response(file) : new Response(null, { status: 404 });
+  },
+});
+console.log(`fixture on ${server.url}`);

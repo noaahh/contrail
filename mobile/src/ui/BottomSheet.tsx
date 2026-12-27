@@ -1,0 +1,58 @@
+import { useEffect, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import Animated, { useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import { SETTLE } from '../sky/useSky';
+import { Sheet } from './kit';
+import { useTheme } from './theme';
+
+// The sheet that stays over the sky: one short height with a plane or the next pass in it, and a
+// large one. The sky moves with it (cover), and stays touchable above the short height.
+export function BottomSheet({ short, full, large, still, cover, onUp, onDown, children, header, body }: {
+  short: number; full: number; large: boolean; still: boolean; cover: SharedValue<number>;
+  onUp: () => void; onDown: () => void;
+  children: ReactNode;                    // the short sheet
+  header?: ReactNode; body?: ReactNode;   // the large one
+}) {
+  const c = useTheme(), to = large ? full : short;
+  const open = useSharedValue(to), from = useSharedValue(0);
+  useEffect(() => { open.value = still ? to : withTiming(to, SETTLE); }, [to, still]);
+  useAnimatedReaction(() => Math.min(open.value, short), (v) => { cover.value = v; }, [short]);
+  const pan = usePanGesture({
+    activeOffsetY: [-8, 8], failOffsetX: [-20, 20],
+    onActivate: () => { 'worklet'; from.value = open.value; },
+    onUpdate: (e) => {
+      'worklet';
+      // Past the short height on the way down it only gives a little.
+      const v = Math.min(full, from.value - e.translationY);
+      open.value = v < short ? short - (short - v) * 0.4 : v;
+    },
+    onDeactivate: (e) => {
+      'worklet';
+      const flung = Math.abs(e.velocityY) > 500, up = flung ? e.velocityY < 0 : e.translationY < -60, down = flung ? e.velocityY > 0 : e.translationY > 60;
+      if (up && !large) scheduleOnRN(onUp);
+      else if (down) scheduleOnRN(onDown);
+      open.value = withTiming(to, SETTLE); // the new height arrives with the next render
+    },
+  });
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateY: full - open.value }] }));
+  const grabber = <View style={[styles.grabber, { backgroundColor: c.soft }]} accessible={false} />;
+  return (
+    <Animated.View style={[styles.sheet, { height: full + 40, bottom: -40 }, slide]} pointerEvents="box-none">
+      <Sheet style={StyleSheet.absoluteFill} />
+      {large ? (
+        <>
+          <GestureDetector gesture={pan}><View>{grabber}<View style={{ paddingTop: 12, paddingHorizontal: 20 }}>{header}</View></View></GestureDetector>
+          <View style={{ height: full - 68 }}>{body}</View>
+        </>
+      ) : (
+        <GestureDetector gesture={pan}><View style={{ height: full }}>{grabber}{children}</View></GestureDetector>
+      )}
+    </Animated.View>
+  );
+}
+const styles = StyleSheet.create({
+  sheet: { position: 'absolute', left: 0, right: 0, borderTopLeftRadius: 26, borderTopRightRadius: 26, borderCurve: 'continuous', overflow: 'hidden' },
+  grabber: { position: 'absolute', top: 8, alignSelf: 'center', width: 36, height: 5, borderRadius: 2.5, opacity: 0.4 },
+});

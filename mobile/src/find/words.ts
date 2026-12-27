@@ -3,7 +3,7 @@ import { landmarkCue } from '@core/landmarks.js';
 import type { Cue as Said, Plane } from '../passes/cue';
 import { cap, hhmm, inTime, moving, overhead, type Where } from '../passes/words';
 import type { Cue } from './guidance';
-import type { Landmark } from '../app/settings';
+import type { Landmark } from '../state/settings';
 
 // What Find says, from the plane (passes/cue.ts) and the guide. One place, so an override of the
 // table "Time and data rules" always wins over a direction.

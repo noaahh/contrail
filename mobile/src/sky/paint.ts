@@ -40,6 +40,38 @@ export function planeAt(cam: Camera, s: Scene | null, t: number, x: number, y: n
   return best;
 }
 
+// Where Find aims: two arcs about the middle, and an arrow while the plane is further out than that.
+export type Mark = { arrow: number | null; locked: number; alpha: number; ring: boolean }; // arrow: radians clockwise from up
+export function paintMark(c: SkCanvas, cam: Camera, m: Mark) {
+  'worklet';
+  const line = Skia.Paint(), box = Skia.XYWHRect(cam.cx - 34, cam.cy - 34, 68, 68), a = m.alpha;
+  line.setAntiAlias(true); line.setStyle(PaintStyle.Stroke); line.setStrokeCap(StrokeCap.Round);
+  for (const [w, col] of [[3.5, rgba(INK, 0.55 * a)], [1.5, rgba([1, 1 + (AMBER[1] - 1) * m.locked, 1 + (AMBER[2] - 1) * m.locked], a)]] as [number, Float32Array][]) {
+    line.setStrokeWidth(w); line.setColor(col);
+    c.drawArc(box, -62, 124, false, line); c.drawArc(box, 118, 124, false, line);
+  }
+  const dot = Skia.Paint();
+  dot.setAntiAlias(true);
+  dot.setColor(rgba(INK, 0.55 * a)); c.drawCircle(cam.cx, cam.cy, 3, dot);
+  dot.setColor(rgba([1, 1, 1], a)); c.drawCircle(cam.cx, cam.cy, 2, dot);
+  if (m.arrow == null) return;
+  c.save(); c.translate(cam.cx, cam.cy); c.rotate((m.arrow * 180) / Math.PI, 0, 0); c.translate(0, -76);
+  line.setStrokeJoin(StrokeJoin.Round);
+  for (const [w, col] of [[7, rgba(INK, 0.45)], [4, rgba(AMBER, 1)]] as [number, Float32Array][]) {
+    line.setStrokeWidth(w); line.setColor(col);
+    c.drawLine(0, 13, 0, -13, line); c.drawLine(0, -13, -11, -2, line); c.drawLine(0, -13, 11, -2, line);
+  }
+  c.restore();
+}
+
+// Dark behind the status bar, whose clock stays white over a bright sky.
+export function paintShade(c: SkCanvas, cam: Camera) {
+  'worklet';
+  const paint = Skia.Paint();
+  paint.setShader(Skia.Shader.MakeLinearGradient({ x: 0, y: 0 }, { x: 0, y: 110 }, [rgba(INK, 0.5), rgba(INK, 0)], null, TileMode.Clamp));
+  c.drawRect(Skia.XYWHRect(0, 0, cam.width, 110), paint);
+}
+
 function head(cam: Camera): number[] {
   'worklet';
   return [cam.cx, cam.cy, cam.scale, cam.k, cam.f[0], cam.f[1], cam.f[2], cam.r[0], cam.r[1], cam.r[2], cam.u[0], cam.u[1], cam.u[2]];

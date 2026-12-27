@@ -1,14 +1,14 @@
 import { Skia, AlphaType, ColorType, type SkImage } from '@shopify/react-native-skia';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Easing, useDerivedValue, useFrameCallback, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import { Easing, useDerivedValue, useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { TEX } from '@core/sky-color.js';
-import type { Session } from '../app/session';
+import type { Session } from '../state/session';
 import type { Scene } from '../engine/engine';
 import { skyline } from '../engine/horizon';
 import { between, cameraOf, coast, drag, FOV, frameOn, phoneCamera, PITCH, quatOf, slerp, type Camera, type Frame, type Quat, type View } from './camera';
-import { planePath, whereAt, type Backdrop, type Kit, type Ridge } from './paint';
-import { hillsEffect, skyEffect } from './shader';
+import { planePath, whereAt, type Backdrop, type Kit, type Mark, type Ridge } from './paint';
+import { HILLS, SKY } from './shader';
 
 // What the sky shows and where it looks, all in shared values: gestures, coasting, flying to a
 // plane and the phone's own attitude run on the UI thread, and React only hears when a plane is
@@ -19,9 +19,15 @@ const FLY_MS = 450, TAU_MS = 80, IDLE_MS = 100, BLEND_MS = 300;
 const pixels = (bytes: Uint8Array, width: number, height: number): SkImage =>
   Skia.Image.MakeImage({ width, height, alphaType: AlphaType.Opaque, colorType: ColorType.RGBA_8888 }, Skia.Data.fromBytes(bytes), width * 4)!;
 
+const compile = (name: string, src: string) => {
+  const e = Skia.RuntimeEffect.Make(src);
+  if (!e) throw new Error(`${name} shader did not compile`);
+  return e;
+};
+
 export type Sky = ReturnType<typeof useSky>;
 export function useSky(session: Session, size: { width: number; height: number }, o: { top: number; heading: number; still: boolean; lowPower: boolean; onMoved: () => void; onGaze: (dir: number[]) => void }) {
-  const kit = useMemo<Kit | null>(() => { try { return { sky: skyEffect(), hills: hillsEffect(), plane: planePath() }; } catch (e) { console.warn(e); return null; } }, []);
+  const kit = useMemo<Kit | null>(() => { try { return { sky: compile('sky', SKY), hills: compile('hills', HILLS), plane: planePath() }; } catch (e) { console.warn(e); return null; } }, []);
   const scene = useSharedValue<Scene | null>(null), backdrop = useSharedValue<Backdrop | null>(null);
   const ridges = useSharedValue<{ now: Ridge; next: Ridge; since: number } | null>(null);
   const skew = useSharedValue(0);
@@ -33,14 +39,16 @@ export function useSky(session: Session, size: { width: number; height: number }
   const speed = useSharedValue<{ vx: number; vy: number; x: number; y: number; t0: number } | null>(null);
   const busy = useSharedValue(0);                  // fingers on the sky
   const covered = useSharedValue(false);           // under a large sheet or the map: nothing is drawn
+  const finding = useSharedValue(false);           // Find or Identify: the axis is the middle of the screen
   const phone = useSharedValue(false);             // the phone's attitude turns the camera
+  const mark = useSharedValue<Mark | null>(null);  // the reticle
   const attitude = useSharedValue<Quat | null>(null); // the latest true-north attitude, null without one
   const held = useSharedValue<Quat | null>(null);  // smoothed
   const tick = useSharedValue(0);
   const lastDraw = useSharedValue(0), lastGaze = useSharedValue(0);
   const { width, height } = size, { top, still, lowPower } = o;
 
-  const frame = useDerivedValue<Frame>(() => ({ width, height, top: phone.value ? 0 : top, bottom: phone.value ? 0 : cover.value }));
+  const frame = useDerivedValue<Frame>(() => ({ width, height, top: finding.value ? 0 : top, bottom: finding.value ? 0 : cover.value }));
   const cam = useDerivedValue<Camera>(() => (phone.value && held.value ? phoneCamera(held.value, FOV, frame.value) : cameraOf(view.value, frame.value)));
 
   const gaze = useRef(o.onGaze), moved = useRef(o.onMoved);
@@ -107,11 +115,12 @@ export function useSky(session: Session, size: { width: number; height: number }
     fly.value = { from: view.value, to, t0: -1, ms: FLY_MS };
   }, [still]);
 
-  return {
-    kit, scene, backdrop, ridges, skew, view, cover, chosen, following, fly, speed, busy, covered, phone, attitude, held, tick, frame, cam, flyTo, sayMoved,
+  // The same object from one render to the next: worklets and the canvas take it along.
+  return useMemo(() => ({
+    kit, scene, backdrop, ridges, skew, view, cover, chosen, following, fly, speed, busy, covered, finding, phone, mark, attitude, held, tick, frame, cam, flyTo, sayMoved,
     // Show a direction well: a plane just chosen, or where a pass will start.
-    face(az: number, el: number, fov = FOV) { following.value = false; flyTo(frameOn(az, el, { width, height, top, bottom: cover.value }, fov)); },
-    settle(to: number) { cover.value = still ? to : withTiming(to, SETTLE); },
-  };
+    // bottom: what the sheet will cover by then.
+    face(az: number, el: number, bottom: number, follow = false) { flyTo(frameOn(az, el, { width, height, top, bottom }, FOV)); following.value = follow; },
+  }), [kit, flyTo, width, height, top]);
 }
 export type { SharedValue };

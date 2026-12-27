@@ -84,6 +84,8 @@ export function createLocation({ home, now }: { home: Point; now: () => number }
       if (a.status === 'granted') { settings.set({ place: 'auto' }); set(chooseHere(where, home, now(), true), a); } else set(where.place.kind === 'finding' ? newWhere('auto', now(), false) : where, a);
       return a;
     },
+    // True north needs the permission too, whatever place is chosen.
+    async allow(): Promise<Access> { const a = await check(true); if (a.status !== access.status || a.reduced !== access.reduced) settings.get().place === 'home' ? set(where, a) : auto(a); return a; },
     useHome(keep: boolean) { if (keep) settings.set({ place: 'home' }); set(chooseHome(where)); },
     atHome() { set({ ...chooseHome(where), place: { kind: 'home', why: 'fix', approximate: false } }); }, // "I'm at home"
     usePoint: (p: Point) => set(choosePoint(where, p)),

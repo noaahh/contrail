@@ -117,7 +117,7 @@ export function pointing(w: Where, home: Point): 'yes' | 'ask' | 'no' {
   const p = w.place;
   if (p.kind === 'here') return p.approximate || w.fast.on ? 'no' : 'yes';
   if (p.kind !== 'home' || p.approximate) return 'no';
-  return p.why === 'fix' ? 'yes' : knownAway(w, home) ? 'no' : 'ask';
+  return p.why === 'fix' ? 'yes' : !w.fix ? 'ask' : knownAway(w, home) ? 'no' : 'yes';
 }
 // The phone went quiet away from home: its last place stays, but nothing may be guided from it.
 export const lostFix = (w: Where, now: number) => w.mode === 'auto' && w.place.kind === 'here' && !!w.fix && now - Math.max(w.fix.at, w.held) > STALE_MS;

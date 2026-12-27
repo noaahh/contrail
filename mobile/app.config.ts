@@ -9,7 +9,7 @@ const groupIdentifier = env.CONTRAIL_APP_GROUP || `group.${bundleIdentifier}`;
 const extensions = env.CONTRAIL_EXTENSIONS !== '0';
 
 const MOTION = 'Contrail uses motion to follow where you point your phone.';
-const LOCATION = 'Contrail uses your location to find true north. Your sky stays set to home.';
+const LOCATION = 'Contrail uses your position to show nearby planes. Far from home it sends coordinates to your own server while you look.';
 
 const config: ExpoConfig = {
   name: 'Contrail',
@@ -28,22 +28,16 @@ const config: ExpoConfig = {
     infoPlist: {
       NSMotionUsageDescription: MOTION,
       NSLocationWhenInUseUsageDescription: LOCATION,
-      NSLocationDefaultAccuracyReduced: true, // true north needs no precise position
       ITSAppUsesNonExemptEncryption: false,
     },
   },
+  // Only for a preview in Expo Go through EAS Update, which goes by the SDK's version.
+  ...(env.EAS_PROJECT_ID && { runtimeVersion: { policy: 'sdkVersion' as const }, updates: { url: `https://u.expo.dev/${env.EAS_PROJECT_ID}` } }),
   extra: {
     extensions,
     ...(env.EAS_PROJECT_ID && { eas: { projectId: env.EAS_PROJECT_ID } }),
   },
   plugins: [
-    ['expo-font', {
-      fonts: [
-        'node_modules/@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf',
-        'node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf',
-        'node_modules/@expo-google-fonts/space-grotesk/600SemiBold/SpaceGrotesk_600SemiBold.ttf',
-      ],
-    }],
     ['expo-location', {
       locationWhenInUsePermission: LOCATION,
       locationAlwaysPermission: false,

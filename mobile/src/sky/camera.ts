@@ -16,6 +16,12 @@ const RAD = Math.PI / 180;
 export const clamp = (v: number, lo: number, hi: number) => { 'worklet'; return Math.min(hi, Math.max(lo, v)); };
 const wrap360 = (d: number) => { 'worklet'; return ((d % 360) + 360) % 360; };
 
+function lens(fov: number) {
+  'worklet';
+  const t = clamp((fov - 40) / 60, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
 // The lens bends by the field alone, so it does not change while the sheet moves. The field spans
 // the whole height, and the axis goes through the middle of what the sheet leaves free.
 export function cameraOf(v: View, frame: Frame): Camera {
@@ -25,11 +31,6 @@ export function cameraOf(v: View, frame: Frame): Camera {
   cam.fov = v.fov;
   cam.scale = frame.height / 2 / radius((v.fov / 2) * RAD, k);
   return cam;
-}
-function lens(fov: number) {
-  'worklet';
-  const t = clamp((fov - 40) / 60, 0, 1);
-  return t * t * (3 - 2 * t);
 }
 
 // The camera a phone is: along its back, rolled as it is held. q turns the phone's axes into
