@@ -55,6 +55,17 @@ in
         override the location in `settings`.
       '';
     };
+
+    apnsKeyFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      example = "/run/secrets/contrail-apns.p8";
+      description = ''
+        The Apple push key (.p8) for alerts on the phone app, handed to the
+        service as a systemd credential, so only root needs to read it. The
+        other values go in `settings.apns`: keyId, teamId and bundleId.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -69,10 +80,14 @@ in
         DATA_DIR = "/var/lib/contrail";
         PLANE_GAZING_CONFIG = settingsFile;
         HOME = "/var/lib/contrail";
+      }
+      // lib.optionalAttrs (cfg.apnsKeyFile != null) {
+        APNS_KEY_FILE = "%d/apns.p8"; # the credentials directory
       };
       serviceConfig = {
         ExecStart = lib.getExe cfg.package;
         EnvironmentFile = lib.mkIf (cfg.environmentFile != null) cfg.environmentFile;
+        LoadCredential = lib.mkIf (cfg.apnsKeyFile != null) "apns.p8:${cfg.apnsKeyFile}";
         Restart = "on-failure";
         RestartSec = 5;
         DynamicUser = true;

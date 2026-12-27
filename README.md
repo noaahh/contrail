@@ -63,6 +63,7 @@ Everything lives in `config.json`. Only the location is required.
 | `map` | Map style, or `null` for no streets | OpenFreeMap |
 | `upperAir` | Enable the estimated contrail outlook for home | `false` |
 | `history` | What counts as a pass over you and how long passes are kept | 8 km, kept forever |
+| `apns` | Push key for alerts on the phone app, see below | none |
 
 With `"upperAir": true`, the server requests pressure-level weather from [Open-Meteo](https://open-meteo.com/) for the home coordinates rounded to a 0.25° grid. It never uses the phone's location for this request. A compatible self-hosted forecast endpoint can be configured with `"upperAir": { "url": "https://weather.example/v1/forecast" }`. The estimate assumes humidity relative to liquid water and typical engine efficiency. Actual trails can differ.
 
@@ -89,6 +90,29 @@ Out of the box the planes come from [adsb.lol](https://adsb.lol). If you run an 
 ]
 ```
 
+## Alerts on the phone
+
+A phone app can ask the server for push alerts before a plane comes over home. They are off until the server has a push key from a paid Apple developer account, and nothing else changes without one. `pushAlerts` in `GET /api/config` says which it is.
+
+```json
+"apns": { "keyFile": "/run/secrets/contrail-apns.p8", "keyId": "ABCDE12345", "teamId": "ABCDE12345", "bundleId": "ch.example.contrail" }
+```
+
+`APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_BUNDLE_ID` do the same from the environment. Keep the key out of the repository.
+
+An alert goes out about four minutes before the plane comes into view, once per pass and phone, and never for a plane that is turning. Each phone sets its own minimum elevation, lead time, quiet hours, aircraft types and most alerts per hour. While a phone wants alerts and is outside its quiet hours, home stays watched as if a browser were open, at the usual polling rate. Alerts go through Apple's servers and name the flight and where to look.
+
+| Request | What it does |
+|---|---|
+| `GET /api/passes` | The passes predicted over home, by the same rules as the web app |
+| `PUT /api/devices/:id` | Registers a phone or changes its settings |
+| `DELETE /api/devices/:id` | Forgets it |
+| `PUT /api/devices/:id/activities/:passId` | Hands in the update token of a Live Activity |
+
+Like the rest of the API these have no login. Anyone who can reach the server can register a phone and get its alerts, so keep it on your own network or tailnet. Push tokens are stored in the data directory and never sent back or logged.
+
+For these predictions the server works out home's horizon itself, once, from about 25 elevation tiles, the first time it is needed. It keeps it as `horizon.json` in the data directory.
+
 ## NixOS
 
 The flake ships the package and a module:
@@ -102,11 +126,11 @@ services.contrail = {
 };
 ```
 
-It listens on `127.0.0.1:8730` for a reverse proxy. `environmentFile` takes `HOME_LAT` and `HOME_LON` if your location should stay out of the Nix store.
+It listens on `127.0.0.1:8730` for a reverse proxy. `environmentFile` takes `HOME_LAT` and `HOME_LON` if your location should stay out of the Nix store. `apnsKeyFile` takes the path of the push key as a string, and the service gets it as a systemd credential.
 
 ## Develop
 
-`bun run dev` for the dev server, `bun test` for the tests. Every setting is in `config.example.json`.
+`bun run dev` for the dev server, `bun run test` for the tests. `core/` holds what the web app, the server and a phone app share, as plain modules that touch no browser API. `src/` is the web app and `server/` the server. Every setting is in `config.example.json`.
 
 ## Credits
 
