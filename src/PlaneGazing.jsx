@@ -3,6 +3,7 @@ import App from './App.jsx';
 import { setSetting, store } from './store.js';
 import { readConfig, readFlight, watchAircraft } from './api.js';
 import { startScene } from './scene.js';
+import { push } from './push.js';
 import { locate, nextDevicePlace, sceneKey, standing } from './place.js';
 import { anySignal } from '../core/signal.js';
 import './index.css';
@@ -57,6 +58,7 @@ export default function PlaneGazing() {
       if (controller.signal.aborted) return;
       config = c;
       store.set({ exampleLocation: !!c.exampleLocation });
+      push.start(c.push);
       start();
       const unsubscribe = store.subscribe(() => { if (!controller.signal.aborted) start(); });
       document.addEventListener('visibilitychange', relocate);
