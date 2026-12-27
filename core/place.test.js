@@ -18,10 +18,6 @@ test('the web app and the phone stand in the same place', () => {
   for (const c of [config, { ...config, nearHomeNm: undefined }]) for (const p of places) for (const eye of [null, 1.7, 'tall', 900]) {
     const a = core.standing(c, p, eye), b = web.standing(c, p, eye);
     expect(a).toEqual(b);
-    expect(core.sceneKey(a)).toBe(web.sceneKey(b));
   }
-  const old = { kind: 'device', lat: 46.5, lon: 7.5 };
-  for (const o of [null, old]) for (const fix of [{ lat: 46.6, lon: 7.5, accuracy: 900 }, { lat: 46.5003, lon: 7.5, accuracy: 20 }, { lat: 46.6, lon: 7.5, accuracy: 20 }]) {
-    expect(core.nextDevicePlace(o, fix, 5)).toEqual(web.nextDevicePlace(o, fix, 5));
-  }
+  for (const s of ['46.5, 7.5', '46.5 N 7.5 W', 'https://maps.example/@46.5,7.5,12z', '#lat=46.5&lon=7.5', '999, 0', 'home', '']) expect(core.parseCoords(s)).toEqual(web.parseCoords(s));
 });

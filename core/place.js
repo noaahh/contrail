@@ -7,8 +7,6 @@
 const R = 6371000, RAD = Math.PI / 180, NM = 1852;
 
 export const AT_HOME_M = 100;      // closer than this is home: its height, blocked sky and history
-export const MOVED_M = 100;        // a new position is taken only past this, so the horizon isn't rebuilt on jitter
-export const GOOD_ACCURACY_M = 200; // a position less sure than this is shown as approximate and not used on its own
 
 // Great-circle distance in metres: places can be a continent apart.
 export function distance(a, b) {
@@ -43,13 +41,17 @@ export function standing(config, place, eyeHeightM = null) {
 
 const round = (v) => Math.round(v * 1e5) / 1e5; // about a metre: enough, and the URL stays short
 
-// What changes the scene: it is started again when this does.
-export const sceneKey = (c) => [c.location.lat, c.location.lon, c.location.eyeHeightM, c.query?.lat ?? ''].join('|');
-
-// A fresh fix for a device that follows its own position: the place to keep, or null to keep the
-// old one (not sure enough, or not moved far enough to be worth a new horizon).
-export function nextDevicePlace(old, fix, now = Date.now()) {
-  if (fix.accuracy > GOOD_ACCURACY_M) return null;
-  if (old && distance(old, fix) < Math.max(MOVED_M, fix.accuracy)) return null;
-  return { kind: 'device', lat: round(fix.lat), lon: round(fix.lon), accuracy: fix.accuracy, at: now };
+// "47.3779, 8.5403", "47.3779 8.5403", "47.3779° N, 8.5403° E", "-33.86,151.21", or a link with
+// "@lat,lon" (Google Maps) or "lat=..&lon=.." (OpenStreetMap). { lat, lon } or null.
+export function parseCoords(text) {
+  const s = String(text ?? '').trim();
+  const at = s.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+  if (at) return valid(+at[1], +at[2]);
+  const q = s.match(/[?&#]mlat=(-?[\d.]+)&mlon=(-?[\d.]+)/) ?? s.match(/[?&#](?:lat|mlat)=(-?[\d.]+)&(?:lon|lng|mlon)=(-?[\d.]+)/);
+  if (q) return valid(+q[1], +q[2]);
+  const m = s.match(/^(-?\d+(?:\.\d+)?)\s*°?\s*([NSns])?\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*°?\s*([EWew])?$/);
+  if (!m) return null;
+  const lat = +m[1] * (/s/i.test(m[2] ?? '') ? -1 : 1), lon = +m[3] * (/w/i.test(m[4] ?? '') ? -1 : 1);
+  return valid(lat, lon);
 }
+const valid = (lat, lon) => (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null);
