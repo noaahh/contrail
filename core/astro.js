@@ -137,7 +137,7 @@ export function moonPosition(ms, lat, lon) {
 }
 
 // --- stars ------------------------------------------------------------------------------------
-// src/assets/stars.bin, written by scripts/build-stars.js from the Yale Bright Star Catalogue:
+// core/assets/stars.bin, written by scripts/build-stars.js from the Yale Bright Star Catalogue:
 // 'STR1', uint32 count, then per star uint16 RA (of 24 h), int16 Dec (of 90°), uint8 (V + 2) * 20,
 // int8 (B - V) * 50. Returns J2000 unit vectors, magnitudes and colour indices.
 export function parseStars(buffer) {

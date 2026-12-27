@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
-import { passStory } from '../tonight.js';
+import { passStory } from '../../core/tonight.js';
 import { Button, Eyebrow } from './bits.jsx';
 
 // One recorded pass, told from what the server kept when it happened. It stays as it was whether

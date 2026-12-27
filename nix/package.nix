@@ -1,5 +1,5 @@
 # The built web app and the server that serves it, run by Bun. The server has
-# no npm dependencies of its own (it shares a few modules with src/);
+# no npm dependencies of its own (it shares core/ with the front end);
 # node_modules is only needed to build the
 # front end.
 {
@@ -64,6 +64,7 @@ stdenv.mkDerivation {
       (root + "/vite.config.js")
       (root + "/index.html")
       (root + "/public")
+      (root + "/core")
       (root + "/src")
       (root + "/server")
       (root + "/config.example.json")
@@ -89,7 +90,7 @@ stdenv.mkDerivation {
   installPhase = ''
     runHook preInstall
     mkdir -p $out/share/contrail $out/bin
-    cp -R dist server src config.example.json package.json $out/share/contrail/
+    cp -R dist server core config.example.json package.json $out/share/contrail/
     makeWrapper ${lib.getExe bun} $out/bin/contrail \
       --add-flags "$out/share/contrail/server/index.js"
     runHook postInstall

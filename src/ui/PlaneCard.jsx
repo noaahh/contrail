@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Check, Compass, Crosshair, History, Star, X } from 'lucide-react';
 import { actions, store } from '../store.js';
-import { dataLine, planeSentence } from '../words.js';
-import { typeNames } from '../names.js';
+import { dataLine, planeSentence } from '../../core/words.js';
+import { typeNames } from '../../core/names.js';
 import { useProfile, useStore } from './hooks.js';
 import { Button, Eyebrow, cx } from './bits.jsx';
 

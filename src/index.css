@@ -18,7 +18,7 @@
 }
 
 :root {
-  /* Night, for the first paint; src/theme.js sets the palette for the hour (day, golden, dusk, night). */
+  /* Night, for the first paint; core/theme.js sets the palette for the hour (day, golden, dusk, night). */
   --card: rgb(10 14 24 / 0.84);
   --panel: rgb(10 14 24 / 0.95);
   --sheet: rgb(12 16 27 / 1);

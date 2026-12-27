@@ -1,12 +1,12 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LocateFixed, Sun } from 'lucide-react';
 import { actions, store } from '../store.js';
-import { countdown, lookFor, nextSentence, nextTitle, passWhere } from '../words.js';
+import { countdown, lookFor, nextSentence, nextTitle, passWhere } from '../../core/words.js';
 import { conditions } from '../conditions.js';
 import { skyNow } from '../clock.js';
-import { pointerWords } from '../view.js';
-import { isRare } from '../collection.js';
-import { recommend, rowsAfter } from '../recommend.js';
+import { pointerWords } from '../../core/view.js';
+import { isRare } from '../../core/collection.js';
+import { recommend, rowsAfter } from '../../core/recommend.js';
 import { stats, useStore } from './hooks.js';
 import { Button, Eyebrow, cx } from './bits.jsx';
 

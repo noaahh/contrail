@@ -3,7 +3,7 @@ import { Footprints } from 'lucide-react';
 import { actions, setSetting, store } from '../store.js';
 import { APP_NAME, DESCRIPTION, TAGLINE } from '../brand.js';
 import { conditionsSummary } from '../conditions.js';
-import { placeName } from '../names.js';
+import { placeName } from '../../core/names.js';
 import { compassPossible } from '../orientation.js';
 import { touch, useStore } from './hooks.js';
 import { Button, Eyebrow, cx } from './bits.jsx';

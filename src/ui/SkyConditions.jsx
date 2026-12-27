@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { apiUrl } from '../api.js';
-import { timeoutSignal } from '../signal.js';
-import { contrailOutlook, eveningLight } from '../sky-conditions.js';
+import { apiUrl } from '../../core/api.js';
+import { timeoutSignal } from '../../core/signal.js';
+import { contrailOutlook, eveningLight } from '../../core/sky-conditions.js';
 import { skyNow } from '../clock.js';
 import { useStore } from './hooks.js';
 import { Eyebrow, cx } from './bits.jsx';

@@ -1,7 +1,7 @@
 // Why the traffic is where it is, in a sentence: which way the nearest airport lands and the
 // wind behind it. airports: the server's runway and weather summary (server/airports.js).
-import { direction } from './words.js';
-import { placeName } from './names.js';
+import { direction } from '../core/words.js';
+import { placeName } from '../core/names.js';
 
 const strength = (kt) => (kt < 8 ? 'light' : kt < 16 ? 'moderate' : kt < 25 ? 'strong' : 'stormy');
 

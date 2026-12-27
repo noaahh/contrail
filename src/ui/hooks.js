@@ -1,7 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { store } from '../store.js';
 import { deleteSighting, importSeen, putSighting, readProfile, readSightings, readStats } from '../api.js';
-import { createLogbook, logCache } from '../sightings.js';
+import { createLogbook } from '../../core/sightings.js';
+import { logCache } from '../log-cache.js';
 
 // One slice of the store. A component re-renders only when its slice changes; the store keeps
 // unchanged parts identical between snapshots (store.js share()).
@@ -29,7 +30,7 @@ function shared(load, everyMs) {
 export const stats = shared(readStats, 5 * 60000);
 
 // The logbook: every sighting, kept by the server (/api/sightings), with a copy and the marks
-// not yet sent in localStorage, so it opens and takes marks offline (src/sightings.js).
+// not yet sent in localStorage, so it opens and takes marks offline (core/sightings.js).
 // A logbook from before sightings, in localStorage, is sent to the server once.
 const LOG_KEY = 'plane-gazing:seen', IMPORTED_KEY = 'plane-gazing:seen-imported', BOOK_KEY = 'plane-gazing:logbook';
 const logbook = createLogbook({

@@ -1,7 +1,7 @@
 // The phone's compass: where the back of the phone points, as a heading and pitch in degrees.
 // Used by the sky view (scene.js, "Phone compass" setting) and by Outside mode.
-import { direction, height, norm } from './words.js';
-import { wrap180 } from './view.js';
+import { direction, height, norm } from '../core/words.js';
+import { wrap180 } from '../core/view.js';
 
 const RAD = Math.PI / 180;
 

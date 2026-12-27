@@ -16,7 +16,7 @@ import { createView, ENRICH_MS } from './view.js';
 import { createVisits, placeOf } from './visits.js';
 import { createPlaces, parseCodes } from './places.js';
 import { createUpperAir, upperAirOptions, upperAirRoute } from './upper-air.js';
-import { newId } from '../src/sightings.js';
+import { newId } from '../core/sightings.js';
 
 const DETAILS_PRIO_M = 20000; // aircraft details queue behind the routes of planes this much closer
 const BACKFILL_MS = 12 * 3600000;
@@ -212,7 +212,7 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
       today: db.countDay(dayOf(Date.now())),
     })],
     ['GET', /^\/api\/stats$/, (req, headers) => json(req, headers, stats())],
-    // The logbook: every sighting, newest first. PUT is idempotent (src/sightings.js): the same id,
+    // The logbook: every sighting, newest first. PUT is idempotent (core/sightings.js): the same id,
     // or another mark of the same encounter, answers with the sighting already kept.
     ['GET', /^\/api\/sightings$/, (req, headers) => json(req, headers, db.sightings.list())],
     ['PUT', /^\/api\/sightings\/([^/]+)$/, async (req, headers, [, id]) => {

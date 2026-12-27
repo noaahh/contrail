@@ -2,8 +2,9 @@
 // same place, eye height and source, else built in a worker (horizon-worker.js) and kept, the last
 // few places at once so going between home and elsewhere does not build them again. It is derived
 // from your location, so it stays in the browser, never in the app's files.
-import { buildHorizon } from './horizon-build.js';
-import { decodeHorizon, encodeHorizon, flatHorizon } from './horizon.js';
+import { buildHorizon } from '../core/horizon-build.js';
+import { decodeHorizon, encodeHorizon, flatHorizon } from '../core/horizon.js';
+import { decodeTile } from './decode-tile.js';
 
 const KEY = 'plane-gazing:horizon', VERSION = 3, KEEP = 4;
 
@@ -62,6 +63,6 @@ function inWorker(msg, signal) {
 }
 
 async function onMain(msg) {
-  const r = await buildHorizon(msg);
+  const r = await buildHorizon(msg, { decode: decodeTile });
   return { ground: r.ground, horizon: encodeHorizon(r.horizon) };
 }

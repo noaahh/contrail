@@ -1,4 +1,4 @@
-import { mostlyFrom, skyXY } from '../tonight.js';
+import { mostlyFrom, skyXY } from '../../core/tonight.js';
 
 const R = 100; // the horizon, in SVG units; rings at 30° and 60° up
 const LABELS = [['N', 0], ['E', 90], ['S', 180], ['W', 270]];

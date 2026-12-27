@@ -4,7 +4,7 @@ import { setSetting, store } from './store.js';
 import { readConfig, readFlight, watchAircraft } from './api.js';
 import { startScene } from './scene.js';
 import { locate, nextDevicePlace, sceneKey, standing } from './place.js';
-import { anySignal } from './signal.js';
+import { anySignal } from '../core/signal.js';
 import './index.css';
 
 // Owns one scene per mount. React StrictMode and Fast Refresh remount it, so the abort

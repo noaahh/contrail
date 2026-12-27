@@ -1,28 +1,29 @@
-import { closestApproach, routeProgress, visible } from './predict.js';
-import { viewingWindow, keepPass } from './windows.js';
+import { closestApproach, routeProgress, visible } from '../core/predict.js';
+import { viewingWindow, keepPass } from '../core/windows.js';
 import { store, actions, setSetting } from './store.js';
 import { attachLookControls } from './look-controls.js';
-import { loadGeoid, NO_GEOID } from './geoid.js';
-import { angularSpeed, renderInterval } from './cadence.js';
-import { placeLabel, strongSet, wantsDot, wantsLabel, DOT_M, FADE_M, FAR_M } from './labels.js';
-import { addFix, createTrail } from './trail.js';
-import { edgePointer, framePitch, homeHorizonRow, offDefault, pitchForHorizon } from './view.js';
+import { NO_GEOID } from '../core/geoid.js';
+import { loadGeoid } from './geoid-load.js';
+import { angularSpeed, renderInterval } from '../core/cadence.js';
+import { placeLabel, strongSet, wantsDot, wantsLabel, DOT_M, FADE_M, FAR_M } from '../core/labels.js';
+import { addFix, createTrail } from '../core/trail.js';
+import { edgePointer, framePitch, homeHorizonRow, offDefault, pitchForHorizon } from '../core/view.js';
 import { askCompass, watchCompass } from './orientation.js';
-import { aircraftName, countdown, norm } from './words.js';
+import { aircraftName, countdown, norm } from '../core/words.js';
 import { skyNow } from './clock.js';
-import { sunlitAbove, sunPosition } from './sun.js';
-import { phaseOf } from './theme.js';
+import { sunlitAbove, sunPosition } from '../core/sun.js';
+import { phaseOf } from '../core/theme.js';
 import { initial as ambientInitial, input as ambientInput, tick as ambientTick, TURN_MS } from './ambient.js';
-import { azOf, createCamera, dirOf, elOf, onScreen, project, pxPerDeg, unproject } from './projection.js';
-import { createFrame } from './geo.js';
-import { flatHorizon, hiddenBy, refractionLift, skylineAt } from './horizon.js';
+import { azOf, createCamera, dirOf, elOf, onScreen, project, pxPerDeg, unproject } from '../core/projection.js';
+import { createFrame } from '../core/geo.js';
+import { flatHorizon, hiddenBy, refractionLift, skylineAt } from '../core/horizon.js';
 import { loadHorizon } from './horizon-load.js';
-import { limitingMagnitude, moonPosition, parseStars, refract, starMatrix } from './astro.js';
-import { mix, prepare, skyColor, skyTexture, css } from './sky-color.js';
+import { limitingMagnitude, moonPosition, parseStars, refract, starMatrix } from '../core/astro.js';
+import { mix, prepare, skyColor, skyTexture, css } from '../core/sky-color.js';
 import { createSkyGL } from './sky-gl.js';
 import * as draw from './sky-draw.js';
 
-const STARS_URL = new URL('./assets/stars.bin', import.meta.url);
+const STARS_URL = new URL('../core/assets/stars.bin', import.meta.url);
 
 // The sky from where you stand, drawn: the sky's colours and stars on the GPU (sky-gl.js), the
 // hills, moon and compass on a 2D canvas redrawn only when the view moves, and the planes on a
@@ -806,7 +807,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
     const leg = (r) => (r && r !== 'error' && r.origin ? `${code(r.origin)} → ${code(r.destination)}` : null);
     const latLon = (a) => ({ lat: a.lat, lon: a.lon });
 
-    // Each snapshot from watchAircraft (src/api.js): the server's event stream, or polling.
+    // Each snapshot from watchAircraft (core/api.js): the server's event stream, or polling.
     function poll(next) {
       if (disposed) return;
       feed = next;

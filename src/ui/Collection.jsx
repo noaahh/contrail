@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Star } from 'lucide-react';
-import { apiUrl } from '../api.js';
-import { timeoutSignal } from '../signal.js';
-import { collection, destinations, fit, journal, legCodes, weekLine } from '../collection.js';
+import { apiUrl } from '../../core/api.js';
+import { timeoutSignal } from '../../core/signal.js';
+import { collection, destinations, fit, journal, legCodes, weekLine } from '../../core/collection.js';
 import { stats } from './hooks.js';
 import { Eyebrow } from './bits.jsx';
 import { Panel } from './Panel.jsx';

@@ -136,7 +136,7 @@ export function validateConfig(raw, where = 'config', warnings = []) {
   return c;
 }
 
-// Which heights an elevation source has: 'geoid' (above sea level, EGM2008; src/geoid.js adds the
+// Which heights an elevation source has: 'geoid' (above sea level, EGM2008; core/geoid.js adds the
 // difference) or 'ellipsoid' (WGS84, what ADS-B alt_geom is).
 const DATUMS = ['ellipsoid', 'geoid'];
 

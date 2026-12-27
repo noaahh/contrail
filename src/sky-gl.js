@@ -3,7 +3,7 @@
 // disc, and the stars as points. A few hundred bytes of shader instead of a 3D engine; it draws
 // only when the view or the sky changed. Returns null without WebGL (sky-view.js then paints a
 // plain gradient).
-import { TEX } from './sky-color.js';
+import { TEX } from '../core/sky-color.js';
 
 const VS_QUAD = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }';
 

@@ -2,10 +2,10 @@
 // along the horizon, and the planes with their contrails, lights, labels and the selected plane's
 // way ahead. Everything is placed with the camera from projection.js, so it sits at its true
 // bearing and elevation. Plain functions of (ctx, cam, ...); the scene decides when to call them.
-import { dirOf, project, unproject, azOf, pxPerDeg } from './projection.js';
-import { bandAt, NONE } from './horizon.js';
-import { css, mix, skyColor } from './sky-color.js';
-import { nearField } from './near-field.js';
+import { dirOf, project, unproject, azOf, pxPerDeg } from '../core/projection.js';
+import { bandAt, NONE } from '../core/horizon.js';
+import { css, mix, skyColor } from '../core/sky-color.js';
+import { nearField } from '../core/near-field.js';
 
 const RAD = Math.PI / 180;
 export const AMBER = '#ffc46b', INK = '#f3f5f9', CARD = 'rgba(10, 14, 24, 0.8)';

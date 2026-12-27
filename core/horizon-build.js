@@ -1,15 +1,15 @@
-// Builds the horizon of one place from elevation tiles (src/horizon.js does the maths). Runs in
-// horizon-worker.js, or on the main thread where workers cannot decode images. Three rings of
+// Builds the horizon of one place from elevation tiles (horizon.js does the maths), in the browser's
+// worker (src/horizon-load.js) and on the server (server/horizon.js). Three rings of
 // tiles, coarser further out: about 25 tiles (5 MB with Mapterhorn) once per place.
 import { computeHorizon, MAX_M } from './horizon.js';
-import { createSampler, decodeTile, tileUrl, tilesAround } from './elevation.js';
+import { createSampler, tileUrl, tilesAround } from './elevation.js';
 
 // source: config `elevation`. ground: metres above the source's datum to use instead of the tiles
 // (config location.alt), or null. Resolves { ground, horizon, tiles, failed }; rejects when there
 // is no elevation data at home.
-// rings: [level, radius m], finest first.
+// decode: image bytes => { heights, size }. rings: [level, radius m], finest first.
 export const RINGS = [[12, 6000], [9, 55000], [7, MAX_M + 5000]];
-export async function buildHorizon({ lat, lon, eyeHeightM, ground = null, source }, { fetchFn = fetch, decode = decodeTile, concurrency = 6, rings: want = RINGS } = {}) {
+export async function buildHorizon({ lat, lon, eyeHeightM, ground = null, source }, { decode, fetchFn = fetch, concurrency = 6, rings: want = RINGS } = {}) {
   const rings = want.map(([z, r]) => [Math.min(z, source.maximumLevel), r]);
   const seen = new Set(), list = [];
   for (const [z, r] of rings) for (const t of tilesAround(lat, lon, r, z)) {

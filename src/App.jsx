@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Drawer } from 'vaul';
 import { BookOpen, History, Menu as MenuIcon } from 'lucide-react';
 import { actions, store } from './store.js';
-import { themeVars } from './theme.js';
+import { themeVars } from '../core/theme.js';
 import { useLog, useOccupied, useStore, useWide } from './ui/hooks.js';
 import { Button, cx } from './ui/bits.jsx';
 import { AmbientNote, ConditionsPill, Fatal, HorizonNote, MapBack, MapCredits, MapNote, NextCard, Pointers, Recentre } from './ui/Sky.jsx';

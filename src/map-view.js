@@ -4,7 +4,7 @@
 // the scene's 2D canvas on top, the same way whether the basemap loaded or not: offline, or when
 // tiles or WebGL fail, the map is that overlay on a plain background with a note.
 // Loaded the first time the map is opened, MapLibre after that, so the sky does not pay for it.
-import { along } from './geo.js';
+import { along } from '../core/geo.js';
 import { fromScreen, metresPerPx, rings, ringLabel, toScreen, zoomAbout, zoomFor } from './mercator.js';
 import { AMBER, INK, SMALL_FONT, drawLabel } from './sky-draw.js';
 import { store } from './store.js';

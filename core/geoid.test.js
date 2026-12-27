@@ -1,8 +1,8 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { createGeoid, GEOID_URL, loadGeoid, parseGeoid } from './geoid.js';
+import { createGeoid, parseGeoid } from './geoid.js';
 
-const file = () => Bun.file(GEOID_URL).bytes();
+const file = () => Bun.file(new URL('./assets/egm2008-30min.bin', import.meta.url)).bytes();
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b}`);
 
 // EGM2008 undulations from GeographicLib's GeoidEval (egm2008-1 grid, i.e. 1' resolution), queried
@@ -26,16 +26,6 @@ const REFERENCE = [
 test('the shipped EGM2008 grid matches published undulations within 0.5 m', async () => {
   const geoid = parseGeoid(Bun.gunzipSync(await file()));
   for (const [name, lat, lon, n] of REFERENCE) near(geoid.undulation(lat, lon), n, 0.5, name);
-});
-
-test('loadGeoid unpacks the gzip file, or takes it already unpacked', async () => {
-  const bytes = await file();
-  const answer = (b) => async () => new Response(b);
-  const zipped = await loadGeoid('x', answer(bytes));
-  const plain = await loadGeoid('x', answer(Bun.gunzipSync(bytes)));
-  for (const g of [zipped, plain]) near(g.undulation(47.3779, 8.5403), 47.7159, 0.5, 'Zurich');
-  await assert.rejects(loadGeoid('x', async () => new Response(null, { status: 404 })), /404/);
-  await assert.rejects(loadGeoid('x', answer(new Uint8Array(10))), /not a geoid grid/);
 });
 
 test('bilinear between nodes, wrapping at 180 degrees, clamped at the poles', () => {

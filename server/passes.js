@@ -4,7 +4,7 @@
 // 10 s public feed still finds the closest point), not a prediction. It is written once the
 // aircraft has left (beyond passKm plus a margin) or gone quiet, if it was visible from home at
 // its closest: at least minElevDeg up and not behind a blocked sector, as "Next overhead" decides.
-import { visible } from '../src/predict.js';
+import { visible } from '../core/predict.js';
 
 const R = 6371000, RAD = Math.PI / 180, FT = 0.3048;
 const MARGIN_M = 1000; // hysteresis: wobbling around the edge of the circle is not a new pass

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { loadHorizon } from './horizon-load.js';
-import { encodeHorizon, flatHorizon } from './horizon.js';
+import { encodeHorizon, flatHorizon } from '../core/horizon.js';
 
 const KEY = 'plane-gazing:horizon';
 const geoid = { undulation: () => 0 };

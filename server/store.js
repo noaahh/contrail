@@ -3,7 +3,7 @@
 // Days and hours are the server's local time (set TZ if the machine runs on UTC).
 import { openDb } from './db.js';
 import { QUIET_MS } from './passes.js';
-import { ENCOUNTER_MS, sameEncounter, sightingOf } from '../src/sightings.js';
+import { ENCOUNTER_MS, sameEncounter, sightingOf } from '../core/sightings.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 export const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -116,7 +116,7 @@ export function openStore(dataDir) {
     }));
   }
 
-  // --- the logbook: one row per sighting, many per aircraft (src/sightings.js) ---
+  // --- the logbook: one row per sighting, many per aircraft (core/sightings.js) ---
   const COLS = ['id', 'hex', 'at', 'callsign', 'registration', 'type', 'aircraft', 'airline', 'origin', 'destination', 'origin_city', 'destination_city', 'leg'];
   const SIGHTING = `id, hex, at, callsign, registration, type, aircraft, airline, origin, destination,
     origin_city AS originCity, destination_city AS destinationCity, leg`;

@@ -33,7 +33,7 @@ test('text keeps 4.5:1 contrast in every phase, over a bright or a dark sky', ()
 });
 
 test('the first paint (index.css) matches the night palette', () => {
-  const css = readFileSync(new URL('./index.css', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
   const root = css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {')));
   for (const [k, v] of Object.entries(themeVars('night'))) assert.ok(root.includes(`${k}: ${v};`), `${k}: ${v}`);
 });

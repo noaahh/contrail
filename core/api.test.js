@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
-import { apiUrl, watchAircraft } from './api.js';
+import { apiUrl, createApi } from './api.js';
+
+const { watchAircraft } = createApi();
 
 test('defaults to the same-origin server', () => {
   expect(apiUrl('/api/aircraft')).toBe('/api/aircraft');
