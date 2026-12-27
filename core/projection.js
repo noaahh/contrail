@@ -42,9 +42,10 @@ export function createCamera(view) {
 }
 
 // ENU direction (any length) -> screen. out: { x, y, z: cosine to the view axis, ok: drawable }.
+// cam.r[2] is 0 for a level camera; the phone app rolls its camera with the phone.
 export function project(cam, x, y, z, out = {}) {
   const n = Math.hypot(x, y, z) || 1;
-  const cx = (x * cam.r[0] + y * cam.r[1]) / n;
+  const cx = (x * cam.r[0] + y * cam.r[1] + z * cam.r[2]) / n;
   const cy = (x * cam.u[0] + y * cam.u[1] + z * cam.u[2]) / n;
   const cz = (x * cam.f[0] + y * cam.f[1] + z * cam.f[2]) / n;
   const d = cz + cam.k, s = (1 + cam.k) * cam.scale / d;

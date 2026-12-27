@@ -70,3 +70,12 @@ test('lens and radius', () => {
   const d = dirOf(135, 20);
   close(azOf(d[0], d[1]), 135, 1e-9); close(elOf(...d), 20, 1e-9);
 });
+
+test('a rolled camera projects and unprojects the same way', () => {
+  const cam = view({ heading: 200, pitch: 35, k: 0.2 }), a = 0.4, c = Math.cos(a), s = Math.sin(a), { r, u } = cam;
+  const rolled = { ...cam, r: r.map((v, i) => v * c + u[i] * s), u: u.map((v, i) => u[i] * c - r[i] * s) };
+  for (const [x, y] of [[600, 400], [80, 90], [1150, 700]]) {
+    const p = project(rolled, ...unproject(rolled, x, y));
+    close(p.x, x, 1e-6); close(p.y, y, 1e-6);
+  }
+});
