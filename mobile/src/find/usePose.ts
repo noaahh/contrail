@@ -17,8 +17,9 @@ export function usePose(correction: number): Pose {
   const at = useSharedValue(NaN), accuracy = useSharedValue<number | null>(null), half = (-correction * Math.PI) / 360;
   const q = useDerivedValue<Quat | null>(() => {
     const { qx, qy, qz, qw } = rotation.sensor.value;
-    // Core Motion gives nothing but zeros when it has no true north to measure from.
-    if (qx * qx + qy * qy + qz * qz + qw * qw < 0.5) return null;
+    // Core Motion gives nothing but zeros when it has no true north to measure from. And no number
+    // that is none may get further: smoothing would keep it, and the sky would stay black.
+    if (!(qx * qx + qy * qy + qz * qz + qw * qw >= 0.5)) return null;
     old.value ??= [qx, qy, qz, qw];
     if (old.value[0] === qx && old.value[1] === qy && old.value[2] === qz && old.value[3] === qw) return null;
     at.value = Date.now();
