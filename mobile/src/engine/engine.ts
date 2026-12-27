@@ -88,7 +88,7 @@ export function createEngine(deps: {
     tracker = createTracker({ location: l, blocked: next.blocked, geoid } as any);
     if (sameFeed && last && old) {
       tracker.update(last, t);
-      for (const p of tracker.planes.values() as Iterable<any>) { const q = (old.planes as Map<string, any>).get(p.hex); if (q) { p.trail = q.trail; p.corr = q.corr; p.turn = q.turn; } }
+      for (const p of tracker.planes.values() as Iterable<any>) { const q = (old.planes as Map<string, any>).get(p.hex); if (q) { p.trail = q.trail; p.corr = q.corr; p.turn = q.turn; p.fit = q.fit; p.fitKey = q.fitKey; } }
     }
     if (!sameFeed) { wanted = (selected && held.get(selected)) || wanted; if (wanted) selected = null; absent = null; last = null; goodAt = null; since = t; busy = false; encounters = createEncounters(); held.clear(); calm.clear(); known.clear(); pick = null; }
     const near = anchor && was && distance(anchor, l) < ANCHOR_M && anchor.eye === eyeM && hills === 'ready' && was.where.atHome === next.where.atHome;
@@ -170,12 +170,13 @@ export function createEngine(deps: {
       id: e.id, hex: p.hex, name: s.name ?? 'Unknown aircraft', callsign: a.flight?.trim() || null, registration: s.registration ?? null, type: s.type ?? null,
       aircraft: s.aircraft ?? null, airline: s.airline ?? null,
       origin: r?.origin?.code ?? null, destination: r?.destination?.code ?? null, originCity: r?.origin?.city ?? null, destinationCity: r?.destination?.city ?? null,
+      routeStatus: r ? 'ok' : s.route === 'error' ? 'error' : s.route === undefined && a.flight?.trim() ? 'pending' : 'none', progress: r?.progress ?? null, fit: r?.fit ?? null,
       now: { bearing: p.az, elevation: p.el, dist: p.dist }, hidden, inView, opening, closesAt: known.get(e.id) ?? null,
       pass: known.has(e.id), receding: cross != null && cross < -5, turning,
       motion: motion({ turning, nowElev: p.el, track: p.fix.known ? p.fix.track : null, from: p.az }) as string | null,
       fixAt: p.fix.t, lostAt: fresh ? null : p.fix.t, reason: pick?.hex === p.hex ? pick.reason : null,
-      altFt: s.altFt, level: s.level, gs: s.gs ?? null, vs: s.vs ?? 0, track: s.track, source: s.source ?? null, squawk: s.squawk ?? null,
-      photo: typeof s.photo === 'string' ? s.photo : null, metaStatus: s.metaStatus,
+      altFt: s.altFt, level: s.level, gs: s.gs ?? null, vs: s.vs ?? 0, vsKnown: !!s.vsKnown, track: s.track, source: s.source ?? null, squawk: s.squawk ?? null,
+      manufacturer: s.manufacturer ?? null, photo: typeof s.photo === 'string' ? s.photo : null, metaStatus: s.metaStatus,
     };
   }
 

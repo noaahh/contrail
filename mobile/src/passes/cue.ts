@@ -1,5 +1,5 @@
 import { direction } from '@core/words.js';
-import { at, from, hhmm, inTime, look, moving, overhead, type Where } from './words';
+import { at, from, hhmm, inTime, look, moving, overhead, type Fit, type Where } from './words';
 
 // What the app says about one plane and about the feed: every override in the design's table
 // "Time and data rules" is decided here, once, for Sky, Upcoming, a selection and Find.
@@ -8,6 +8,7 @@ export type Plane = {
   id: string; hex: string; name: string;
   callsign: string | null; registration: string | null; type: string | null; aircraft: string | null; airline: string | null;
   origin: string | null; destination: string | null; originCity: string | null; destinationCity: string | null;
+  routeStatus: 'pending' | 'none' | 'error' | 'ok'; progress: number | null; fit: Fit; // how far along it, and whether it flies that way
   now: Where & { dist: number };
   hidden: 'hill' | 'blocked' | null; // behind something right now
   inView: boolean;                   // high enough and with nothing in front of it
@@ -20,8 +21,8 @@ export type Plane = {
   fixAt: number;
   lostAt: number | null; // no news of it since, though the feed is fine
   reason: string | null; // why it is recommended
-  altFt: number; level: string; gs: number | null; vs: number; track: number | null; source: string | null; squawk: string | null;
-  photo: string | null; metaStatus: string; // the server's lookup of this aircraft: pending, ok, none or error
+  altFt: number; level: string; gs: number | null; vs: number; vsKnown: boolean; track: number | null; source: string | null; squawk: string | null;
+  manufacturer: string | null; photo: string | null; metaStatus: string; // the server's lookup of this aircraft: pending, ok, none or error
 };
 
 export const FEED_LATE_MS = 15000, FEED_GONE_MS = 60000, SLOW_MS = 8000;

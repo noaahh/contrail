@@ -166,3 +166,17 @@ test('another place, another feed: the chosen flight is taken along if it is in 
   s.e.select(null);
   expect(s.e.get().absent).toBeNull();
 });
+
+test('a route the plane does not fly stays in doubt when you walk on', async () => {
+  const s = setup(), airport = (code: string, lat: number, lon: number) => ({ code, city: code, lat, lon });
+  s.e.stand(null, null); await settle();
+  const one = (km: number) => plane('aaa111', km, s.now(), { route: { origin: airport('VIE', 48.11, 16.57), destination: airport('MAD', 40.47, -3.56) } });
+  const fly = () => { for (const km of [60, 58, 56]) { s.later(10000); s.send([one(km)]); } };
+  s.send([one(62)]); fly();
+  s.e.select(s.e.get().passes[0].id);
+  expect(s.e.get().selected).toMatchObject({ routeStatus: 'ok', fit: 'away', vsKnown: true });
+  s.e.stand({ lat: 46.503, lon: 7.5 }, null);
+  expect(s.e.get().selected).toMatchObject({ fit: 'away' });
+  s.later(1000); s.send([plane('aaa111', 55, s.now(), { baro_rate: null })]);
+  expect(s.e.get().selected).toMatchObject({ routeStatus: 'none', fit: null, vsKnown: false });
+});
