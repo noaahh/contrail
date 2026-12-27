@@ -5,7 +5,7 @@
 import { createCipheriv, createECDH, createPrivateKey, createPublicKey, generateKeyPairSync, hkdfSync, randomBytes } from 'node:crypto';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { passWords } from './alert-copy.js';
+import { alertView, passWords } from './alert-copy.js';
 import { createDelivery, retryAfterMs, signJwt } from './deliver.js';
 
 const CURVE = 'prime256v1', RECORD = 4096;
@@ -88,13 +88,13 @@ export function createWebPush({ vapid, contact }, { fetch = globalThis.fetch, re
     // subscription: parseSubscription(). pass: server/alerts.js passOf(). -> { ok, dead, reason }
     async alert(device, subscription, pass, t) {
       const { endpoint } = subscription, { origin } = new URL(endpoint);
-      const body = encrypt(JSON.stringify({ ...passWords(pass, t), id: pass.id, hex: pass.hex, bestAt: pass.bestAt }), subscription);
-      return delivery.deliver('web push: alert', pass.bestAt, async () => {
+      const body = encrypt(JSON.stringify({ ...passWords(pass, t), alert: alertView(pass) }), subscription);
+      return delivery.deliver('web push: alert', pass.startAt, async () => {
         const r = await fetch(endpoint, {
           method: 'POST', body, redirect: 'manual', signal: AbortSignal.any([stop.signal, AbortSignal.timeout(requestMs)]),
           headers: {
             authorization: authorization(origin), 'content-type': 'application/octet-stream', 'content-encoding': 'aes128gcm',
-            ttl: String(Math.max(0, Math.floor((pass.bestAt - now()) / 1000))), // of no use after its best moment
+            ttl: String(Math.max(0, Math.floor((pass.startAt - now()) / 1000))), // of no use once the plane is in sight
             urgency: 'high',
             topic: pass.id.replaceAll('-', ''), // at most 32 characters; a newer message for the pass replaces one still waiting
           },

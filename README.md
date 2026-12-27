@@ -63,6 +63,7 @@ Everything lives in `config.json`. Only the location is required.
 | `map` | Map style, or `null` for no streets | OpenFreeMap |
 | `upperAir` | Enable the estimated contrail outlook for home | `false` |
 | `history` | What counts as a pass over you and how long passes are kept | 8 km, kept forever |
+| `timeZone` | Home's time zone, such as `"Europe/Zurich"`, for the quiet hours and clock times of alerts | the server's own |
 | `webPush` | Contact address for alerts to the web app, or `null` for none, see below | a placeholder |
 | `apns` | Push key for alerts to a native iPhone app, see below | none |
 
@@ -93,7 +94,7 @@ Out of the box the planes come from [adsb.lol](https://adsb.lol). If you run an 
 
 ## Alerts on the phone
 
-The server can send a push alert before a plane comes over home, in two ways. `push` in `GET /api/config` says which are available: `{ apns, web, vapidPublicKey }`.
+The server can send a push alert before a plane comes over home, in two ways. `push` in `GET /api/config` says which are available, `{ apns, web, vapidPublicKey, alerts }`, and in `alerts` what a new device starts with, which values are allowed and which ones to offer.
 
 - Web push goes to the web app and needs no account. On an iPhone or iPad (iOS 16.4 or later) that is only the app added to the home screen, and everywhere the app has to be opened over HTTPS. The server makes its key pair on first start and keeps it as `vapid.pem` in the data directory, readable by its own user only. Back it up with the database: a new key ends every subscription until the app is opened again.
 - APNs goes to a native iPhone app and is off until the server has a push key from a paid Apple developer account.
@@ -105,13 +106,14 @@ The server can send a push alert before a plane comes over home, in two ways. `p
 
 `contact` is a `mailto:` or `https:` address the push services could write to if something goes wrong. They see it with every alert. The default is a placeholder. `"webPush": null` switches web push off. `APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_BUNDLE_ID` set the `apns` values from the environment. Keep that key out of the repository.
 
-An alert goes out about four minutes before the plane comes into view, once per pass and device, and never for a plane that is turning. Each device sets its own minimum elevation, lead time, quiet hours, aircraft types and most alerts per hour. While a device wants alerts and is outside its quiet hours, home stays watched as if a browser were open, at the usual polling rate. Alerts travel through the push service of the browser maker (Apple, Google, Mozilla or Microsoft). Web push is encrypted for the browser, APNs alerts can be read by Apple. They name the flight and where to look.
+An alert goes out about four minutes before the plane comes into view, once per pass and device. There is none for a plane that is turning, that is already in sight or that is already in your logbook. Each device sets its own minimum elevation, lead time, quiet hours, aircraft types and most alerts per hour. A new device starts with 20°, 4 minutes, 22:00 to 07:00 in home's time zone, all types and 2 per hour. While a device wants alerts and is outside its quiet hours, home stays watched as if a browser were open, at the usual polling rate. Alerts travel through the push service of the browser maker (Apple, Google, Mozilla or Microsoft). Web push is encrypted for the browser, APNs alerts can be read by Apple. They name the flight and where to look.
 
 | Request | What it does |
 |---|---|
 | `GET /api/passes` | The passes predicted over home, by the same rules as the web app |
 | `PUT /api/devices/:id` | Registers a device or changes its settings |
 | `DELETE /api/devices/:id` | Forgets it |
+| `GET /api/alerts/:id` | The pass an alert was about, for a day, without the device it went to |
 | `PUT /api/devices/:id/activities/:passId` | Hands in the update token of a Live Activity |
 
 Like the rest of the API these have no login. Anyone who can reach the server can register a device and get its alerts, so keep it on your own network or tailnet. Push tokens and subscriptions are stored in the data directory and never sent back or logged. The server only posts to the push services named above.

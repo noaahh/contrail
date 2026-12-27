@@ -5,19 +5,22 @@ import { parseSubscription } from './web-push.js';
 
 const DAY_MS = 86400000;
 
-export const ALERT_DEFAULTS = {
+// What a new device starts with, what is allowed, and what a settings screen offers: GET /api/config
+// sends all of it, so no client has numbers of its own.
+export const alertDefaults = (timeZone) => ({
   enabled: false,
-  minElev: 30,      // deg: only passes that get at least this high
+  minElev: 20,      // deg: a pass counts, and opens, above this
   leadS: 240,       // this long before the plane comes into sight; straight tracks are guesswork much earlier
-  quietHours: null, // { from: '22:00', to: '07:00', timeZone: 'Europe/Zurich' }
+  quietHours: { from: '22:00', to: '07:00', timeZone }, // or null
   types: null,      // ICAO type designators, e.g. ['A388']; null: all
-  maxPerHour: 6,
-};
+  maxPerHour: 2,
+});
+export const ALERT_RANGES = { minElev: [0, 90], leadS: [60, 900], maxPerHour: [1, 60] };
+export const ALERT_CHOICES = { minElev: [0, 10, 20, 30, 45], leadS: [60, 120, 180, 240, 300, 600], maxPerHour: [1, 2, 3, 4, 6] };
 const KEYS = ['deviceToken', 'pushToStartToken', 'environment', 'webPush', 'alerts'];
 
 const bad = (message) => Object.assign(new Error(message), { status: 400 });
 const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
-const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 // Apple does not promise a length; today they run from 64 to about 200 hex digits.
 const TOKEN = /^(?:[0-9a-f]{2}){32,256}$/i, ID = /^[\w-]{8,64}$/, HHMM = /^([01]\d|2[0-3]):[0-5]\d$/, TYPE = /^[A-Z0-9]{2,4}$/;
 
@@ -30,22 +33,25 @@ function only(v, keys, what) {
   for (const k of Object.keys(v)) if (!keys.includes(k)) throw bad(`${what} has an unknown field`);
 }
 
-function parseQuiet(q) {
+// timeZone: home's, unless the device names another.
+function parseQuiet(q, timeZone) {
   if (q === null) return null;
   only(q, ['from', 'to', 'timeZone'], 'quietHours');
+  q = { timeZone, ...q };
   if (!HHMM.test(q.from) || !HHMM.test(q.to) || q.from === q.to) throw bad('quietHours needs two different times, from and to, as "HH:MM"');
   // A fixed offset ("+02:00") would be an hour off half the year.
   try { if (typeof q.timeZone !== 'string' || !/^[A-Za-z]/.test(q.timeZone)) throw 0; clockIn(q.timeZone); } catch { throw bad('quietHours.timeZone must be an IANA time zone'); }
   return { from: q.from, to: q.to, timeZone: q.timeZone };
 }
-function parseAlerts(v, had) {
-  only(v, Object.keys(ALERT_DEFAULTS), 'alerts');
+function parseAlerts(v, had, timeZone) {
+  only(v, Object.keys(alertDefaults()), 'alerts');
   const a = { ...had, ...v };
   if (typeof a.enabled !== 'boolean') throw bad('alerts.enabled must be true or false');
-  if (typeof a.minElev !== 'number' || !(a.minElev >= 0 && a.minElev <= 90)) throw bad('alerts.minElev must be 0 to 90 degrees');
-  if (!int(a.leadS, 60, 900)) throw bad('alerts.leadS must be 60 to 900 whole seconds');
-  if (!int(a.maxPerHour, 1, 60)) throw bad('alerts.maxPerHour must be a whole number from 1 to 60');
-  a.quietHours = parseQuiet(a.quietHours);
+  for (const [k, [lo, hi]] of Object.entries(ALERT_RANGES)) {
+    const whole = k === 'minElev' || Number.isInteger(a[k]);
+    if (typeof a[k] !== 'number' || !whole || !(a[k] >= lo && a[k] <= hi)) throw bad(`alerts.${k} must be a ${k === 'minElev' ? '' : 'whole '}number from ${lo} to ${hi}`);
+  }
+  a.quietHours = parseQuiet(a.quietHours, timeZone);
   if (a.types !== null) {
     if (!Array.isArray(a.types) || !a.types.length || a.types.length > 200 || !a.types.every((t) => typeof t === 'string' && TYPE.test(t.toUpperCase()))) {
       throw bad('alerts.types must be null or a list of ICAO type designators');
@@ -67,11 +73,11 @@ export function isQuiet(quiet, now) {
   return from < to ? t >= from && t < to : t >= from || t < to;
 }
 
-// db: server/db.js. allowEndpoint(url): for tests, instead of the known push services.
-export function createDevices(db, { allowEndpoint } = {}) {
+// db: server/db.js. timeZone: home's. allowEndpoint(url): for tests, instead of the known push services.
+export function createDevices(db, { timeZone = 'UTC', allowEndpoint } = {}) {
   const read = (r) => r && {
     id: r.id, environment: r.environment || null, token: r.token, startToken: r.start_token, web: r.web && JSON.parse(r.web),
-    alerts: { ...ALERT_DEFAULTS, ...JSON.parse(r.alerts) },
+    alerts: JSON.parse(r.alerts), // always complete, so new defaults change no one's choices
   };
   const get = (id) => read(db.get('SELECT * FROM devices WHERE id = ?', id));
   const readSent = (r) => ({ id: r.id, deviceId: r.device_id, hex: r.hex, activityToken: r.activity_token, updatedAt: r.updated_at, pass: JSON.parse(r.pass) });
@@ -85,7 +91,7 @@ export function createDevices(db, { allowEndpoint } = {}) {
       only(body, KEYS, 'the device');
       return db.tx(() => {
         const had = get(id);
-        const d = had ?? { environment: null, token: null, startToken: null, web: null, alerts: ALERT_DEFAULTS };
+        const d = had ?? { environment: null, token: null, startToken: null, web: null, alerts: alertDefaults(timeZone) };
         if (!had && body.deviceToken == null && body.webPush == null) throw bad('deviceToken or webPush is missing');
         if (body.deviceToken !== undefined) d.token = token(body.deviceToken, 'deviceToken');
         if (body.pushToStartToken !== undefined) d.startToken = body.pushToStartToken === null ? null : token(body.pushToStartToken, 'pushToStartToken');
@@ -93,7 +99,7 @@ export function createDevices(db, { allowEndpoint } = {}) {
         if (body.environment !== undefined) d.environment = body.environment;
         // Apple has two services; a browser's subscription names its own.
         if ((d.token || d.startToken || body.environment !== undefined) && !['sandbox', 'production'].includes(d.environment)) throw bad('environment must be "sandbox" or "production"');
-        if (body.alerts !== undefined) d.alerts = parseAlerts(body.alerts, d.alerts);
+        if (body.alerts !== undefined) d.alerts = parseAlerts(body.alerts, d.alerts, timeZone);
         const web = d.web && JSON.stringify(d.web);
         // A reinstalled app may come back under a new id: one phone, one device.
         if (d.token) for (const r of db.all('SELECT id FROM devices WHERE token = ? AND id != ?', d.token, id)) this.remove(r.id);
@@ -105,8 +111,10 @@ export function createDevices(db, { allowEndpoint } = {}) {
         return get(id);
       });
     },
+    // Its alerts stay for their day: a tap on one still opens it, and turning alerts off and on
+    // again does not repeat them. Its Live Activities are let go.
     remove(id) {
-      db.run('DELETE FROM alerts WHERE device_id = ?', id);
+      db.run('UPDATE alerts SET activity_token = NULL WHERE device_id = ?', id);
       db.run('DELETE FROM devices WHERE id = ?', id);
     },
     // The push service says this token (kind web: subscription) is dead. Only that one: the phone may
@@ -123,6 +131,11 @@ export function createDevices(db, { allowEndpoint } = {}) {
 
     // --- alerts sent, one row per pass and device; the row's id names its Live Activity too ---
     sent: {
+      // The pass of one alert, by its id alone; null when unknown or older than a day.
+      get(id, now = Date.now()) {
+        const r = db.get('SELECT pass FROM alerts WHERE id = ? AND at > ?', id, now - DAY_MS);
+        return r && JSON.parse(r.pass);
+      },
       add: (deviceId, pass, now) => db.run('INSERT INTO alerts (id, device_id, hex, at, best_at, pass) VALUES (?, ?, ?, ?, ?, ?)',
         pass.id, deviceId, pass.hex, now, pass.bestAt, JSON.stringify(pass)),
       count: (deviceId, since) => db.get('SELECT count(*) AS n FROM alerts WHERE device_id = ? AND at > ?', deviceId, since).n,

@@ -2,12 +2,13 @@
 // alerts late, never for a turning plane, and once per pass and device. How an alert travels is
 // the senders' business (server/apns.js, server/web-push.js); without a sender there are no alerts.
 import { randomUUID } from 'node:crypto';
+import { reasonsFor } from '../core/recommend.js';
+import { spottedIn } from '../core/sightings.js';
 import { wrap180 } from '../core/view.js';
 import { isQuiet } from './devices.js';
 
 export const TICK_MS = 5000;
 const HOUR_MS = 3600000;
-const NOTICE_S = 30; // with less than this to its best moment, nobody gets outside in time
 const REPEAT_MS = 30 * 60000; // the same plane back sooner than this is still the same pass (circling, a go-around)
 // What is worth waking the lock screen for; it counts down by itself.
 const SHIFT_MS = 30000, SHIFT_DEG = 20, UPDATE_MS = 30000;
@@ -15,13 +16,13 @@ const ZENITH = 75; // deg: this high up the bearing hardly matters and flips eas
 const LOST_MS = 20000; // the prediction has to be gone this long, not for one odd fix
 
 // A pass row (core/tracker.js) with a window, as sent to a phone: absolute times in epoch ms, and
-// where to look at the best moment.
+// where to look at the best moment and at the opening. What clients see of it: alert-copy.js alertView().
 export function passOf(row, now, id) {
   const w = row.window, at = (s) => now + s * 1000;
   return {
     id, hex: row.hex, name: row.name, callsign: row.callsign, type: row.type, registration: row.registration, aircraft: row.aircraft, airline: row.airline,
     dest: row.dest, origin: row.origin ?? null, destination: row.destination ?? null, originCity: row.originCity ?? null, destinationCity: row.destinationCity ?? null,
-    startAt: at(w.start), bestAt: at(w.best), endAt: at(w.end), bearing: w.bearing, elevation: w.elevation,
+    startAt: at(w.start), bestAt: at(w.best), endAt: at(w.end), bearing: w.bearing, elevation: w.elevation, startBearing: w.startBearing, startElevation: w.startElevation,
     from: row.from, dist: row.dist, alt: row.alt, sunlit: row.sunlit,
   };
 }
@@ -29,8 +30,8 @@ export function passOf(row, now, id) {
 // The pass as predicted now. What has already happened stays as it was: once the best moment is
 // over, every new prediction would call this very second the best.
 function revise(pass, row, now) {
-  const next = passOf(row, now, pass.id);
-  if (row.window.start === 0) next.startAt = Math.min(pass.startAt, now);
+  const next = { ...passOf(row, now, pass.id), reason: pass.reason, timeZone: pass.timeZone };
+  if (row.window.start === 0) Object.assign(next, { startAt: Math.min(pass.startAt, now), startBearing: pass.startBearing, startElevation: pass.startElevation });
   if (pass.bestAt <= now) Object.assign(next, { bestAt: pass.bestAt, bearing: pass.bearing, elevation: pass.elevation });
   return next;
 }
@@ -42,7 +43,8 @@ function shifted(a, b) {
 // devices: server/devices.js. overhead: server/overhead.js. Senders, null when not available, each
 // call taking (device, token, pass, ...) and resolving to { ok, dead, reason }:
 // apns: { alert, startActivity, updateActivity, endActivity, close }, web: { alert, close }.
-export function createAlerts({ devices, overhead, apns = null, web = null }) {
+// log(): the logbook, stats(): /api/stats, timeZone: home's.
+export function createAlerts({ devices, overhead, apns = null, web = null, log = () => [], stats = () => null, timeZone = 'UTC' }) {
   const { sent } = devices;
   const pending = new Set(); // sends on their way
   const busy = new Set(); // Live Activities with one on its way
@@ -69,14 +71,20 @@ export function createAlerts({ devices, overhead, apns = null, web = null }) {
     send(kind, device, token, sender.alert(device, token, pass, now), (r) => { if (r.dead) notify(device, pass, now, rest); });
   }
 
+  // Not once the window is open: "in about 4 min" has to be true, and still be of use.
   function due(device, row, now) {
-    const { minElev, leadS, types, maxPerHour } = device.alerts, w = row.window;
-    return w && !row.turning && overhead.settled(row.hex) && w.start <= leadS && w.best >= NOTICE_S && w.elevation >= minElev
+    const { leadS, types, maxPerHour } = device.alerts, w = row.window;
+    return w && !row.turning && overhead.settled(row.hex, now) && w.start > 0 && w.start <= leadS
       && (!types || types.includes(row.type)) && !sent.has(device.id, row.hex, now - REPEAT_MS)
-      && sent.count(device.id, now - HOUR_MS) < maxPerHour;
+      && sent.count(device.id, now - HOUR_MS) < maxPerHour && !spottedIn(log(), row, now);
+  }
+  // The one reason worth a sentence: rare over home, new to the logbook, or seen before.
+  function reasonOf(row) {
+    const [best] = reasonsFor(stats(), log())(row).filter(([key]) => ['rare', 'new', 'again'].includes(key)).sort((a, b) => b[1] - a[1]);
+    return best?.[0] ?? null;
   }
   function alert(device, row, now) {
-    const pass = passOf(row, now, randomUUID());
+    const pass = { ...passOf(row, now, randomUUID()), reason: reasonOf(row), timeZone };
     sent.add(device.id, pass, now); // before sending: a restart in between must not send it twice
     notify(device, pass, now);
     if (apns && device.startToken) send('start', device, device.startToken, apns.startActivity(device, device.startToken, pass, now));
@@ -84,9 +92,10 @@ export function createAlerts({ devices, overhead, apns = null, web = null }) {
   }
 
   // One running Live Activity: moved when the prediction shifts, ended when there is nothing left to see.
-  function follow(a, row, now) {
+  function follow(a, rowsFor, now) {
     const device = devices.get(a.deviceId);
     if (!device || busy.has(a.id)) return;
+    const row = rowsFor(device).find((r) => r.hex === a.hex);
     const holds = row?.window && !row.turning;
     if (holds) lostAt.delete(a.id);
     else if (!lostAt.has(a.id)) lostAt.set(a.id, now);
@@ -118,10 +127,15 @@ export function createAlerts({ devices, overhead, apns = null, web = null }) {
     tick(now = Date.now()) {
       const wanted = listening(now), running = activities();
       if (!wanted.length && !running.length) return;
-      const rows = overhead.passes(now);
+      const seen = new Map(); // the least height a device asks for -> its rows: the window opens there
+      const rowsFor = ({ alerts: { minElev } }) => {
+        if (!seen.has(minElev)) seen.set(minElev, overhead.passes(now, minElev));
+        return seen.get(minElev);
+      };
+      const rows = wanted.map((d) => [d, rowsFor(d)]);
       if (overhead.horizon() === 'loading') return; // a moment: the hills decide what can be seen
-      for (const a of running) follow(a, rows.find((r) => r.hex === a.hex), now);
-      for (const d of wanted) for (const row of rows) if (due(d, row, now)) alert(d, row, now);
+      for (const a of running) follow(a, rowsFor, now);
+      for (const [d, list] of rows) for (const row of list) if (due(d, row, now)) alert(d, row, now);
     },
     idle: async () => { while (pending.size) await Promise.all(pending); },
     async stop() {

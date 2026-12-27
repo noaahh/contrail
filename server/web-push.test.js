@@ -5,12 +5,12 @@ import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from './app.js';
-import { validateConfig } from './config.js';
+import { publicConfig, validateConfig } from './config.js';
 import { openStore } from './store.js';
 import { createWebPush, encrypt, isPushService, loadVapidKey, parseSubscription } from './web-push.js';
 
 const NOW = 1_800_000_000_000, CONTACT = 'mailto:admin@example.com';
-const PASS = { id: '0f8fad5b-d9cb-469f-a165-70867728950e', hex: '4b1805', name: 'Swiss A220', dest: 'New York', startAt: NOW + 200_000, bestAt: NOW + 260_500, endAt: NOW + 320_000, bearing: 90, elevation: 70, from: 180, sunlit: false };
+const PASS = { id: '0f8fad5b-d9cb-469f-a165-70867728950e', hex: '4b1805', name: 'Swiss A220', dest: 'New York', startAt: NOW + 200_500, bestAt: NOW + 260_500, endAt: NOW + 320_000, bearing: 90, elevation: 70, startBearing: 180, startElevation: 20, reason: null, timeZone: 'Europe/Zurich', from: 180, sunlit: false };
 const raw = (s) => Buffer.from(s, 'base64url');
 
 // A browser: its keys, its subscription at `endpoint`, and what it makes of a message.
@@ -96,10 +96,10 @@ test('an alert: headers, a token the public key verifies, and words only the bro
   const sender = createWebPush({ vapid, contact: CONTACT }, { now: () => NOW, log: (m) => log.push(m) });
   assert.deepEqual(await sender.alert({}, parseSubscription(b.sub, s.allow), PASS, NOW), { ok: true, dead: false, reason: null });
   const [{ path, method, headers: h, body }] = s.got;
-  assert.deepEqual([method, path, h.get('content-encoding'), h.get('ttl'), h.get('urgency'), h.get('topic')], ['POST', '/push/1', 'aes128gcm', '260', 'high', '0f8fad5bd9cb469fa16570867728950e']);
+  assert.deepEqual([method, path, h.get('content-encoding'), h.get('ttl'), h.get('urgency'), h.get('topic')], ['POST', '/push/1', 'aes128gcm', '200', 'high', '0f8fad5bd9cb469fa16570867728950e']);
   assert.ok(checkVapid(h.get('authorization'), vapid.publicKey, s.origin).exp - NOW / 1000 <= 86400);
   const m = b.open(body);
-  assert.deepEqual([m.id, m.hex, m.bestAt], [PASS.id, '4b1805', PASS.bestAt]);
+  assert.deepEqual([m.alert.id, m.alert.hex, m.alert.bestAt], [PASS.id, '4b1805', PASS.bestAt]);
   assert.ok(m.title.includes('Swiss A220') && m.body);
   assert.ok(!body.includes('Swiss'));
   assert.deepEqual(log, []);
@@ -121,7 +121,7 @@ test('tried again after a server error, never after a redirect or a refusal; 404
   assert.equal((await send()).reason, '503', 'asked to come back when it is too late');
   assert.equal(s.got.length, 8);
   s.stop();
-  assert.equal((await createWebPush({ vapid: loadVapidKey(null), contact: CONTACT }, { now: () => PASS.bestAt - 1000, backoffMs: 600, log: (m) => log.push(m) })
+  assert.equal((await createWebPush({ vapid: loadVapidKey(null), contact: CONTACT }, { now: () => PASS.startAt - 1000, backoffMs: 600, log: (m) => log.push(m) })
     .alert({}, parseSubscription(b.sub, s.allow), PASS, NOW)).reason, 'no answer');
   assert.ok(log.length && !/secret|127\.0\.0\.1/.test(log.join()), log.join());
   elsewhere.stop();
@@ -144,14 +144,14 @@ test('end to end: subscribe, watched, one alert, and a dead subscription is remo
   assert.deepEqual([push.apns, push.web, raw(push.vapidPublicKey).length], [false, true, 65]);
 
   assert.equal(app.alerts.watching(), false);
-  const made = await call('PUT', '/api/devices/browser-1', { webPush: b.sub, alerts: { enabled: true } });
+  const made = await call('PUT', '/api/devices/browser-1', { webPush: b.sub, alerts: { enabled: true, quietHours: null } });
   assert.equal(made.status, 200, made.text);
   assert.ok(!made.text.includes(s.origin) && !made.text.includes(b.sub.keys.auth) && !made.text.includes(b.sub.keys.p256dh));
   assert.deepEqual([JSON.parse(made.text).hasWebPush, JSON.parse(made.text).environment], [true, null]);
   assert.equal(app.alerts.watching(), true);
   for (let i = 0; i < 4; i++) await fly();
   assert.equal(s.got.length, 1);
-  assert.equal(b.open(s.got[0].body).hex, '4b1805');
+  assert.equal(b.open(s.got[0].body).alert.hex, '4b1805');
   checkVapid(s.got[0].headers.get('authorization'), push.vapidPublicKey, s.origin);
 
   hex = 'abcdef'; y = -30000;
@@ -164,6 +164,6 @@ test('end to end: subscribe, watched, one alert, and a dead subscription is remo
 
 test('switched off in the config: no key, no sender', async () => {
   const app = createApp(validateConfig({ webPush: null, airports: [] }), { store: openStore(null), sources: [] });
-  assert.deepEqual((await (await app.handle(new Request('http://x/api/config'))).json()).push, { apns: false, web: false, vapidPublicKey: null });
+  assert.deepEqual((await (await app.handle(new Request('http://x/api/config'))).json()).push, { apns: false, web: false, vapidPublicKey: null, alerts: publicConfig(validateConfig({})).push.alerts });
   await app.stop();
 });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, verify } from 'node:crypto';
 import { once } from 'node:events';
 import http2 from 'node:http2';
+import { alertView } from './alert-copy.js';
 import { ATTRIBUTES_TYPE, createApns, providerToken } from './apns.js';
 import { createApp } from './app.js';
 import { validateConfig } from './config.js';
@@ -16,7 +17,7 @@ const NOW = 1_800_000_000_000;
 const PASS = {
   id: 'pass-1', hex: '4b1805', name: 'Swiss A220', callsign: 'SWR8', type: 'BCS3', registration: 'HB-JCA', aircraft: null, airline: 'Swiss', dest: 'New York',
   origin: 'ZRH', destination: 'JFK', originCity: 'Zurich', destinationCity: 'New York',
-  startAt: NOW + 200_000, bestAt: NOW + 260_000, endAt: NOW + 320_500, bearing: 90, elevation: 70, from: 180, dist: 9000, alt: 9100, sunlit: false,
+  startAt: NOW + 200_000, bestAt: NOW + 260_000, endAt: NOW + 320_500, bearing: 90, elevation: 70, startBearing: 180, startElevation: 20, reason: null, timeZone: 'Europe/Zurich', from: 180, dist: 9000, alt: 9100, sunlit: false,
 };
 
 // Apple, played on localhost. `answers` are used up in order, then everything is accepted.
@@ -63,9 +64,9 @@ test('an alert: headers, payload, and one connection and token for several', asy
   await c.alert(PHONE, TOKEN, PASS, NOW);
   const [{ headers: h, body }, second] = apple.got;
   assert.deepEqual([h[':method'], h[':path'], h['apns-push-type'], h['apns-topic'], h['apns-priority'], h['apns-expiration'], h['apns-collapse-id']],
-    ['POST', `/3/device/${TOKEN}`, 'alert', APNS.bundleId, '10', String(PASS.bestAt / 1000), 'pass-1']);
+    ['POST', `/3/device/${TOKEN}`, 'alert', APNS.bundleId, '10', String(PASS.startAt / 1000), 'pass-1']);
   claims(h.authorization.replace(/^bearer /, ''));
-  assert.deepEqual(body.pass, PASS);
+  assert.deepEqual(body.pass, alertView(PASS));
   assert.equal(body.aps.sound, 'default');
   assert.ok(body.aps.alert.title && body.aps.alert.body);
   assert.equal(second.headers.authorization, h.authorization);
@@ -104,7 +105,7 @@ test('not tried again once the alert would come too late, nor sooner than Retry-
   const apple = await fakeApns({ status: 503, headers: { 'retry-after': '300' } }), c = client(apple);
   assert.deepEqual(await c.alert(PHONE, TOKEN, PASS, NOW), { ok: false, dead: false, reason: '503' });
   assert.equal(apple.got.length, 1);
-  assert.equal((await client(apple, { now: () => PASS.bestAt }).alert(PHONE, TOKEN, PASS, PASS.bestAt)).reason, 'expired');
+  assert.equal((await client(apple, { now: () => PASS.startAt }).alert(PHONE, TOKEN, PASS, PASS.startAt)).reason, 'expired');
   assert.equal(apple.got.length, 1);
   c.close(); apple.stop();
 });
@@ -158,7 +159,7 @@ function server(apple, config = { apns: { ...APNS, keyFile: '/unused' } }) {
 test('end to end: register, one alert and one Live Activity, its token, its end, and a phone that is gone', async () => {
   const apple = await fakeApns(), { app, call, fly } = server(apple);
   assert.equal((await call('GET', '/api/config')).body.push.apns, true);
-  const made = await call('PUT', '/api/devices/phone-0001', { deviceToken: TOKEN, pushToStartToken: START, environment: 'sandbox', alerts: { enabled: true, minElev: 60 } });
+  const made = await call('PUT', '/api/devices/phone-0001', { deviceToken: TOKEN, pushToStartToken: START, environment: 'sandbox', alerts: { enabled: true, minElev: 60, quietHours: null } });
   assert.equal(made.status, 200);
   assert.deepEqual([made.body.hasDeviceToken, made.body.hasPushToStartToken, made.body.alerts.enabled], [true, true, true]);
   assert.ok(!JSON.stringify(made.body).includes(TOKEN) && !JSON.stringify(made.body).includes(START));
@@ -175,6 +176,10 @@ test('end to end: register, one alert and one Live Activity, its token, its end,
   assert.ok(Math.abs(pass.bestAt - Date.now() - 147000) < 5000, `best in ${(pass.bestAt - Date.now()) / 1000} s`);
   assert.ok(pass.elevation > 80 && pass.startAt < pass.bestAt && pass.bestAt < pass.endAt);
 
+  const asked = await call('GET', `/api/alerts/${pass.id}`);
+  assert.deepEqual([asked.status, asked.body], [200, pass], 'the pass of the alert, by its id alone');
+  assert.equal((await call('GET', '/api/alerts/unknown')).status, 404);
+
   assert.equal((await call('PUT', '/api/devices/phone-0001/activities/unknown', { token: ACT })).status, 404);
   assert.equal((await call('PUT', `/api/devices/phone-0001/activities/${pass.id}`, { token: ACT })).status, 204);
   await fly();
@@ -187,6 +192,7 @@ test('end to end: register, one alert and one Live Activity, its token, its end,
   assert.equal(app.alerts.watching(), true);
   assert.equal((await call('DELETE', '/api/devices/phone-0001')).status, 204);
   assert.equal(app.alerts.watching(), false);
+  assert.equal((await call('GET', `/api/alerts/${pass.id}`)).status, 200, 'still opens');
   await app.stop(); apple.stop();
 });
 

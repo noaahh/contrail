@@ -10,8 +10,8 @@ const R = 6371000, RAD = Math.PI / 180;
 // samples + 1 calls to see(), so the cost per plane is bounded.
 // home, p: as closestApproach. see(bearing, elevation, ground distance in m): can that point be seen. Times are
 // seconds after p's fix, sampled from `from` to `to`. Returns null, or { start, end, best,
-// elevation, bearing }: the run of visible samples with the highest point, best when it is
-// highest, and where to look then.
+// elevation, bearing, startElevation, startBearing }: the run of visible samples with the highest
+// point, best when it is highest, where to look then, and where it comes into sight.
 export function viewingWindow(home, p, see, { from = 0, to = 1200, minElev = 0, minS = 15, span = 300, samples = 90 } = {}) {
   if (!p.gs) return null;
   const c = closestApproach(home, p);
@@ -29,7 +29,7 @@ export function viewingWindow(home, p, see, { from = 0, to = 1200, minElev = 0, 
     const alt = Math.max(home.alt, p.alt + vs * Math.max(-120, Math.min(t, 120))); // as closestApproach
     const el = sightAngle(alt - home.alt, hd), az = (Math.atan2(px, py) / RAD + 360) % 360;
     if (see(az, el, hd)) {
-      run ??= { start: t, end: t, best: t, elevation: el, bearing: az };
+      run ??= { start: t, end: t, best: t, elevation: el, bearing: az, startElevation: el, startBearing: az };
       run.end = t;
       if (el > run.elevation) Object.assign(run, { best: t, elevation: el, bearing: az });
     }

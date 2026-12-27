@@ -13,13 +13,13 @@ const KEEP = 1.3;
 const NEED_FAMILIES = 3; // a log this small would call everything new
 const family = (type, model) => typeNames(type, model)?.family;
 
-export function recommend(passes, { stats = null, log = [], prev = null } = {}) {
+// Why a pass is worth it, as [key, weight, words]: none, one or several.
+export function reasonsFor(stats, log) {
   const spotted = new Set(log.map((e) => e.hex));
   const families = new Set(log.map((e) => family(e.type, e.aircraft)).filter(Boolean));
-  const scored = [];
-  for (const p of passes) {
+  return (p) => {
     const w = p.window, elevation = w?.elevation ?? p.elevation, shown = w ? w.end - w.start : 0, f = family(p.type, p.aircraft);
-    const reasons = [
+    return [
       isRare(p.type, stats) && ['rare', 3, 'A rare visitor here'],
       f && families.size >= NEED_FAMILIES && !families.has(f) && ['new', 2, 'Not in your collection yet'],
       p.sunlit && ['sunlit', 1, 'Still in sunlight up there'],
@@ -27,6 +27,13 @@ export function recommend(passes, { stats = null, log = [], prev = null } = {}) 
       elevation >= 75 && ['overhead', 0.6, 'Almost straight overhead'],
       shown >= 180 && ['long', 0.4, `In sight for ${Math.round(shown / 60)} minutes`],
     ].filter(Boolean);
+  };
+}
+
+export function recommend(passes, { stats = null, log = [], prev = null } = {}) {
+  const why = reasonsFor(stats, log), scored = [];
+  for (const p of passes) {
+    const w = p.window, elevation = w?.elevation ?? p.elevation, shown = w ? w.end - w.start : 0, reasons = why(p);
     if (!reasons.length) continue;
     const view = (Math.min(elevation, 90) / 90) * 0.6 + Math.min(shown / 180, 1) * 0.4;
     const soon = 1 / (1 + Math.max(0, w?.start ?? p.t) / 900);

@@ -26,6 +26,13 @@ test('a pass hidden at its closest keeps the part before it', () => {
   assert.ok(w.bearing > 135 && w.bearing < 140, w.bearing);
 });
 
+test('where it comes into sight is not where it is at its best', () => {
+  // 2 km east, seen from 20° up: it opens towards the south, and is best due east.
+  const w = viewingWindow(home, plane(2000), (az, el) => el >= 20, { minElev: 20 });
+  assert.ok(w.start > 0 && w.startElevation >= 20 && w.startElevation < 23, JSON.stringify(w));
+  assert.ok(w.startBearing > 155 && w.startBearing < 175 && Math.abs(w.bearing - 90) < 8, JSON.stringify(w));
+});
+
 test('a glimpse shorter than minS is not a window', () => {
   const see = (az, el) => el >= 10 && az > 163 && az < 165; // about 9 s of it
   assert.equal(viewingWindow(home, plane(2000), see, { minElev: 10 }), null);

@@ -6,17 +6,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
 import { MIGRATIONS, openDb } from './db.js';
-import { ALERT_DEFAULTS, createDevices, isQuiet } from './devices.js';
+import { ALERT_CHOICES, ALERT_RANGES, alertDefaults, createDevices, isQuiet } from './devices.js';
 
 const T1 = 'ab'.repeat(32), T2 = 'cd'.repeat(80), ID = 'phone-0001';
 const NEW = { deviceToken: T1, environment: 'sandbox' };
-const setup = () => createDevices(openDb(null));
+const DEFAULTS = alertDefaults('Europe/Zurich');
+const setup = (db = openDb(null)) => createDevices(db, { timeZone: 'Europe/Zurich' });
 
 test('register, change one thing, remove; the answer never holds a token', () => {
   const d = setup();
   const made = d.put(ID, { ...NEW, deviceToken: T1.toUpperCase(), alerts: { enabled: true, types: ['a388'] } });
   assert.equal(made.token, T1);
-  assert.deepEqual(d.view(made), { id: ID, environment: 'sandbox', hasDeviceToken: true, hasPushToStartToken: false, hasWebPush: false, alerts: { ...ALERT_DEFAULTS, enabled: true, types: ['A388'] } });
+  assert.deepEqual(d.view(made), { id: ID, environment: 'sandbox', hasDeviceToken: true, hasPushToStartToken: false, hasWebPush: false, alerts: { ...DEFAULTS, enabled: true, types: ['A388'] } });
   d.put(ID, { pushToStartToken: T2 });
   d.put(ID, { alerts: { minElev: 45 } });
   const now = d.get(ID);
@@ -25,6 +26,35 @@ test('register, change one thing, remove; the answer never holds a token', () =>
   assert.equal(d.put(ID, { pushToStartToken: null }).startToken, null);
   d.remove(ID);
   assert.deepEqual(d.list(), []);
+});
+
+test('what a new device starts with; quiet hours are in home\'s time unless it says otherwise', () => {
+  const d = setup();
+  assert.deepEqual(d.put(ID, NEW).alerts, { enabled: false, minElev: 20, leadS: 240, quietHours: { from: '22:00', to: '07:00', timeZone: 'Europe/Zurich' }, types: null, maxPerHour: 2 });
+  assert.deepEqual(d.put(ID, { alerts: { quietHours: { from: '23:00', to: '06:00' } } }).alerts.quietHours, { from: '23:00', to: '06:00', timeZone: 'Europe/Zurich' });
+  for (const [k, list] of Object.entries(ALERT_CHOICES)) {
+    assert.ok(list.includes(DEFAULTS[k]), k);
+    for (const v of list) assert.equal(d.put(ID, { alerts: { [k]: v } }).alerts[k], v);
+    for (const v of ALERT_RANGES[k]) assert.equal(d.put(ID, { alerts: { [k]: v } }).alerts[k], v);
+  }
+});
+
+test('a device from before the new defaults keeps what it had', () => {
+  const db = openDb(null), d = setup(db), old = { enabled: true, minElev: 30, leadS: 240, quietHours: null, types: null, maxPerHour: 6 };
+  d.put(ID, NEW);
+  db.run('UPDATE devices SET alerts = ? WHERE id = ?', JSON.stringify(old), ID);
+  assert.deepEqual(d.get(ID).alerts, old);
+  assert.deepEqual(d.put(ID, { alerts: { leadS: 300 } }).alerts, { ...old, leadS: 300 });
+});
+
+test('the pass of an alert, by its id, for a day, also after its device is gone', () => {
+  const d = setup(), at = 1_800_000_000_000, pass = { id: 'p1', hex: 'abc123', bestAt: at };
+  d.put(ID, NEW);
+  d.sent.add(ID, pass, at);
+  d.remove(ID);
+  assert.deepEqual(d.sent.get('p1', at + 86399999), pass);
+  assert.equal(d.sent.get('p1', at + 86400000), null);
+  assert.equal(d.sent.get('p2', at), null);
 });
 
 test('the same phone under a new id replaces the old one', () => {
@@ -52,7 +82,7 @@ test('what is not valid is refused, without repeating a token, and changes nothi
     { pushToStartToken: 'short' }, { environment: 'prod' }, { environment: null }, { alerts: null }, { alerts: { loud: true } }, { alerts: { enabled: 1 } },
     { alerts: { minElev: 91 } }, { alerts: { minElev: '10' } }, { alerts: { leadS: 59 } }, { alerts: { leadS: 90.5 } }, { alerts: { maxPerHour: 0 } },
     { alerts: { types: [] } }, { alerts: { types: ['A320; DROP'] } }, { alerts: { types: 'A320' } }, { alerts: { quietHours: '22-7' } },
-    quiet({ from: '24:00' }), quiet({ from: '7:00' }), quiet({ to: '22:00' }), quiet({ timeZone: 'Mars/Olympus' }), quiet({ timeZone: '+02:00' }), quiet({ timeZone: undefined }), quiet({ days: 1 }),
+    quiet({ from: '24:00' }), quiet({ from: '7:00' }), quiet({ to: '22:00' }), quiet({ timeZone: 'Mars/Olympus' }), quiet({ timeZone: '+02:00' }), quiet({ timeZone: null }), quiet({ days: 1 }),
   ];
   const before = d.get(ID);
   for (const body of refused) {
@@ -107,7 +137,7 @@ test('a database from before the alerts gains the tables and keeps its rows', ()
 test('a web push subscription: alone or beside a token, moved to a new id, and forgotten', () => {
   const d = setup(), sub = (n) => ({ endpoint: `https://web.push.apple.com/${n}`, keys: { p256dh: createECDH('prime256v1').generateKeys('base64url'), auth: 'BTBZMqHH6r4Tts7J_aSIgg' } });
   const a = sub('secret'), made = d.put(ID, { webPush: a });
-  assert.deepEqual(d.view(made), { id: ID, environment: null, hasDeviceToken: false, hasPushToStartToken: false, hasWebPush: true, alerts: ALERT_DEFAULTS });
+  assert.deepEqual(d.view(made), { id: ID, environment: null, hasDeviceToken: false, hasPushToStartToken: false, hasWebPush: true, alerts: DEFAULTS });
   assert.throws(() => d.put(ID, { deviceToken: T1 }), { status: 400 }, 'a token needs an environment');
   assert.throws(() => d.put(ID, { webPush: { ...a, endpoint: 'https://intranet.example/' } }), { status: 400 });
   d.put(ID, NEW);

@@ -6,6 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { readApnsKey } from './apns.js';
+import { ALERT_CHOICES, ALERT_RANGES, alertDefaults } from './devices.js';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -40,6 +41,8 @@ export const DEFAULTS = {
   history: { passKm: 8, minElevDeg: 10, retainDays: null },
   // Routes and aircraft details (adsbdb); url null turns lookups off.
   lookup: { url: 'https://api.adsbdb.com/v0', delayMs: 500, timeoutMs: 8000 },
+  // Home's time zone, for the alerts' quiet hours and clock times. null: the server's own.
+  timeZone: null,
   // Alerts on the phone app, through Apple: { keyFile, keyId, teamId, bundleId }. null: none.
   apns: null,
   // Alerts to the web app, through the browsers' push services. contact: how those can reach whoever
@@ -138,6 +141,8 @@ export function validateConfig(raw, where = 'config', warnings = []) {
   if (!(Number.isInteger(lk.delayMs) && lk.delayMs >= 0)) fail('lookup.delayMs', 'must be a whole number of milliseconds');
   if (!(Number.isInteger(lk.timeoutMs) && lk.timeoutMs >= 500)) fail('lookup.timeoutMs', 'must be a whole number of milliseconds, at least 500');
 
+  c.timeZone ??= Intl.DateTimeFormat().resolvedOptions().timeZone;
+  try { if (!/^[A-Za-z]/.test(c.timeZone)) throw 0; new Intl.DateTimeFormat('en', { timeZone: c.timeZone }); } catch { fail('timeZone', 'must be an IANA time zone such as Europe/Zurich, or null for the server\'s own'); }
   c.apns = validateApns(c.apns, fail);
   if (c.webPush !== null) {
     if (!isObj(c.webPush)) fail('webPush', 'must be an object or null');
@@ -332,8 +337,12 @@ export function publicConfig(c, airports = c.airports.auto ? [] : c.airports.lis
   return {
     location: { lat: c.location.lat, lon: c.location.lon, alt: c.location.altGiven ? c.location.alt : null, eyeHeightM: c.location.eyeHeightM },
     radiusNm: c.radiusNm, nearHomeNm: nearHomeNm(c), blocked: c.blocked, elevation: c.elevation, map: c.map,
+    timeZone: c.timeZone,
     // Which alerts can be sent: to the iPhone app, and to the web app with the key it subscribes with.
-    push: { apns: !!c.apns, web: !!vapidPublicKey, vapidPublicKey },
+    push: {
+      apns: !!c.apns, web: !!vapidPublicKey, vapidPublicKey,
+      alerts: { defaults: alertDefaults(c.timeZone), ranges: ALERT_RANGES, choices: ALERT_CHOICES },
+    },
     // Still the example location: the app says so (and a location picker would start here).
     exampleLocation: c.location.lat === DEFAULTS.location.lat && c.location.lon === DEFAULTS.location.lon,
     airports: airports.map(({ icao, name, runways }) => ({ icao, name, runways })),

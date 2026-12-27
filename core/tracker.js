@@ -177,7 +177,8 @@ export function createTracker({ location, blocked = [], geoid = NO_GEOID, onRemo
       p.win = w && { ...w, start: p.fix.t + w.start * 1000, end: p.fix.t + w.end * 1000, best: p.fix.t + w.best * 1000 };
     }
     const w = p.win, s = (ms) => Math.max(0, Math.floor((ms - t) / 1000));
-    return w && w.end > t ? { start: s(w.start), end: s(w.end), best: s(w.best), elevation: r1(w.elevation), bearing: r1(w.bearing) } : null;
+    return w && w.end > t ? { start: s(w.start), end: s(w.end), best: s(w.best), elevation: r1(w.elevation), bearing: r1(w.bearing),
+      startElevation: r1(w.startElevation), startBearing: r1(w.startBearing) } : null;
   }
 
   const passRow = (p, c, n, w, sunAlt) => {
