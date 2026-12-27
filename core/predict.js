@@ -52,7 +52,7 @@ export function routeProgress(from, to, p) {
 export const ROUTE_FIT = {
   LEG_KM: 30,                       // a shorter leg says nothing
   DETOUR: 1.25, DETOUR_KM: 20,      // via the plane this much longer than direct, plus this much
-  AWAY_DEG: 100, AWAY_FIXES: 2,     // flying this far off the way to the destination, so many fixes in a row
+  AWAY_DEG: 90, AWAY_FIXES: 2,      // flying this far off the way to the destination, so many fixes in a row
   NEAR_KM: 15,                      // this close to the destination any direction is an approach
   ARRIVAL_KM: 100, ARRIVAL_FT: 20000, ARRIVAL_FPM: 500, // holding and vectors: this close, below this, climbing no faster
   CLIMB_KM: 60, CLIMB_FPM: 1500,    // climbing like this so close to the destination
