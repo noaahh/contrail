@@ -10,7 +10,7 @@ if (!out || !CHROME) throw new Error('usage: CHROME=... bun test/shots.ts OUT [n
 mkdirSync(out, { recursive: true });
 const DIR = process.env.DIST ?? 'dist';
 type Page = Awaited<ReturnType<typeof open>>;
-type Shot = { set?: string; store?: Record<string, unknown> | null; at?: [number, number, number?]; streets?: boolean; slow?: number; run?: (p: Page) => Promise<void> };
+type Shot = { set?: string; store?: Record<string, unknown> | null; at?: [number, number, number?]; streets?: boolean; slow?: number; text?: number; run?: (p: Page) => Promise<void> };
 const CONNECTED = { follow: true, place: 'home' };
 const find = (accuracy = 10, right = 0) => async (p: Page) => {
   await p.click('Find plane');
@@ -55,6 +55,14 @@ export const SHOTS: Record<string, Shot> = {
   'fast-find': { set: 'hour=0.8', ...WALK, run: async (p) => { await pick('Swiss A220')(p); await find()(p); await drive(p, 14, 14); } },
   // Fast and slow again with Flight data open: it stays, and behind it Find is back.
   'fast-over': { set: 'hour=14', ...WALK, run: async (p) => { await pick('Swiss A220')(p); await drive(p, 13, 14); await p.click('Flight data'); await drive(p, 13, 1, 182); await p.expect('Done'); await p.click('Done'); await Bun.sleep(900); await p.expect('Find plane'); } },
+  // The same with the short sheet, and with the timeline open: it stays open, and Find is back behind it.
+  'slow-short': { set: 'hour=14', ...WALK, run: async (p) => { await pick('Swiss A220')(p); await drive(p, 12, 14); await p.expect('Find resumes when you slow down.'); await drive(p, 13, 1, 168); await p.expect('Find plane'); } },
+  'slow-timeline': { set: 'hour=14', ...WALK, run: async (p) => { await p.click('Sky timeline'); await drive(p, 12, 14); await p.expect('Upcoming here'); await drive(p, 13, 1, 168); await p.expect('Upcoming here'); await p.click('Done'); await Bun.sleep(900); await p.expect('Identify'); } },
+  'fast-identify': { set: 'hour=14', ...WALK, run: async (p) => { await p.click('Identify'); await Bun.sleep(800); await p.run('window.__pose = { heading: 200, pitch: 25, accuracy: 10 }'); await Bun.sleep(1000); await drive(p, 13, 14); await p.expect('Identify resumes when you slow down.'); } },
+  'text-selected': { set: 'hour=22', text: 1.35, run: pick('Swiss A220') }, 'text-selected-xl': { set: 'hour=22', text: 1.94, run: pick('Swiss A220') },
+  'text-flight': { set: 'hour=22', text: 1.35, run: async (p) => { await pick('Swiss A220')(p); await p.click('Flight data'); await Bun.sleep(1200); } },
+  'text-flight-xl': { set: 'hour=22', text: 1.94, run: async (p) => { await pick('Swiss A220')(p); await p.click('Flight data'); await Bun.sleep(1200); } },
+  'flight-none': { set: 'hour=22', run: async (p) => { await pick('Cessna 172')(p); await p.click('Flight data'); await Bun.sleep(1200); await p.expect('No photo of this aircraft.'); } },
   map: { set: 'hour=22', streets: true, run: async (p) => { await p.click('Map'); await Bun.sleep(9000); } },
   'map-selected': { set: 'hour=22', streets: true, run: async (p) => { await pick('Swiss A220')(p); await p.click('Map'); await Bun.sleep(12000); } },
   // As in Expo Go: a server with streets, an app without MapLibre.
@@ -122,6 +130,8 @@ async function open(name: string, shot: Shot, port: number) {
   const send = (method: string, params = {}) => new Promise<any>((r) => { waits.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
   const run = async (expression: string) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.value;
   await send('Page.enable'); await send('Runtime.enable'); await send('Fetch.enable', { patterns: [{ urlPattern: 'https://photos.example/*' }] });
+  // Larger text as iOS does it: every size and line height times so much, and the app is told.
+  if (shot.text) await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__fontScale = ${shot.text}; (() => { const done = new WeakSet(), k = ${shot.text}; setInterval(() => { for (const s of document.styleSheets) { const all = (rs) => { for (const r of rs) { if (r.cssRules?.length) all(r.cssRules); if (!r.style || done.has(r)) continue; done.add(r); for (const p of ['font-size', 'line-height']) { const v = r.style.getPropertyValue(p); if (v.endsWith('px') && parseFloat(v)) r.style.setProperty(p, parseFloat(v) * k + 'px'); } } }; try { all(s.cssRules); } catch {} } }, 100); })()` });
   if (shot.streets) await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__streets = true' });
   await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: +(process.env.DPR ?? 2), mobile: true });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true });
@@ -136,7 +146,7 @@ async function open(name: string, shot: Shot, port: number) {
     base, send, run, log,
     // By what is on it or what it is called, as a person or VoiceOver would.
     async click(text: string) {
-      const at = await run(`(() => { const t = ${JSON.stringify(text)}, all = [...document.querySelectorAll('[role=button],button,[tabindex="0"]')].filter((e) => e.getBoundingClientRect().width); const e = all.find((e) => e.getAttribute('aria-label') === t || e.innerText.trim() === t) ?? all.find((e) => (e.getAttribute('aria-label') ?? '').includes(t) || e.innerText.includes(t)); if (!e) return null; const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
+      const at = await run(`(() => { const t = ${JSON.stringify(text)}, all = [...document.querySelectorAll('[role=button],button,[tabindex="0"]')].filter((e) => e.getBoundingClientRect().width); const e = all.find((e) => e.getAttribute('aria-label') === t || e.innerText.trim() === t) ?? all.find((e) => (e.getAttribute('aria-label') ?? '').includes(t) || e.innerText.includes(t)); if (!e) return null; const v = e.getBoundingClientRect(); if (v.top < 0 || v.bottom > innerHeight) e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
       if (!at) { log.push(`no button "${text}"`); return; }
       await page.tap(at[0], at[1]);
     },

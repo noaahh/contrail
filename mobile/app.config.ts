@@ -19,7 +19,6 @@ const config: ExpoConfig = {
   platforms: ['ios', 'web'], // web only for the screenshots, see README.md
   orientation: 'portrait',
   userInterfaceStyle: 'dark',
-  backgroundColor: '#05070D',
   icon: './assets/icon.png',
   ios: {
     bundleIdentifier,
@@ -43,6 +42,7 @@ const config: ExpoConfig = {
       locationAlwaysPermission: false,
       locationAlwaysAndWhenInUsePermission: false,
       motionUsagePermission: MOTION,
+      locationFullAccuracyPermission: false, // never asked for: an approximate position is taken as one
     }],
     '@maplibre/maplibre-react-native',
     'expo-asset',

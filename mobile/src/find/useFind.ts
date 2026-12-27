@@ -72,6 +72,7 @@ export function useFind({ sky, pose, said, on, taps, lowered }: {
     const follow: Follow = ok ? 'phone' : now - began.value < START_MS + 500 ? 'waiting' : 'unsure';
     out.value = { cue: ok || !axes ? cue : 'none', follow, right, up };
   });
+  useEffect(() => s.release, []);
   const last = useRef('');
   const hear = (w: Way) => { const k = `${w.cue} ${w.follow}`; if (k !== last.current) { last.current = k; setWay(w); } };
   useAnimatedReaction(() => `${out.value.cue} ${out.value.follow}`, (now, was) => { if (now !== was) scheduleOnRN(hear, out.value); });

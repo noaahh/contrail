@@ -122,7 +122,7 @@ export function SkyScreen() {
   function land() {
     const c = sky.cam.value;
     if (sky.phone.value) sky.view.value = { heading: c.heading, pitch: Math.max(-8, c.pitch), fov: c.fov };
-    sky.phone.value = false; sky.attitude.value = null; sky.held.value = null; sky.mark.value = null; sky.finding.value = false; sky.alone.value = false;
+    sky.release(); sky.finding.value = false; sky.alone.value = false;
   }
   function stop() {
     land();

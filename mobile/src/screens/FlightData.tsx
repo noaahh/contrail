@@ -16,7 +16,7 @@ const TEXT = 180, SMALL = { width: 80, height: 48 };
 // photo gives way when the text needs the room.
 export function PlaneHead({ plane, photo, beside, onPress }: { plane: Plane; photo: Photo; beside: number; onPress: () => void }) {
   const c = useTheme(), { width, fontScale } = useWindowDimensions(), route = routeLine(plane);
-  const fits = fontScale < 1.4 && width - 40 - beside - SMALL.width - 12 >= TEXT; // from 1.4 on: iOS's accessibility sizes
+  const fits = fontScale < 1.3 && width - 40 - beside - SMALL.width - 12 >= TEXT; // from 1.3 on the name needs the room more: iOS's largest ordinary size, and the accessibility sizes
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${plane.name}, ${route}, Flight data`} onPress={onPress} style={({ pressed }) => [styles.head, { opacity: pressed ? 0.6 : 1 }]}>
       <View style={{ flex: 1 }}>

@@ -22,7 +22,7 @@ export function Timeline({ onPick }: { onPick: (id: string) => void }) {
       <View accessibilityRole="tablist" style={[styles.tabs, { backgroundColor: c.fill }]}>
         {TABS.map((t) => (
           <Pressable key={t} accessibilityRole="tab" accessibilityLabel={t} accessibilityState={{ selected: t === tab }} hitSlop={{ top: 6, bottom: 6 }} onPress={() => setTab(t)} style={[styles.tab, t === tab && { backgroundColor: c.fill }]}>
-            <T t="label" amber={t === tab} soft={t !== tab} numberOfLines={1} maxFontSizeMultiplier={1.5}>{t}</T>
+            <T t="label" amber={t === tab} soft={t !== tab} numberOfLines={1} maxFontSizeMultiplier={1.25}>{t}</T>
           </Pressable>
         ))}
       </View>

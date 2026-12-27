@@ -1,7 +1,7 @@
 import { Skia, AlphaType, ColorType, type SkImage } from '@shopify/react-native-skia';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Easing, useDerivedValue, useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { TEX } from '@core/sky-color.js';
 import type { Session } from '../state/session';
 import type { Scene } from '../engine/engine';
@@ -121,6 +121,8 @@ export function useSky(session: Session, size: { width: number; height: number }
   // The same object from one render to the next: worklets and the canvas take it along.
   return useMemo(() => ({
     kit, scene, backdrop, ridges, skew, view, cover, chosen, following, fly, speed, busy, covered, finding, alone, phone, mark, attitude, held, tick, frame, cam, flyTo, sayMoved,
+    // Pointing is over. Said once more as Find and Identify go: their last frame may come after the first.
+    release() { scheduleOnUI(() => { 'worklet'; phone.value = false; attitude.value = null; held.value = null; mark.value = null; }); },
     // Show a direction well: a plane just chosen, or where a pass will start.
     // bottom: what the sheet will cover by then.
     face(az: number, el: number, bottom: number, follow = false) { flyTo(frameOn(az, el, { width, height, top, bottom }, FOV)); following.value = follow; },

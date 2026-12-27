@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { offAxis } from '../sky/camera';
@@ -52,5 +52,6 @@ export function useIdentify({ sky, pose, on, loading, onIdle }: { sky: Sky; pose
     const k = `${state} ${r.kind} ${r.ids.join(' ')}`;
     if (k !== key.value) { key.value = k; scheduleOnRN(say, { ...r, state, off }); }
   });
+  useEffect(() => s.release, []);
   return seen;
 }
