@@ -720,7 +720,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
     function emit() {
       if (disposed) return;
       const t = Date.now();
-      const { all, passes } = tracker.look(t, { minElev: settings.minElev, sunAlt });
+      const { all, passes } = tracker.look(t, { minElev: store.get().standIn?.minElev ?? settings.minElev, sunAlt });
       const featured = store.get().featuredHex;
       nextHex = passes.some((p) => p.hex === featured) ? featured : passes[0]?.hex;
       if (updateSky()) { lastHillKey = ''; redraw(); }

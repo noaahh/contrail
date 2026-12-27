@@ -17,12 +17,13 @@ export function Menu({ wide }) {
   const section = useStore((s) => s.menuSection);
   const body = useRef(null);
   useEffect(() => { if (section) body.current?.querySelector(`#menu-${section}`)?.scrollIntoView({ block: 'start' }); }, [section]);
+  const preview = useStore((s) => s.alert?.state === 'preview'); // a sky from elsewhere: no way outside to it
   return (
     <Panel title="Menu" wide={wide}>
       <div ref={body} className="flex flex-col gap-8 pt-2">
-        <Button variant="outline" className="justify-start" onClick={() => store.set({ panel: 'outside', menuSection: null })}>
+        {!preview && <Button variant="outline" className="justify-start" onClick={() => store.set({ panel: 'outside', menuSection: null })}>
           <Footprints aria-hidden="true" className="size-4 text-amber" />Go outside and find planes
-        </Button>
+        </Button>}
         <Status />
         <Section id="alerts" title="Pass alerts"><Alerts /></Section>
         <Section id="place" title="Where you stand"><WhereYouStand /><Landmarks /></Section>

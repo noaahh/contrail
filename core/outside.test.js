@@ -1,6 +1,6 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { clock, motion, pickTarget, timing } from './outside.js';
+import { clock, motion, openingCue, pickTarget, timing } from './outside.js';
 
 const row = (hex, t, more = {}) => ({ hex, name: hex, t, from: 180, nowElev: 20, bearing: 200, elevation: 40, approx: false, turning: false, ...more });
 const sel = (hex, more = {}) => ({
@@ -55,6 +55,14 @@ test('horizontal motion, only when reliable', () => {
   assert.equal(motion({ from: 180, nowElev: 20, bearing: 200, t: 10 }), null); // at its closest, no track
   assert.equal(motion({ from: 0, nowElev: 20, track: 90, turning: true }), null);
   assert.equal(motion({ from: 0, nowElev: 80, track: 90 }), null);
+});
+
+test('where a pass will come into sight', () => {
+  const w = { start: 221, startBearing: 225, startElevation: 35, best: 300, bearing: 90, elevation: 80 };
+  assert.equal(openingCue(w), 'In 3:41, look south west, about halfway up the sky.');
+  assert.equal(openingCue({ ...w, start: 480 }), 'In about 8 min, look south west, about halfway up the sky.');
+  assert.equal(openingCue({ ...w, startElevation: 72 }), 'In 3:41, look almost straight overhead.');
+  assert.deepEqual([openingCue({ ...w, start: 0 }), openingCue(undefined)], [null, null]);
 });
 
 test('clock and timing', () => {

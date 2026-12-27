@@ -18,30 +18,32 @@ function worker({ windows = [], kept = null } = {}) {
   return w;
 }
 const window_ = (more) => ({ said: [], async focus() { this.front = true; }, postMessage(m) { this.said.push(m); }, ...more });
-const click = (hex) => ({ notification: { close() {}, data: { hex } } });
+const PASS = { id: 'p1', hex: '4b1805', startAt: 5 };
+const click = (alert) => ({ notification: { close() {}, data: { alert } } });
 
 test('every push shows a notification, readable or not', async () => {
   const w = worker();
-  await w.fire('push', { data: { json: () => ({ title: 'T', body: 'B', id: 'p1', hex: '4b1805', bestAt: 5 }) } });
+  await w.fire('push', { data: { json: () => ({ title: 'T', body: 'B', alert: PASS }) } });
   await w.fire('push', { data: { json: () => { throw new Error('junk'); } } });
   await w.fire('push', { data: null });
   await w.fire('push', { data: { json: () => null } });
-  assert.deepEqual(w.shown[0], { title: 'T', body: 'B', icon: '/icon-192.png', tag: 'p1', timestamp: 5, data: { hex: '4b1805' } });
-  assert.deepEqual(w.shown.slice(1).map((n) => [n.title, n.data.hex]), Array(3).fill(['Name', null]));
+  assert.deepEqual(w.shown[0], { title: 'T', body: 'B', icon: '/icon-192.png', tag: 'p1', timestamp: 5, data: { alert: PASS } });
+  assert.deepEqual(w.shown.slice(1).map((n) => [n.title, n.data.alert]), Array(3).fill(['Name', null]));
 });
 
 test('a tap goes to the open app, in front if there are several, or opens it', async () => {
   const back = window_(), front = window_({ focused: true });
   const w = worker({ windows: [back, front] });
-  await w.fire('notificationclick', click('4b1805'));
-  assert.deepEqual([front.front, front.said, back.said, w.opened], [true, [{ type: 'plane', hex: '4b1805' }], [], []]);
+  await w.fire('notificationclick', click(PASS));
+  assert.deepEqual([front.front, front.said, back.said, w.opened], [true, [{ type: 'alert', id: 'p1' }], [], []]);
+  assert.deepEqual(w.puts, [['/push-alert', PASS]], 'kept for the app');
   const none = worker();
-  await none.fire('notificationclick', click('4b1805'));
+  await none.fire('notificationclick', click(PASS));
   await none.fire('notificationclick', click(null));
-  assert.deepEqual(none.opened, ['/?plane=4b1805', '/']);
+  assert.deepEqual(none.opened, ['/?alert=p1', '/']);
   const stuck = worker({ windows: [window_({ focus: async () => { throw new Error('no'); } })] });
-  await stuck.fire('notificationclick', click('4b1805'));
-  assert.deepEqual(stuck.opened, ['/?plane=4b1805']);
+  await stuck.fire('notificationclick', click(PASS));
+  assert.deepEqual(stuck.opened, ['/?alert=p1']);
 });
 
 test('a replaced subscription goes to the server, unless alerts are off', async () => {

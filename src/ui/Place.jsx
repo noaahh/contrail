@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Crosshair, MapPin, Navigation } from 'lucide-react';
+import { homeAlert } from '../home-alert.js';
 import { actions, setSetting, store } from '../store.js';
 import { GOOD_ACCURACY_M, fromHomeText, locate, parseCoords } from '../place.js';
 import { useStore } from './hooks.js';
@@ -99,15 +100,17 @@ function Choice({ on, children, ...rest }) {
 export function PickPlace() {
   const picking = useStore((s) => s.picking), mode = useStore((s) => s.mode), insets = useStore((s) => s.insets);
   // Back to the sky some other way ("Back to your view"): no longer choosing.
-  useEffect(() => { if (picking && mode !== 'overview') store.set({ picking: false }); }, [picking, mode]);
+  const forAlert = () => store.get().alert?.state === 'picking'; // only to look into an alert from there
+  useEffect(() => { if (picking && mode !== 'overview') { store.set({ picking: false }); if (forAlert()) homeAlert.notPicked(); } }, [picking, mode]);
   if (!picking || mode !== 'overview') return null;
   const done = () => {
     const c = actions.mapCentre?.();
     store.set({ picking: false });
+    if (forAlert()) { actions.setMode?.('home'); return c ? homeAlert.picked(c) : homeAlert.notPicked(); }
     if (c) setSetting('place', { kind: 'picked', lat: round(c.lat), lon: round(c.lon) }); // the scene starts again there, in the sky
     else actions.setMode?.('home');
   };
-  const cancel = () => { store.set({ picking: false }); actions.setMode?.('home'); };
+  const cancel = () => { store.set({ picking: false }); if (forAlert()) homeAlert.notPicked(); actions.setMode?.('home'); };
   return (
     <>
       <div aria-hidden="true" className="absolute inset-x-0 flex items-center justify-center" style={{ top: insets.top ?? 0, bottom: insets.bottom ?? 0 }}>

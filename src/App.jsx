@@ -13,6 +13,8 @@ import { Timeline, TonightPanel } from './ui/Tonight.jsx';
 import { CollectionPanel, SeenOnMap } from './ui/Collection.jsx';
 import { Outside } from './ui/Outside.jsx';
 import { PickPlace } from './ui/Place.jsx';
+import { HomeAlert, ViewedFrom } from './ui/HomeAlert.jsx';
+import { homeAlert } from './home-alert.js';
 
 const open = (panel) => () => store.set({ panel: store.get().panel === panel ? null : panel, menuSection: null });
 
@@ -38,6 +40,7 @@ export default function App() {
   return (
     <>
       {seenAt ? <SeenOnMap at={seenAt} /> : wide ? <Desktop log={log} /> : <Phone log={log} />}
+      <HomeAlert log={log} wide={wide} />
       <Fatal />
     </>
   );
@@ -57,6 +60,7 @@ function Desktop({ log }) {
       <HorizonNote className="absolute bottom-7 left-1/2 -translate-x-1/2" />
       <MapNote className="absolute bottom-7 left-1/2 -translate-x-1/2" />
       <MapCredits className="absolute bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap" />
+      <ViewedFrom className="absolute top-6 left-1/2 -translate-x-1/2" />
       <div className="absolute bottom-6 left-6 flex items-center gap-3">
         {mode === 'home' ? <RadarDisc size={148} /> : <MapBack />}
         <Recentre />
@@ -81,8 +85,9 @@ function Desktop({ log }) {
 const PEEK = 236, SNAPS = [`${PEEK}px`, 0.64, 0.94];
 function Phone({ log }) {
   const mode = useStore((s) => s.mode), panel = useStore((s) => s.panel), selectedHex = useStore((s) => s.selectedHex);
+  const alert = useStore((s) => s.alert?.state), preview = alert === 'preview', sheet = !!alert && !preview && alert !== 'picking' && alert !== 'home'; // the alert's sheet is over this one
   const [snap, setSnap] = useState(SNAPS[0]);
-  useEffect(() => setSnap(selectedHex ? SNAPS[1] : SNAPS[0]), [selectedHex]);
+  useEffect(() => setSnap(selectedHex && !sheet ? SNAPS[1] : SNAPS[0]), [selectedHex, sheet]);
   useEffect(() => { if (panel === 'tonight') { setSnap(SNAPS[2]); store.set({ panel: null }); } }, [panel]);
   // The next pass and the timeline each open at their top. The plane card has its own scroller, by its key.
   const scroller = useRef(null), peeking = snap === SNAPS[0];
@@ -99,15 +104,18 @@ function Phone({ log }) {
         <ConditionsPill className="min-w-0 flex-1 truncate text-center" />
         <Button aria-label="Menu" className="ml-auto size-11 shrink-0 px-0" onClick={open('menu')}><MenuIcon className="size-5" /></Button>
       </div>
-      {snap !== SNAPS[2] && !full && <Pointers compact />}
+      {snap !== SNAPS[2] && !full && !sheet && <Pointers compact />}
+      <ViewedFrom className="absolute inset-x-3" style={{ top: 'calc(64px + env(safe-area-inset-top))' }} />
       <AmbientNote className="absolute inset-x-6 top-[100px] text-center text-[13px]" />
       <HorizonNote className="absolute inset-x-6 top-[100px] text-center text-[13px]" />
       <MapCredits className="absolute right-3 max-w-[calc(100%-24px)] truncate" style={{ top: 'calc(62px + env(safe-area-inset-top))' }} />
       <MapNote className="absolute inset-x-6 top-[96px] text-center text-[13px]" />
-      <div className="absolute inset-x-3.5 flex items-end justify-between gap-2" style={{ bottom: PEEK + 14 }}>
+      {!sheet && <div className="absolute inset-x-3.5 flex items-end justify-between gap-2" style={{ bottom: PEEK + 14 }}>
         <div className="flex items-end gap-2">{mode === 'home' ? <RadarDisc size={92} /> : <MapBack />}<Recentre className="px-3" /></div>
-        <Button variant="amber" className="min-h-12 rounded-[14px] px-4" onClick={open('outside')}>I'm outside</Button>
-      </div>
+        {preview
+          ? <Button variant="amber" className="min-h-12 rounded-[14px] px-4" onClick={homeAlert.checkHere}>Use my location</Button>
+          : <Button variant="amber" className="min-h-12 rounded-[14px] px-4" onClick={open('outside')}>I'm outside</Button>}
+      </div>}
       <Drawer.Root open modal={false} dismissible={false} snapPoints={SNAPS} activeSnapPoint={snap} setActiveSnapPoint={setSnap}>
         <Drawer.Portal>
           <Drawer.Content aria-describedby={undefined}

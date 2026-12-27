@@ -1,6 +1,7 @@
 // Outside mode, the parts that are plain data: which plane to show, which way it moves across the
 // sky and when to look. Outside.jsx draws them.
 import { wrap180 } from './view.js';
+import { direction, height } from './words.js';
 
 const RAD = Math.PI / 180;
 
@@ -49,6 +50,13 @@ export function motion(t) {
   } else return null;
   if (Math.abs(across) < 0.26) return along > 0 ? 'towards' : 'away'; // within 15° of straight at you or away
   return across > 0 ? 'right' : 'left';
+}
+// Where to look for a pass that has not come into sight yet: "In 3:41, look south west, about
+// halfway up the sky." Null once it is in sight: then where it is counts. High up there is no telling a direction.
+export function openingCue(w) {
+  if (!(w?.start > 0)) return null;
+  const when = clock(w.start, w.start > 300), look = w.startElevation >= 70 ? '' : `${direction(w.startBearing)}, `;
+  return `${when === 'now' ? 'Now' : `In ${when}`}, look ${look}${height(w.startElevation)}.`;
 }
 export const MOTION = { left: 'moving to your left', right: 'moving to your right', towards: 'coming towards you', away: 'flying away from you' };
 

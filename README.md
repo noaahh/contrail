@@ -110,6 +110,8 @@ The server can send a push alert before a plane comes over home, in two ways. `p
 
 An alert goes out about four minutes before the plane comes into view, once per pass and device. There is none for a plane that is turning, that is already in sight or that is already in your logbook. Each device sets its own minimum elevation, lead time, quiet hours, aircraft types and most alerts per hour. A new device starts with 20°, 4 minutes, 22:00 to 07:00 in home's time zone, all types and 2 per hour. While a device wants alerts and is outside its quiet hours, home stays watched as if a browser were open, at the usual polling rate. Alerts travel through the push service of the browser maker (Apple, Google, Mozilla or Microsoft). Web push is encrypted for the browser, APNs alerts can be read by Apple. They name the flight and where to look.
 
+In the web app they are switched on under Pass alerts in the menu. Tapping one opens the app at that pass, by the alert's id. Away from home it first asks whether to show the sky over home or to check from where you are.
+
 | Request | What it does |
 |---|---|
 | `GET /api/passes` | The passes predicted over home, by the same rules as the web app |

@@ -52,8 +52,8 @@ const logbook = createLogbook({
   cache: logCache(BOOK_KEY),
   // Only where the device really is: not the place shown, which may be one picked on the map.
   where: () => {
-    const { station, exampleLocation, settings } = store.get();
-    return settings.place?.kind === 'picked' || !(station || exampleLocation) ? null : placeFrom(lastFix(), station);
+    const { station, exampleLocation, settings, alert } = store.get();
+    return settings.place?.kind === 'picked' || alert?.state === 'preview' || !(station || exampleLocation) ? null : placeFrom(lastFix(), station);
   },
 });
 let started = false;

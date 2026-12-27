@@ -92,7 +92,9 @@ let snap = {
   logbookLeft: null, // what was open in the logbook when that was asked for, Collection.jsx
   ambient: null,  // { hex, name } while the view is watching a plane by itself (ambient.js)
   push: { state: 'checking', permission: null, alerts: null, offline: false, offer: null }, // alerts to this browser, push.js
-  linked: null,   // { hex, state } of the plane an alert opened the app at, plane-link.js
+  alert: null,    // the tapped alert: { id, state, pass, label }, home-alert.js
+  standIn: null,  // { place, minElev }: where the sky is shown from while looking into that alert, instead of settings.place
+  homeTimeZone: null, // home's, for the times of what happened there
   station: null,  // home, { lat, lon }: config.json's location; null while not known or still the example
   sun: null, home: null,
   settings: load(SETTINGS_KEY, DEFAULTS),
