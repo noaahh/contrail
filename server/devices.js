@@ -1,6 +1,8 @@
-// The phones that want alerts: their push tokens, their preferences, and what was sent to them.
-// Everything a phone sends is checked here. Tokens go in and never come out through the API, a
+// The phones that want alerts: their push tokens or web push subscription, their preferences, and what was sent to them.
+// Everything a phone sends is checked here. Tokens and subscriptions go in and never come out through the API, a
 // log line or an error message.
+import { parseSubscription } from './web-push.js';
+
 const DAY_MS = 86400000;
 
 export const ALERT_DEFAULTS = {
@@ -11,7 +13,7 @@ export const ALERT_DEFAULTS = {
   types: null,      // ICAO type designators, e.g. ['A388']; null: all
   maxPerHour: 6,
 };
-const KEYS = ['deviceToken', 'pushToStartToken', 'environment', 'alerts'];
+const KEYS = ['deviceToken', 'pushToStartToken', 'environment', 'webPush', 'alerts'];
 
 const bad = (message) => Object.assign(new Error(message), { status: 400 });
 const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
@@ -65,10 +67,10 @@ export function isQuiet(quiet, now) {
   return from < to ? t >= from && t < to : t >= from || t < to;
 }
 
-// db: server/db.js.
-export function createDevices(db) {
+// db: server/db.js. allowEndpoint(url): for tests, instead of the known push services.
+export function createDevices(db, { allowEndpoint } = {}) {
   const read = (r) => r && {
-    id: r.id, environment: r.environment, token: r.token, startToken: r.start_token,
+    id: r.id, environment: r.environment || null, token: r.token, startToken: r.start_token, web: r.web && JSON.parse(r.web),
     alerts: { ...ALERT_DEFAULTS, ...JSON.parse(r.alerts) },
   };
   const get = (id) => read(db.get('SELECT * FROM devices WHERE id = ?', id));
@@ -83,19 +85,23 @@ export function createDevices(db) {
       only(body, KEYS, 'the device');
       return db.tx(() => {
         const had = get(id);
-        const d = had ?? { environment: null, token: null, startToken: null, alerts: ALERT_DEFAULTS };
-        if (!had && body.deviceToken == null) throw bad('deviceToken is missing');
+        const d = had ?? { environment: null, token: null, startToken: null, web: null, alerts: ALERT_DEFAULTS };
+        if (!had && body.deviceToken == null && body.webPush == null) throw bad('deviceToken or webPush is missing');
         if (body.deviceToken !== undefined) d.token = token(body.deviceToken, 'deviceToken');
         if (body.pushToStartToken !== undefined) d.startToken = body.pushToStartToken === null ? null : token(body.pushToStartToken, 'pushToStartToken');
-        if (!had || body.environment !== undefined) d.environment = body.environment;
-        if (!['sandbox', 'production'].includes(d.environment)) throw bad('environment must be "sandbox" or "production"');
+        if (body.webPush !== undefined) d.web = body.webPush === null ? null : parseSubscription(body.webPush, allowEndpoint);
+        if (body.environment !== undefined) d.environment = body.environment;
+        // Apple has two services; a browser's subscription names its own.
+        if ((d.token || d.startToken || body.environment !== undefined) && !['sandbox', 'production'].includes(d.environment)) throw bad('environment must be "sandbox" or "production"');
         if (body.alerts !== undefined) d.alerts = parseAlerts(body.alerts, d.alerts);
+        const web = d.web && JSON.stringify(d.web);
         // A reinstalled app may come back under a new id: one phone, one device.
         if (d.token) for (const r of db.all('SELECT id FROM devices WHERE token = ? AND id != ?', d.token, id)) this.remove(r.id);
-        db.run(`INSERT INTO devices (id, environment, token, start_token, alerts, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+        if (web) for (const r of db.all('SELECT id FROM devices WHERE web = ? AND id != ?', web, id)) this.remove(r.id);
+        db.run(`INSERT INTO devices (id, environment, token, start_token, web, alerts, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT (id) DO UPDATE SET environment = excluded.environment, token = excluded.token, start_token = excluded.start_token,
-          alerts = excluded.alerts, updated_at = excluded.updated_at`,
-        id, d.environment, d.token, d.startToken, JSON.stringify(d.alerts), now, now);
+          web = excluded.web, alerts = excluded.alerts, updated_at = excluded.updated_at`,
+        id, d.environment ?? '', d.token, d.startToken, web, JSON.stringify(d.alerts), now, now);
         return get(id);
       });
     },
@@ -103,13 +109,17 @@ export function createDevices(db) {
       db.run('DELETE FROM alerts WHERE device_id = ?', id);
       db.run('DELETE FROM devices WHERE id = ?', id);
     },
-    // Apple says this token is dead. Only that one: the phone may have sent a new one meanwhile.
+    // The push service says this token (kind web: subscription) is dead. Only that one: the phone may
+    // have sent a new one meanwhile.
     forget(id, key, dead) {
       if (key === 'activity') db.run('UPDATE alerts SET activity_token = NULL WHERE device_id = ? AND activity_token = ?', id, dead);
-      else db.run(`UPDATE devices SET ${key === 'start' ? 'start_token' : 'token'} = NULL WHERE id = ? AND ${key === 'start' ? 'start_token' : 'token'} = ?`, id, dead);
+      else {
+        const column = { device: 'token', start: 'start_token', web: 'web' }[key];
+        db.run(`UPDATE devices SET ${column} = NULL WHERE id = ? AND ${column} = ?`, id, key === 'web' ? JSON.stringify(dead) : dead);
+      }
     },
     // What the API answers: whether there are tokens, not which.
-    view: (d) => ({ id: d.id, environment: d.environment, hasDeviceToken: !!d.token, hasPushToStartToken: !!d.startToken, alerts: d.alerts }),
+    view: (d) => ({ id: d.id, environment: d.environment, hasDeviceToken: !!d.token, hasPushToStartToken: !!d.startToken, hasWebPush: !!d.web, alerts: d.alerts }),
 
     // --- alerts sent, one row per pass and device; the row's id names its Live Activity too ---
     sent: {

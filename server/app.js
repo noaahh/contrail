@@ -21,14 +21,16 @@ import { createDevices } from './devices.js';
 import { createOverhead } from './overhead.js';
 import { createAlerts, TICK_MS } from './alerts.js';
 import { createApns } from './apns.js';
+import { createWebPush, loadVapidKey } from './web-push.js';
 
 const DETAILS_PRIO_M = 20000; // aircraft details queue behind the routes of planes this much closer
 const BACKFILL_MS = 12 * 3600000;
 const REAP_MS = 30000;
 
 // corsOrigins: web app origins allowed to use the API when it is hosted elsewhere (VITE_API_URL).
-// store, sources, visitSource (def, area) => source, fetch, heartbeatMs, minPushMs, apnsOptions: for tests.
-export function createApp(config, { corsOrigins = [], store, sources, visitSource = adsbApi, fetch, heartbeatMs, minPushMs, apnsOptions } = {}) {
+// store, sources, visitSource (def, area) => source, fetch, heartbeatMs, minPushMs, apnsOptions,
+// webPushOptions (createWebPush's, and allowEndpoint of createDevices): for tests.
+export function createApp(config, { corsOrigins = [], store, sources, visitSource = adsbApi, fetch, heartbeatMs, minPushMs, apnsOptions, webPushOptions } = {}) {
   const db = store ?? openStore(config.dataDir);
   const places = createPlaces({ dir: config.dataDir });
   const allowed = new Set(corsOrigins);
@@ -127,9 +129,14 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
   const homeView = createView({ feed, enrich, heartbeatMs, minPushMs });
 
   // --- what is coming over home, and the alerts for it ---
-  const devices = createDevices(db.db);
+  const devices = createDevices(db.db, webPushOptions);
+  // The key belongs with the subscriptions made for it, so it is kept where they are.
+  let vapid = null;
+  if (config.webPush) try { vapid = loadVapidKey(db.db.path === ':memory:' ? null : config.dataDir); } catch (e) { console.warn(`web push is off, vapid.pem in the data directory: ${e.code ?? e.message}`); }
   const overhead = createOverhead({ config, fetch, aircraft: (now) => { const s = feed.snapshot(now); return { ac: enrich(s.ac), sources: s.sources }; } });
-  const alerts = createAlerts({ devices, overhead, sender: config.apns ? createApns(config.apns, apnsOptions) : null });
+  const alerts = createAlerts({ devices, overhead, 
+    apns: config.apns ? createApns(config.apns, apnsOptions) : null,
+    web: vapid && createWebPush({ vapid, contact: config.webPush.contact }, webPushOptions) });
 
   // --- places away from home: one public source each, no passes, stats or coverage ---
   // The first adsb-api source in config.json, or adsb.lol when there is none (only a receiver).
@@ -196,7 +203,7 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
   const routes = [
     upperAirRoute(createUpperAir(upperAirOptions(config.upperAir), config.location, { fetch })),
     ['GET', /^\/api\/places$/, (req, headers, _, url) => json(req, headers, places(parseCodes(url.searchParams.get('codes'))))],
-    ['GET', /^\/api\/config$/, (req, headers) => json(req, headers, publicConfig(config, airports.list()))],
+    ['GET', /^\/api\/config$/, (req, headers) => json(req, headers, publicConfig(config, airports.list(), vapid?.publicKey))],
     ['GET', /^\/api\/aircraft$/, (req, headers, _, url) => {
       const view = viewFor(url);
       if (!view) return busy(headers);
@@ -223,7 +230,7 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
       const now = Date.now(), passes = overhead.passes(now);
       return json(req, headers, { now, horizon: overhead.horizon(), passes });
     }],
-    // Phones that want alerts. PUT registers or changes; tokens are never sent back.
+    // Phones that want alerts. PUT registers or changes; tokens and subscriptions are never sent back.
     ['PUT', /^\/api\/devices\/([^/]+)$/, async (req, headers, [, id]) => json(req, headers, devices.view(devices.put(id, await body(req))))],
     ['DELETE', /^\/api\/devices\/([^/]+)$/, (req, headers, [, id]) => {
       devices.remove(id);
@@ -320,7 +327,7 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
       setInterval(() => db.prune(h.retainDays), 6 * 3600000),
       setInterval(() => visits.reap(), REAP_MS),
       setInterval(() => devices.sent.prune(), 3600000),
-      ...(config.apns ? [setInterval(() => alerts.tick(), TICK_MS)] : []),
+      setInterval(() => alerts.tick(), TICK_MS),
     );
   }
   function saveCoverage() {

@@ -1,5 +1,6 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
+import { createECDH } from 'node:crypto';
 import { createAlerts } from './alerts.js';
 import { createDevices } from './devices.js';
 import { openDb } from './db.js';
@@ -18,7 +19,7 @@ function setup({ sender = true, devices: list = [{}] } = {}) {
   list.forEach((alerts, i) => devices.put(`phone-000${i}`, { deviceToken: `${i}0`.repeat(32), environment: 'sandbox', alerts: { enabled: true, ...alerts } }));
   const say = (kind) => async (device, token, pass, ...rest) => { out.push({ kind, device: device.id, token, pass, ended: rest.length > 1 ? rest[0] : undefined }); return reply; };
   const alerts = createAlerts({
-    devices, sender: sender ? { alert: say('alert'), startActivity: say('start'), updateActivity: say('update'), endActivity: say('end'), close() {} } : null,
+    devices, apns: sender ? { alert: say('alert'), startActivity: say('start'), updateActivity: say('update'), endActivity: say('end'), close() {} } : null,
     overhead: { passes: () => { sky.asked++; return sky.rows; }, settled: (hex) => !sky.unsettled.has(hex), horizon: () => sky.horizon },
   });
   const tick = async (now, ...rows) => { sky.rows = rows; out.length = 0; alerts.tick(now); await alerts.idle(); return out.map((o) => o.kind); };
@@ -63,7 +64,7 @@ test('once per pass and device, also after a restart; a later pass counts again'
   assert.deepEqual(await s.tick(T0 + 5000, row()), []);
   assert.deepEqual(await s.tick(T0 + 20 * MIN, row()), [], 'circling back');
   const later = createAlerts({ devices: s.devices, overhead: { passes: () => [row()], settled: () => true, horizon: () => 'ready' },
-    sender: { alert: () => assert.fail('sent twice'), close() {} } });
+    apns: { alert: () => assert.fail('sent twice'), close() {} } });
   later.tick(T0 + 6000);
   assert.deepEqual(await s.tick(T0 + 40 * MIN, row()), ['alert', 'alert']);
 });
@@ -161,4 +162,23 @@ test('a running activity keeps home watched into the quiet hours, and a token th
   assert.deepEqual(await s.at(400), ['end']);
   s.answer({ ok: false, dead: true, reason: 'ExpiredToken' });
   assert.deepEqual(await s.at(405), []);
+});
+
+test('a device with several channels hears of a pass once, and by the next one when the first is dead', async () => {
+  const devices = createDevices(openDb(null)), out = [];
+  devices.put('phone-0000', { deviceToken: TOKEN, environment: 'sandbox', alerts: { enabled: true },
+    webPush: { endpoint: 'https://web.push.apple.com/x', keys: { p256dh: createECDH('prime256v1').generateKeys('base64url'), auth: 'BTBZMqHH6r4Tts7J_aSIgg' } } });
+  let dead = false, rows = [row()];
+  const say = (kind, r) => ({ alert: async (d, token, pass) => { out.push([kind, pass.hex]); return r(); }, close() {} });
+  const overhead = { passes: () => rows, settled: () => true, horizon: () => 'ready' };
+  const make = (web = true) => createAlerts({ devices, overhead, apns: say('apns', () => ({ ok: !dead, dead })), web: web ? say('web', () => ({ ok: true, dead: false })) : null });
+  const alerts = make(), tick = async (now) => { out.length = 0; alerts.tick(now); await alerts.idle(); return out; };
+  assert.deepEqual(await tick(T0), [['apns', 'abc123']]);
+  assert.deepEqual(await tick(T0 + 5000), []);
+  dead = true; rows = [row({ hex: 'b' })];
+  assert.deepEqual(await tick(T0 + 10000), [['apns', 'b'], ['web', 'b']]);
+  rows = [row({ hex: 'c' })];
+  assert.deepEqual(await tick(T0 + 15000), [['web', 'c']]);
+  assert.equal(devices.sent.count('phone-0000', 0), 3, 'counted once each');
+  assert.equal(make(false).watching(T0), false, 'nothing left that reaches it');
 });

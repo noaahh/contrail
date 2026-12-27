@@ -157,7 +157,7 @@ function server(apple, config = { apns: { ...APNS, keyFile: '/unused' } }) {
 
 test('end to end: register, one alert and one Live Activity, its token, its end, and a phone that is gone', async () => {
   const apple = await fakeApns(), { app, call, fly } = server(apple);
-  assert.equal((await call('GET', '/api/config')).body.pushAlerts, true);
+  assert.equal((await call('GET', '/api/config')).body.push.apns, true);
   const made = await call('PUT', '/api/devices/phone-0001', { deviceToken: TOKEN, pushToStartToken: START, environment: 'sandbox', alerts: { enabled: true, minElev: 60 } });
   assert.equal(made.status, 200);
   assert.deepEqual([made.body.hasDeviceToken, made.body.hasPushToStartToken, made.body.alerts.enabled], [true, true, true]);
@@ -192,7 +192,7 @@ test('end to end: register, one alert and one Live Activity, its token, its end,
 
 test('without a key: no alerts, no reason to watch, and the passes are still there', async () => {
   const { app, call, fly } = server(null, null);
-  assert.equal((await call('GET', '/api/config')).body.pushAlerts, false);
+  assert.equal((await call('GET', '/api/config')).body.push.apns, false);
   assert.equal((await call('PUT', '/api/devices/phone-0001', { deviceToken: TOKEN, environment: 'sandbox', alerts: { enabled: true } })).status, 200);
   assert.equal(app.alerts.watching(), false);
   await fly();

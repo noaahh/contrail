@@ -1,6 +1,6 @@
 // Who gets an alert for which pass, and when. Straight-line predictions are poor far out, so it
 // alerts late, never for a turning plane, and once per pass and device. How an alert travels is
-// the sender's business (server/apns.js); without a sender there are no alerts.
+// the senders' business (server/apns.js, server/web-push.js); without a sender there are no alerts.
 import { randomUUID } from 'node:crypto';
 import { wrap180 } from '../core/view.js';
 import { isQuiet } from './devices.js';
@@ -39,24 +39,34 @@ function shifted(a, b) {
     || (Math.min(a.elevation, b.elevation) < ZENITH && Math.abs(wrap180(a.bearing - b.bearing)) >= SHIFT_DEG);
 }
 
-// devices: server/devices.js. overhead: server/overhead.js. sender: null, or { alert, startActivity,
-// updateActivity, endActivity, close }, each taking (device, token, pass, ...) and resolving to
-// { ok, dead, reason }.
-export function createAlerts({ devices, overhead, sender = null }) {
+// devices: server/devices.js. overhead: server/overhead.js. Senders, null when not available, each
+// call taking (device, token, pass, ...) and resolving to { ok, dead, reason }:
+// apns: { alert, startActivity, updateActivity, endActivity, close }, web: { alert, close }.
+export function createAlerts({ devices, overhead, apns = null, web = null }) {
   const { sent } = devices;
   const pending = new Set(); // sends on their way
   const busy = new Set(); // Live Activities with one on its way
   const lostAt = new Map(); // alert id -> when its prediction went away
 
-  const listening = (now) => devices.list().filter((d) => d.alerts.enabled && (d.token || d.startToken) && !isQuiet(d.alerts.quietHours, now));
+  // The ways an alert can reach a device, best first: the app's own before the browser's.
+  const channels = (d) => [['device', apns, d.token], ['web', web, d.web]].filter(([, sender, token]) => sender && token);
+  const reachable = (d) => channels(d).length > 0 || !!(apns && d.startToken);
+  const listening = (now) => devices.list().filter((d) => d.alerts.enabled && reachable(d) && !isQuiet(d.alerts.quietHours, now));
+  const activities = () => (apns ? sent.activities() : []);
 
   // Runs a send in the background and forgets a token that turned out dead.
   function send(kind, device, token, promise, done) {
     const p = promise.then((r) => {
-      if (r.dead) { devices.forget(device.id, kind, token); console.log(`alerts: a ${kind} token is no longer valid, removed`); }
+      if (r.dead) { devices.forget(device.id, kind, token); console.log(`alerts: a ${kind} ${kind === 'web' ? 'subscription' : 'token'} is no longer valid, removed`); }
       done?.(r);
     }).catch((e) => console.error('alerts:', e)).finally(() => pending.delete(p));
     pending.add(p);
+  }
+  // One alert however many ways there are: the next is tried only when the one before turned out dead.
+  function notify(device, pass, now, [first, ...rest] = channels(device)) {
+    if (!first) return;
+    const [kind, sender, token] = first;
+    send(kind, device, token, sender.alert(device, token, pass, now), (r) => { if (r.dead) notify(device, pass, now, rest); });
   }
 
   function due(device, row, now) {
@@ -68,8 +78,8 @@ export function createAlerts({ devices, overhead, sender = null }) {
   function alert(device, row, now) {
     const pass = passOf(row, now, randomUUID());
     sent.add(device.id, pass, now); // before sending: a restart in between must not send it twice
-    if (device.token) send('device', device, device.token, sender.alert(device, device.token, pass, now));
-    if (device.startToken) send('start', device, device.startToken, sender.startActivity(device, device.startToken, pass, now));
+    notify(device, pass, now);
+    if (apns && device.startToken) send('start', device, device.startToken, apns.startActivity(device, device.startToken, pass, now));
     console.log(`alert: ${row.callsign} in ${Math.round(row.window.start / 60)} min`);
   }
 
@@ -84,7 +94,7 @@ export function createAlerts({ devices, overhead, sender = null }) {
     if (over || lost) {
       busy.add(a.id);
       const ended = over || now >= a.pass.bestAt ? 'over' : 'lost';
-      send('activity', device, a.activityToken, sender.endActivity(device, a.activityToken, a.pass, ended, now), (r) => {
+      send('activity', device, a.activityToken, apns.endActivity(device, a.activityToken, a.pass, ended, now), (r) => {
         busy.delete(a.id); lostAt.delete(a.id);
         if (r.reason !== 'closed') sent.ended(a.id, now);
       });
@@ -93,7 +103,7 @@ export function createAlerts({ devices, overhead, sender = null }) {
       if (!shifted(a.pass, next)) return;
       busy.add(a.id);
       sent.tried(a.id, now);
-      send('activity', device, a.activityToken, sender.updateActivity(device, a.activityToken, next, now), (r) => {
+      send('activity', device, a.activityToken, apns.updateActivity(device, a.activityToken, next, now), (r) => {
         busy.delete(a.id);
         if (r.ok) sent.updated(a.id, next);
       });
@@ -103,21 +113,21 @@ export function createAlerts({ devices, overhead, sender = null }) {
   return {
     // Is somebody relying on home being watched, with no app open?
     watching(now = Date.now()) {
-      return !!sender && (listening(now).length > 0 || sent.activities().some((a) => a.pass.endAt > now));
+      return listening(now).length > 0 || activities().some((a) => a.pass.endAt > now);
     },
     tick(now = Date.now()) {
-      if (!sender) return;
-      const wanted = listening(now), running = sent.activities();
+      const wanted = listening(now), running = activities();
       if (!wanted.length && !running.length) return;
       const rows = overhead.passes(now);
       if (overhead.horizon() === 'loading') return; // a moment: the hills decide what can be seen
       for (const a of running) follow(a, rows.find((r) => r.hex === a.hex), now);
       for (const d of wanted) for (const row of rows) if (due(d, row, now)) alert(d, row, now);
     },
-    idle: () => Promise.all(pending),
+    idle: async () => { while (pending.size) await Promise.all(pending); },
     async stop() {
-      sender?.close();
-      await Promise.all(pending);
+      apns?.close();
+      web?.close();
+      await this.idle();
     },
   };
 }

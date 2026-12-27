@@ -1,5 +1,6 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
+import { createECDH } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,7 +16,7 @@ test('register, change one thing, remove; the answer never holds a token', () =>
   const d = setup();
   const made = d.put(ID, { ...NEW, deviceToken: T1.toUpperCase(), alerts: { enabled: true, types: ['a388'] } });
   assert.equal(made.token, T1);
-  assert.deepEqual(d.view(made), { id: ID, environment: 'sandbox', hasDeviceToken: true, hasPushToStartToken: false, alerts: { ...ALERT_DEFAULTS, enabled: true, types: ['A388'] } });
+  assert.deepEqual(d.view(made), { id: ID, environment: 'sandbox', hasDeviceToken: true, hasPushToStartToken: false, hasWebPush: false, alerts: { ...ALERT_DEFAULTS, enabled: true, types: ['A388'] } });
   d.put(ID, { pushToStartToken: T2 });
   d.put(ID, { alerts: { minElev: 45 } });
   const now = d.get(ID);
@@ -101,4 +102,22 @@ test('a database from before the alerts gains the tables and keeps its rows', ()
   const again = openDb(dir);
   assert.equal(createDevices(again).get(ID).token, T1);
   again.close();
+});
+
+test('a web push subscription: alone or beside a token, moved to a new id, and forgotten', () => {
+  const d = setup(), sub = (n) => ({ endpoint: `https://web.push.apple.com/${n}`, keys: { p256dh: createECDH('prime256v1').generateKeys('base64url'), auth: 'BTBZMqHH6r4Tts7J_aSIgg' } });
+  const a = sub('secret'), made = d.put(ID, { webPush: a });
+  assert.deepEqual(d.view(made), { id: ID, environment: null, hasDeviceToken: false, hasPushToStartToken: false, hasWebPush: true, alerts: ALERT_DEFAULTS });
+  assert.throws(() => d.put(ID, { deviceToken: T1 }), { status: 400 }, 'a token needs an environment');
+  assert.throws(() => d.put(ID, { webPush: { ...a, endpoint: 'https://intranet.example/' } }), { status: 400 });
+  d.put(ID, NEW);
+  assert.deepEqual([d.get(ID).token, d.get(ID).web.endpoint], [T1, a.endpoint]);
+  d.put('phone-0002', { webPush: a });
+  assert.deepEqual(d.list().map((x) => x.id), ['phone-0002']);
+  const { web } = d.get('phone-0002');
+  d.put('phone-0002', { webPush: sub('newer') });
+  d.forget('phone-0002', 'web', web);
+  assert.ok(d.get('phone-0002').web, 'a newer one stays');
+  d.forget('phone-0002', 'web', d.get('phone-0002').web);
+  assert.equal(d.get('phone-0002').web, null);
 });

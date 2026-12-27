@@ -42,6 +42,9 @@ export const DEFAULTS = {
   lookup: { url: 'https://api.adsbdb.com/v0', delayMs: 500, timeoutMs: 8000 },
   // Alerts on the phone app, through Apple: { keyFile, keyId, teamId, bundleId }. null: none.
   apns: null,
+  // Alerts to the web app, through the browsers' push services. contact: how those can reach whoever
+  // runs the server, a mailto: or https: address. null: none.
+  webPush: { contact: 'mailto:admin@example.com' },
 };
 
 // Aircraft source kinds (server/sources/) and their defaults. The list order in config.json is
@@ -136,6 +139,15 @@ export function validateConfig(raw, where = 'config', warnings = []) {
   if (!(Number.isInteger(lk.timeoutMs) && lk.timeoutMs >= 500)) fail('lookup.timeoutMs', 'must be a whole number of milliseconds, at least 500');
 
   c.apns = validateApns(c.apns, fail);
+  if (c.webPush !== null) {
+    if (!isObj(c.webPush)) fail('webPush', 'must be an object or null');
+    else {
+      for (const k of Object.keys(c.webPush)) if (k !== 'contact') fail(`webPush.${k}`, 'is not an option (contact)');
+      c.webPush = { ...DEFAULTS.webPush, ...c.webPush };
+      const { contact } = c.webPush; // Apple refuses spaces and angle brackets
+      if (!/^mailto:[^\s<>@]+@[^\s<>@]+$/.test(contact) && !(httpUrl(contact) && /^https:[^\s<>]+$/.test(contact))) fail('webPush.contact', 'must be a mailto: or https: address');
+    }
+  }
 
   if (errors.length) throw new ConfigError(`${where} is invalid:\n  - ${errors.join('\n  - ')}`);
   return c;
@@ -315,11 +327,13 @@ export const nearHomeNm = (c) => c.radiusNm / 4;
 
 // What the browser needs: no source URLs or anything else server-side. airports: the ones in use
 // now; found automatically they arrive later, with their runways, in the /api/aircraft snapshot.
-export function publicConfig(c, airports = c.airports.auto ? [] : c.airports.list) {
+// vapidPublicKey: server/web-push.js, null without web push.
+export function publicConfig(c, airports = c.airports.auto ? [] : c.airports.list, vapidPublicKey = null) {
   return {
     location: { lat: c.location.lat, lon: c.location.lon, alt: c.location.altGiven ? c.location.alt : null, eyeHeightM: c.location.eyeHeightM },
     radiusNm: c.radiusNm, nearHomeNm: nearHomeNm(c), blocked: c.blocked, elevation: c.elevation, map: c.map,
-    pushAlerts: !!c.apns, // can alerts be sent to a phone
+    // Which alerts can be sent: to the iPhone app, and to the web app with the key it subscribes with.
+    push: { apns: !!c.apns, web: !!vapidPublicKey, vapidPublicKey },
     // Still the example location: the app says so (and a location picker would start here).
     exampleLocation: c.location.lat === DEFAULTS.location.lat && c.location.lon === DEFAULTS.location.lon,
     airports: airports.map(({ icao, name, runways }) => ({ icao, name, runways })),
