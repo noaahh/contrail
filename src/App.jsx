@@ -114,7 +114,8 @@ function Phone({ log }) {
             className="sheet fixed inset-x-0 bottom-0 z-10 flex h-full flex-col rounded-t-[20px] border-t border-line text-ink outline-none">
             <Drawer.Title className="sr-only">{selectedHex ? 'The selected plane' : 'Next over you and sky timeline'}</Drawer.Title>
             <div aria-hidden="true" className="mx-auto mt-2.5 mb-1 h-1 w-10 shrink-0 rounded-full bg-[rgb(255_255_255/0.4)]" />
-            <div key={selectedHex ?? 'sky'} ref={scroller} className="min-h-0 flex-1 overflow-y-auto pb-8" style={{ maxHeight: typeof snap === 'number' ? `calc(${snap * 100}dvh - 18px)` : PEEK - 18 }}>
+            {/* At its lowest a finger moves the sheet: the browser would take the drag for a scroll and cancel it. */}
+            <div key={selectedHex ?? 'sky'} ref={scroller} className={cx('min-h-0 flex-1 overflow-y-auto pb-8', peeking && 'touch-none')} style={{ maxHeight: typeof snap === 'number' ? `calc(${snap * 100}dvh - 18px)` : PEEK - 18 }}>
               {selectedHex
                 ? <PlaneCard log={log} />
                 : <div className="px-2">
