@@ -262,6 +262,8 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
       db.sightings.unmark(id);
       return new Response(null, { status: 204, headers });
     }],
+    ['DELETE', /^\/api\/sightings\/([^/]+)\/place$/, (req, headers, [, id]) =>
+      new Response(null, { status: db.sightings.removePlace(id) ? 204 : 404, headers })],
     // One aircraft's passes over home (visits, whether or not you looked up).
     ['GET', /^\/api\/profile\/([^/]+)$/, (req, headers, [, hex]) => {
       if (!HEX.test(hex)) return new Response(null, { status: 404, headers });

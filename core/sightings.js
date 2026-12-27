@@ -1,6 +1,7 @@
 // Sightings: each time you looked up and marked a plane as spotted. One aircraft (its transponder
 // hex) can have many. Shared by the server (server/store.js), which keeps them, and the browser
 // (ui/hooks.js useLog), which shows them at once and sends them when it can.
+import { cleanPlace } from './seen-place.js';
 
 // Two marks of one plane this close together, on the same flight, are one encounter.
 // ponytail: fixed window from the mark, not from when the plane leaves. A plane circling for
@@ -27,15 +28,18 @@ export function newId() {
 }
 
 // A sighting of f: the selected snapshot ({ route: { origin, destination } }), a pass row
-// ({ origin, destination, originCity, destinationCity }) or an older entry ({ leg }).
+// ({ origin, destination, originCity, destinationCity }) or an older entry ({ leg }). f.place: where
+// you stood (seen-place.js); the sighting has no `place` when that is not known.
 export function sightingOf(f, at = Date.now(), id = newId()) {
   const r = f.route && typeof f.route === 'object' ? f.route : null;
+  const place = cleanPlace(f.place);
   const origin = r?.origin?.code ?? f.origin ?? null, destination = r?.destination?.code ?? f.destination ?? null;
   return {
     id, hex: f.hex.toLowerCase(), at, callsign: callsignOf(f), registration: f.registration ?? null, type: f.type ?? null,
     aircraft: f.aircraft ?? f.model ?? null, airline: f.airline ?? r?.airline ?? null,
     origin, destination, originCity: r?.origin?.city ?? f.originCity ?? null, destinationCity: r?.destination?.city ?? f.destinationCity ?? null,
     leg: f.leg ?? (origin && destination ? `${origin} → ${destination}` : null),
+    ...(place && { place }),
   };
 }
 
@@ -45,17 +49,20 @@ export const spottedIn = (log, f, now = Date.now()) => log.find((e) => sameEncou
 const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 export const validSighting = (e) => isObj(e) && typeof e.id === 'string' && e.id.length > 0 && typeof e.hex === 'string' && e.hex.length > 0 && typeof e.at === 'number' && Number.isFinite(e.at);
 export const validStoredOp = (o) => isObj(o) && (
-  (o.op === 'unmark' && typeof o.id === 'string' && o.id.length > 0)
+  ((o.op === 'unmark' || o.op === 'unplace') && typeof o.id === 'string' && o.id.length > 0)
   || (o.op === 'mark' && isObj(o.entry) && typeof o.entry.id === 'string' && o.entry.id.length > 0)
 );
 
 const newest = (a, b) => b.at - a.at;
-// The log as it will be once the outbox is sent: marks not yet confirmed shown, unmarks hidden.
+const withoutPlace = ({ place, ...e }) => e;
+// The log as it will be once the outbox is sent: marks not yet confirmed shown, unmarks hidden, places
+// taken off with `placePending` until the server knows.
 export function withOutbox(server, outbox) {
   let list = Array.isArray(server) ? server.filter(validSighting) : [];
   for (const o of Array.isArray(outbox) ? outbox : []) {
     if (!isObj(o)) continue;
     if (o.op === 'unmark' && typeof o.id === 'string') list = list.filter((e) => e.id !== o.id);
+    else if (o.op === 'unplace') list = list.map((e) => (e.id === o.id ? { ...withoutPlace(e), placePending: true } : e));
     else if (o.op === 'mark' && validSighting(o.entry) && !list.some((e) => e.id === o.entry.id || sameEncounter(e, o.entry))) list = [o.entry, ...list];
   }
   return [...list].sort(newest);
@@ -65,9 +72,10 @@ const RETRY_MS = 30000;
 
 // The logbook in the browser. Marks and unmarks go into an outbox, kept in storage, and are sent
 // one at a time in order, so a quick mark and undo reach the server as they were made, and
-// nothing is lost offline. api: { list, put(entry), remove(id), importOld() }.
+// nothing is lost offline. api: { list, put(entry), remove(id), removePlace(id), importOld() }.
 // cache: { load() => { server, outbox } | null, save({ server, outbox }) }.
-export function createLogbook({ api, cache, now = Date.now }) {
+// where(): the place to keep with a mark made now, or null.
+export function createLogbook({ api, cache, now = Date.now, where = () => null }) {
   const saved = cache.load() ?? {};
   let server = saved.server ?? [], outbox = saved.outbox ?? [], writes = 0, sending = null, state = null, timer = null;
   const subs = new Set();
@@ -80,15 +88,23 @@ export function createLogbook({ api, cache, now = Date.now }) {
       seen: new Set(log.map((e) => e.hex)),
       spotted: (f, at = now()) => spottedIn(log, f, at),
       pending: outbox.length,
-      toggle,
+      toggle, removePlace,
     };
     subs.forEach((fn) => fn());
   }
 
-  // at: when it was seen, for a pass already over.
-  function toggle(f, at = now()) {
-    const had = spottedIn(state.log, f, at);
-    outbox = [...outbox, had ? { op: 'unmark', id: had.id } : { op: 'mark', entry: sightingOf(f, at) }];
+  // at: when it was seen, for a pass already over. Where you were then is not known any more.
+  function toggle(f, at = null) {
+    const had = spottedIn(state.log, f, at ?? now()), place = at === null ? where() : null;
+    outbox = [...outbox, had ? { op: 'unmark', id: had.id } : { op: 'mark', entry: sightingOf({ ...f, place }, at ?? now()) }];
+    changed();
+    send();
+  }
+
+  // Takes the place off one sighting, for good. Off the mark too if that still waits here, so it
+  // is not sent any more; the server is told in any case, a mark may have arrived without us knowing.
+  function removePlace(id) {
+    outbox = [...outbox.map((o) => (o.op === 'mark' && o.entry.id === id ? { ...o, entry: withoutPlace(o.entry) } : o)), { op: 'unplace', id }];
     changed();
     send();
   }
@@ -102,8 +118,11 @@ export function createLogbook({ api, cache, now = Date.now }) {
           if (op.op === 'mark') {
             const e = await api.put(op.entry);
             server = [e, ...server.filter((x) => x.id !== e.id && x.id !== op.entry.id)];
-            // The server kept an earlier mark of the same encounter: an undo queued since is for that one.
-            if (e.id !== op.entry.id) outbox = outbox.map((o) => (o.op === 'unmark' && o.id === op.entry.id ? { ...o, id: e.id } : o));
+            // The server kept an earlier mark of the same encounter: what is queued since is for that one.
+            if (e.id !== op.entry.id) outbox = outbox.map((o) => (o.id === op.entry.id ? { ...o, id: e.id } : o));
+          } else if (op.op === 'unplace') {
+            await api.removePlace(op.id);
+            server = server.map((x) => (x.id === op.id ? withoutPlace(x) : x));
           } else {
             await api.remove(op.id);
             server = server.filter((x) => x.id !== op.id);
@@ -111,10 +130,11 @@ export function createLogbook({ api, cache, now = Date.now }) {
           writes++;
         } catch (e) {
           // Offline or the server in trouble: keep it and try again. Refused: it never will be.
-          if (e.status !== 400) { clearTimeout(timer); timer = setTimeout(send, RETRY_MS); break; }
-          console.warn('logbook entry refused', e);
+          const gone = op.op === 'unplace' && e.status === 404; // the sighting itself was taken back
+          if (e.status !== 400 && !gone) { clearTimeout(timer); timer = setTimeout(send, RETRY_MS); break; }
+          if (!gone) console.warn('logbook entry refused', e);
         }
-        outbox = outbox.filter((o) => o !== op);
+        outbox = outbox.slice(1); // by its position: removePlace may have replaced it meanwhile
         changed();
       }
     })().finally(() => { sending = null; });
@@ -139,6 +159,6 @@ export function createLogbook({ api, cache, now = Date.now }) {
   return {
     get: () => state,
     subscribe: (fn) => (subs.add(fn), () => subs.delete(fn)),
-    toggle, load, send,
+    toggle, removePlace, load, send,
   };
 }

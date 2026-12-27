@@ -6,7 +6,7 @@ import { askCompass, compassPossible, guide, watchCompass } from '../orientation
 import { MOTION, motion, pickTarget, timing } from '../../core/outside.js';
 import { landmarkCue } from '../../core/landmarks.js';
 import { height, lookFor, nextTitle } from '../../core/words.js';
-import { useStore } from './hooks.js';
+import { useStore, useWhereabouts } from './hooks.js';
 import { Button, cx } from './bits.jsx';
 import { Switch } from './Menu.jsx';
 
@@ -55,6 +55,7 @@ function useWakeLock() {
 // until skipped); without it the plane selected when Outside opens, else the passes in order.
 export function Outside({ log, hex }) {
   useWakeLock();
+  useWhereabouts();
   useEffect(() => {
     const key = (e) => { if (e.key === 'Escape') close(); };
     addEventListener('keydown', key);
