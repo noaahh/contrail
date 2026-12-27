@@ -1,4 +1,4 @@
-import { hiddenBy, flatHorizon, refractionLift, sightAngle } from '@core/horizon.js';
+import { hiddenBy, flatHorizon, refractionLift } from '@core/horizon.js';
 import { motion } from '@core/outside.js';
 import { standing } from '@core/place.js';
 import { closestApproach } from '@core/predict.js';
@@ -152,19 +152,13 @@ export function createEngine(deps: {
     return { p: apparent(p.enu, p.hd), az: p.az, el: p.el, hidden };
   }
   function planeOf(p: any, row: any, t: number): Plane {
-    const s = tracker!.snapshot(p.hex) as any, home = tracker!.home, min = deps.minElev(), a = p.ac;
+    const s = tracker!.snapshot(p.hex) as any, min = deps.minElev(), a = p.ac;
     const e = encounters.observe({ hex: p.hex, callsign: a.flight?.trim() || null }, t);
     const hidden = direction(p).hidden, w = p.win, turning = p.turn > TURN_DEG_S || (calm.get(p.hex)?.n ?? 9) < 2;
     let opening: Plane['opening'] = null;
-    if (row?.window && w && w.start > t) {
-      // Where it will be then: the same straight track the window was found on.
-      const dt = (w.start - p.fix.t) / 1000, q = advance({ ...p.fix, vs: 0 }, dt) as any;
-      q.alt = Math.max(home.alt, p.fix.alt + p.fix.vs * Math.max(-120, Math.min(dt, 120)));
-      const c = closestApproach(home, { ...q, gs: 0 }) as any;
-      opening = { at: w.start, bearing: c.bearing, elevation: sightAngle(c.alt - home.alt, c.dist) };
-    }
+    if (row?.window && w && w.start > t) opening = { at: w.start, bearing: w.startBearing, elevation: w.startElevation };
     if (row) known.set(e.id, w ? w.end : null);
-    const cross = p.fix.known ? (closestApproach(home, p.now) as any).t : null, r = s.route && s.route !== 'error' ? s.route : null;
+    const cross = p.fix.known ? (closestApproach(tracker!.home, p.now) as any).t : null, r = s.route && s.route !== 'error' ? s.route : null;
     // The window's edges come from a simpler model: while it is open half a degree either way is no edge.
     const open = w && w.start <= t && w.end > t, inView = !hidden && p.el >= (known.has(e.id) || row ? min - (open ? 0.5 : 0) : 0);
     const fresh = goodAt == null || goodAt - p.fix.t <= 15000;

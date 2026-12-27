@@ -1,0 +1,28 @@
+import { Canvas, createPicture, Picture, Skia } from '@shopify/react-native-skia';
+import { memo } from 'react';
+import { StyleSheet } from 'react-native';
+import { useDerivedValue } from 'react-native-reanimated';
+import { paintHills, paintOpening, paintPlanes, paintSky, paintStars, paintTrails } from './paint';
+import type { Sky } from './useSky';
+
+// The one canvas. It redraws when the camera moves or useSky's frame loop says so.
+export const SkyCanvas = memo(function SkyCanvas({ sky, finding }: { sky: Sky; finding: boolean }) {
+  const { kit, scene, backdrop, ridges, skew, chosen, tick, cam } = sky;
+  const picture = useDerivedValue(() => {
+    const c = cam.value, at = tick.value, b = backdrop.value, r = ridges.value, s = scene.value;
+    return createPicture((canvas) => {
+      'worklet';
+      if (!kit || !b) return;
+      const t = Date.now() + skew.value;
+      paintSky(canvas, kit, c, b);
+      paintStars(canvas, c, b);
+      if (s && !finding) paintTrails(canvas, c, s, b.now, t, chosen.value);
+      if (r) paintHills(canvas, kit, c, b, r.now, r.next, r.now === r.next ? 0 : Math.min(1, Math.max(0, (at - r.since) / 300)));
+      if (s) {
+        if (s.opening && s.opening.id === chosen.value && s.opening.at > t && !s.dim) paintOpening(canvas, c, s.opening.dir);
+        paintPlanes(canvas, kit, c, s, b.now, t, { chosen: chosen.value, only: finding, ring: true });
+      }
+    }, Skia.XYWHRect(0, 0, c.width, c.height));
+  });
+  return <Canvas style={StyleSheet.absoluteFill} pointerEvents="none"><Picture picture={picture} /></Canvas>;
+});

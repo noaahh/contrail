@@ -5,14 +5,16 @@ import { wrap180 } from '@core/view.js';
 // the sensor readings in ms, angles degrees. Both machines change the state they are given.
 
 // --- the compass ------------------------------------------------------------------------------
-export const ACCURACY_MAX = 15, POSE_MAX_MS = 500, JUMP_DEG = 25, JUMP_MS = 250, SETTLE_MS = 2000;
+// The design asks for 15 degrees; expo-location only says "within 20" (its best level), so that it is.
+export const ACCURACY_MAX = 20, POSE_MAX_MS = 500, JUMP_DEG = 25, JUMP_MS = 250, SETTLE_MS = 2000, START_MS = 1500;
 export type Trust = {
   since: number | null;   // when it began to look right; null while it does not
   ok: boolean;
+  began: number | null; doubted: boolean; // doubted once: from then on it has to settle first
   trail: { t: number; heading: number; turned: number }[]; // the last quarter second
   turned: number;         // degrees turned in all, by the gyro
 };
-export const newTrust = (): Trust => { 'worklet'; return { since: null, ok: false, trail: [], turned: 0 }; };
+export const newTrust = (): Trust => { 'worklet'; return { since: null, ok: false, began: null, doubted: false, trail: [], turned: 0 }; };
 export type Reading = {
   now: number;
   poseAt: number;          // when the last pose came, NaN before the first
@@ -26,6 +28,7 @@ export type Reading = {
 export function trust(s: Trust, r: Reading): boolean {
   'worklet';
   s.turned += (r.rate * r.dt) / 1000;
+  s.began ??= r.now;
   while (s.trail.length && r.now - s.trail[0].t > JUMP_MS) s.trail.shift();
   let good = r.north && r.accuracy != null && r.accuracy >= 0 && r.accuracy <= ACCURACY_MAX && r.now - r.poseAt <= POSE_MAX_MS;
   // The heading ran away while the phone did not turn. Near the zenith a heading means little.
@@ -37,9 +40,9 @@ export function trust(s: Trust, r: Reading): boolean {
     }
     s.trail.push({ t: r.now, heading: r.heading, turned: s.turned });
   } else s.trail = [];
-  if (!good) { s.since = null; s.ok = false; s.trail = []; return false; }
+  if (!good) { if (s.ok || r.now - s.began > START_MS) s.doubted = true; s.since = null; s.ok = false; s.trail = []; return false; }
   s.since ??= r.now;
-  if (!s.ok && r.now - s.since >= SETTLE_MS) s.ok = true;
+  if (!s.doubted || r.now - s.since >= SETTLE_MS) s.ok = true;
   return s.ok;
 }
 

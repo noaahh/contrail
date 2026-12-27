@@ -17,6 +17,7 @@ export type Where = {
   place: Resolved;
   picked: Point | null;
   fix: Fix | null;          // the last good one
+  held: number;             // until when iOS stood by it: it only reports a move, not a stay
   leaving: number | null;   // the first of the fixes that say you left home
   movedAt: number;          // when the point last moved
   unsure: Fix | null;       // a coarse fix waiting for "Use it anyway"
@@ -32,7 +33,7 @@ const AGE_MS = 15000, WAIT_MS = 8000, STALE_MS = 60000;
 const FAST = 8, SLOW = 4, FAST_MS = 10000, FAST_STEP_MS = 10000;
 
 export const newWhere = (mode: Where['mode'], now: number, allowed: boolean): Where => ({
-  mode, picked: null, fix: null, leaving: null, movedAt: -Infinity, unsure: null, offer: null, startedAt: now, trail: [],
+  mode, picked: null, fix: null, held: -Infinity, leaving: null, movedAt: -Infinity, unsure: null, offer: null, startedAt: now, trail: [],
   fast: { since: null, slow: null, on: false },
   place: mode === 'home' ? { kind: 'home', why: 'chosen', approximate: false } : allowed ? { kind: 'finding' } : { kind: 'home', why: 'off', approximate: false },
 });
@@ -118,8 +119,18 @@ export function pointing(w: Where, home: Point): 'yes' | 'ask' | 'no' {
   return p.why === 'fix' ? 'yes' : knownAway(w, home) ? 'no' : 'ask';
 }
 // The phone went quiet away from home: its last place stays, but nothing may be guided from it.
-export const lostFix = (w: Where, now: number) => w.mode === 'auto' && w.place.kind === 'here' && !!w.fix && now - w.fix.at > STALE_MS;
+export const lostFix = (w: Where, now: number) => w.mode === 'auto' && w.place.kind === 'here' && !!w.fix && now - Math.max(w.fix.at, w.held) > STALE_MS;
 export const walking = (w: Where) => {
   const last = w.trail[w.trail.length - 1];
   return !!last && ((last.speed ?? 0) > 1.5 || w.trail.some((t) => distance(t, last) > STEP_M));
 };
+
+// Where a sighting was made, as the logbook keeps it: only from a position that is sure and fresh,
+// never from a viewpoint that was picked. undefined: not known.
+export type SeenPlace = { kind: 'home' } | { kind: 'away'; lat: number; lon: number };
+export function seenPlace(w: Where, home: Point, now: number): SeenPlace | undefined {
+  const f = w.fix;
+  if (!f || f.reduced || f.accuracy > GOOD_M || now - Math.max(f.at, w.held) > AGE_MS || w.place.kind === 'picked' || w.place.kind === 'finding') return undefined;
+  if (w.place.kind === 'home') return distance(home, f) <= HOME_OUT_M ? { kind: 'home' } : undefined;
+  return { kind: 'away', lat: Math.round(f.lat * 1000) / 1000, lon: Math.round(f.lon * 1000) / 1000 };
+}

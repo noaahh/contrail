@@ -147,11 +147,11 @@ function compass() {
   } };
 }
 
-test('the compass counts after two steady seconds', () => {
+test('the compass counts at once, and after a doubt only when steady for two seconds', () => {
   const c = compass();
-  expect(c.go(1900, {})).toBe(false);
+  expect(c.go(500, { accuracy: null })).toBe(false); // it has just been switched on
   expect(c.go(200, {})).toBe(true);
-  for (const bad of [{ accuracy: 16 }, { accuracy: null }, { accuracy: -1 }, { north: false }, { poseAt: -1e6 }] as Partial<Reading>[]) {
+  for (const bad of [{ accuracy: 21 }, { accuracy: null }, { accuracy: -1 }, { north: false }, { poseAt: -1e6 }] as Partial<Reading>[]) {
     expect(c.go(20, bad)).toBe(false);
     expect(c.go(1500, {})).toBe(false);
     expect(c.go(700, {})).toBe(true);

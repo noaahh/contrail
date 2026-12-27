@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { chooseHere, chooseHome, choosePoint, label, newWhere, onFix, onTime, pointing, pointOf, showHere, useAnyway, walking, type Fix, type Where } from './place';
+import { chooseHere, chooseHome, choosePoint, label, newWhere, onFix, onTime, pointing, pointOf, seenPlace, showHere, useAnyway, walking, type Fix, type Where } from './place';
 
 const home = { lat: 46.5, lon: 7.5 };
 const fix = (m: number, at: number, more: Partial<Fix> = {}): Fix => ({ lat: 46.5 + m / 111195, lon: 7.5, accuracy: 10, at, ...more });
@@ -72,4 +72,14 @@ test('a chosen place holds until you ask for the phone again', () => {
   expect(p.place.kind).toBe('picked'); expect(pointing(p, home)).toBe('no');
   expect(chooseHere(p, home, 1000, true).place).toMatchObject({ kind: 'home', why: 'fix' });
   expect(label(feed(start(), [fix(2400, 0)]), home).text).toBe('Here · 2.4 km from home');
+});
+test('a sighting keeps where you were only when that is known', () => {
+  expect(seenPlace(feed(start(), [fix(20, 0)]), home, 9000)).toEqual({ kind: 'home' });
+  expect(seenPlace(feed(start(), [fix(2412.3, 0)]), home, 9000)).toEqual({ kind: 'away', lat: 46.522, lon: 7.5 });
+  expect(seenPlace(feed(start(), [fix(2400, 0)]), home, 16000)).toBeUndefined();
+  expect(seenPlace({ ...feed(start(), [fix(2400, 0)]), held: 15000 }, home, 16000)).toBeDefined();
+  expect(seenPlace(feed(start(), [fix(2400, 0, { accuracy: 150 })]), home, 0)).toBeUndefined();
+  expect(seenPlace(choosePoint(feed(start(), [fix(20, 0)]), { lat: 47, lon: 8 }), home, 0)).toBeUndefined();
+  expect(seenPlace(chooseHome(start()), home, 0)).toBeUndefined();
+  expect(seenPlace(feed(chooseHome(start()), [fix(5000, 0)]), home, 0)).toBeUndefined();
 });

@@ -11,7 +11,7 @@ export type Access = { status: 'unknown' | 'granted' | 'denied' | 'off'; reduced
 export function createLocation({ home, now }: { home: Point; now: () => number }) {
   let access: Access = { status: 'unknown', reduced: false, canAsk: true };
   let where = newWhere(settings.get().place === 'home' ? 'home' : 'auto', now(), true);
-  let watch: Location.LocationSubscription | null = null, watching = '', front = true, precise = false, touching = false, leftAt = 0, closed = false;
+  let watch: Location.LocationSubscription | null = null, watching = '', silent = false, front = true, precise = false, touching = false, leftAt = 0, closed = false;
   let timer: ReturnType<typeof setInterval> | null = null, sub: NativeEventSubscription | null = null;
   const subs = new Set<() => void>();
   let state = { where, access };
@@ -40,9 +40,10 @@ export function createLocation({ home, now }: { home: Point; now: () => number }
     try {
       const w = await Location.watchPositionAsync(options, (p) => {
         // The phone's own clock dates the fix; the rest of the app runs on the server's.
+        silent = false;
         const at = now() - Math.max(0, Date.now() - p.timestamp);
         set(onFix(where, { lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy ?? Infinity, at, speed: p.coords.speed, reduced: access.reduced }, home, now(), touching));
-      });
+      }, () => { silent = true; });
       if (watching === want && !closed) watch = w; else w.remove();
     } catch (e) { console.warn('location', e); if (watching === want) watching = ''; }
   }
@@ -60,7 +61,11 @@ export function createLocation({ home, now }: { home: Point; now: () => number }
     subscribe: (fn: () => void) => { subs.add(fn); return () => { subs.delete(fn); }; },
     async start() {
       auto(await check());
-      timer = setInterval(() => set(onTime(where, now())), 1000);
+      timer = setInterval(() => {
+        // iOS is told to speak up after 25 or 50 m, so hearing nothing means still being there.
+        if (watch && !silent && where.fix) { where = { ...where, held: now() }; state = { where, access }; }
+        set(onTime(where, now()));
+      }, 1000);
       sub = AppState.addEventListener('change', async (s) => {
         if (s === 'active' && !front) {
           front = true;
