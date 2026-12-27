@@ -11,39 +11,40 @@ export const CACHE = 'push', RECORD = '/push-device';
 const READY_MS = 10000;
 
 const bytes = (s) => Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
-const isIos = (nav) => /iPhone|iPad|iPod/.test(nav?.userAgent) || (nav?.platform === 'MacIntel' && nav.maxTouchPoints > 1); // an iPad says it is a Mac
+export const isIos = (nav) => /iPhone|iPad|iPod/.test(nav?.userAgent) || (nav?.platform === 'MacIntel' && nav.maxTouchPoints > 1); // an iPad says it is a Mac
 const isInstalled = (env) => env.navigator.standalone === true || !!env.matchMedia?.('(display-mode: standalone)').matches;
 
-// A status is { state, permission, alerts }.
+// A status is { state, permission, alerts, offline, offer }.
 // state: 'checking'      not known yet
 //        'server-off'    this server sends no web push
-//        'insecure'      the page is not on HTTPS (or localhost), browsers want that
 //        'needs-install' iPhone and iPad: only the app on the home screen can
+//        'insecure'      the page is not on HTTPS (or localhost), browsers want that
 //        'unsupported'   this browser can't
 //        'denied'        notifications are blocked; only the browser's settings can change that
 //        'off' | 'on'
 //        'lapsed'        was on, but the browser ended it and it could not be renewed: enable() again
 // permission: Notification.permission, or null. alerts: the preferences as the server keeps them
-// (server/devices.js ALERT_DEFAULTS), null before the first enable().
+// (server/devices.js), null before the first enable(). offline: the server did not answer just now, so
+// nothing can be changed. offer: what the server allows, { defaults, ranges, choices }.
 // api: { putDevice, deleteDevice, deviceUrl }. env: window, or a stand-in for tests.
 export function createPush({ api, env = globalThis, onChange = () => {}, readyMs = READY_MS }) {
   const nav = env.navigator;
-  let server = null, status = { state: 'checking', permission: null, alerts: null }, last = Promise.resolve();
+  let server = null, offline = false, status = { state: 'checking', permission: null, alerts: null, offline: false, offer: null }, last = Promise.resolve();
   const queue = (fn) => (last = last.then(fn, fn)); // one at a time
   const permission = () => env.Notification?.permission ?? null;
 
   function blocked() {
     if (!server) return 'checking';
     if (!server.web) return 'server-off';
-    if (!env.isSecureContext) return 'insecure';
     if (isIos(nav) && !isInstalled(env)) return 'needs-install';
+    if (!env.isSecureContext) return 'insecure';
     if (!nav.serviceWorker || !env.PushManager || !env.Notification) return 'unsupported';
     return permission() === 'denied' ? 'denied' : null;
   }
   const load = async () => { try { return await (await (await env.caches.open(CACHE)).match(RECORD))?.json() ?? null; } catch { return null; } };
   const save = async (r) => { await (await env.caches.open(CACHE)).put(RECORD, new Response(JSON.stringify(r))); return r; };
   function set(state, kept) {
-    status = { state, permission: permission(), alerts: kept?.alerts ?? null };
+    status = { state, permission: permission(), alerts: kept?.alerts ?? null, offline, offer: server?.alerts ?? null };
     onChange(status);
     return status;
   }
@@ -69,6 +70,7 @@ export function createPush({ api, env = globalThis, onChange = () => {}, readyMs
   // Compares notes with the server. Browsers may end or change a subscription at any time, and
   // iOS tells nobody, so this runs whenever the app starts.
   async function check() {
+    offline = false;
     const why = blocked(), kept = await load();
     if (why) return set(why, kept);
     if (!kept?.on) return set('off', kept);
@@ -87,6 +89,7 @@ export function createPush({ api, env = globalThis, onChange = () => {}, readyMs
       return await register(sub, kept, kept.alerts);
     } catch (e) {
       console.warn('alerts:', e.message);
+      offline = !e.status && e.name !== 'NotAllowedError' && !!sub;
       return set(sub && !(e.status >= 400 && e.status < 500) ? 'on' : 'lapsed', kept); // no answer from the server: it still has the last one, or gets this at the next start
     }
   }
@@ -95,6 +98,8 @@ export function createPush({ api, env = globalThis, onChange = () => {}, readyMs
     get status() { return status; },
     // config: `push` of GET /api/config, undefined from an older server.
     start(config) { server = config ?? { web: false }; return queue(check); },
+    // Before the server has answered at all: what was kept, with `offline`.
+    unreachable: () => queue(async () => { if (server) return status; offline = true; return set('checking', await load()); }),
     check: () => queue(check),
     // Turns alerts on, asking for permission first: call it straight from a tap, browsers insist.
     // Resolves the new status ('denied' or 'off' when the answer was no), rejects when it failed.
@@ -107,13 +112,14 @@ export function createPush({ api, env = globalThis, onChange = () => {}, readyMs
         return register(await subscribe(await worker()), kept, { ...kept?.alerts, ...alerts });
       });
     },
-    // Off here and on the server; the preferences stay for the next time.
+    // Off on the server, then here; the preferences stay for the next time. Rejects when the server
+    // does not answer: it would go on sending.
     disable: () => queue(async () => {
       const kept = await load();
       if (!kept?.on) return check();
-      try { await (await (await worker()).pushManager.getSubscription())?.unsubscribe(); } catch (e) { console.warn('alerts:', e.message); }
-      await api.deleteDevice(kept.id).catch(() => {}); // offline: the server finds out with its next alert
+      await api.deleteDevice(kept.id);
       await save({ ...kept, on: false });
+      try { await (await (await worker()).pushManager.getSubscription())?.unsubscribe(); } catch (e) { console.warn('alerts:', e.message); }
       return check();
     }),
     // Changes some preferences: { minElev, leadS, quietHours, types, maxPerHour }. Rejects when the

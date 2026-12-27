@@ -7,8 +7,7 @@ import { MOTION, motion, pickTarget, timing } from '../../core/outside.js';
 import { landmarkCue } from '../../core/landmarks.js';
 import { height, lookFor, nextTitle } from '../../core/words.js';
 import { useStore, useWhereabouts } from './hooks.js';
-import { Button, cx } from './bits.jsx';
-import { Switch } from './Menu.jsx';
+import { Button, Switch, cx } from './bits.jsx';
 
 const close = () => store.set({ panel: null });
 const canAsk = () => typeof window.DeviceOrientationEvent?.requestPermission === 'function';

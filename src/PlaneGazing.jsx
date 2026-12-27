@@ -67,6 +67,7 @@ export default function PlaneGazing() {
     }).catch((error) => {
       if (controller.signal.aborted) return;
       console.error(error);
+      push.unreachable();
       store.set({ error: error.message || String(error) });
     });
     return () => controller.abort();
