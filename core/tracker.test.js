@@ -78,6 +78,7 @@ test('a pass: its row, its window, and both in seconds from now', () => {
   near(r.t, 200, 1); near(r.dist, 1000, 5); near(r.bearing, 90, 0.5); near(r.from, 180, 2);
   assert.ok(r.window.start < r.window.best && r.window.best < r.window.end);
   near(r.window.best, 200, 3);
+  assert.ok(r.window.startElevation < 15 && r.window.startElevation < r.window.elevation && r.window.startBearing > 150, 'where it opens, not where it is best');
   const later = tr.look(T0 + 30000, OPTS).passes[0];
   assert.equal(later.window.best, r.window.best - 30);
   assert.equal(tr.look(T0, { ...OPTS, minElev: 60 }).passes[0].window.start > r.window.start, true, 'a higher minimum opens later');
