@@ -1,9 +1,11 @@
 import { createApi } from '@core/api.js';
 
 // What someone types as their server, as the origin to talk to. null: not an HTTPS address.
+// A name alone, with or without a port, is taken as HTTPS; another scheme never is.
 export function parseServer(text: string): string | null {
-  const t = text.trim();
+  let t = text.trim();
   if (!t || /\s/.test(t)) return null;
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?\/*$/i.test(t)) t = `https://${t}`;
   let url: URL;
   try { url = new URL(t); } catch { return null; }
   if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) return null;

@@ -7,7 +7,9 @@ test('a server address: HTTPS, a host and nothing else', () => {
   expect(parseServer('  https://contrail.example.ts.net/  ')).toBe('https://contrail.example.ts.net');
   expect(parseServer('https://contrail.example.ts.net:8443')).toBe('https://contrail.example.ts.net:8443');
   expect(parseServer('HTTPS://Contrail.Example.ts.net//')).toBe('https://contrail.example.ts.net');
-  for (const bad of ['', '   ', 'contrail', 'contrail.example.ts.net', 'http://contrail.example.ts.net', 'https://', 'ftp://x.example',
+  expect(parseServer(' contrail.example.ts.net/ ')).toBe('https://contrail.example.ts.net');
+  expect(parseServer('Contrail.example.ts.net:8443')).toBe('https://contrail.example.ts.net:8443');
+  for (const bad of ['', '   ', 'contrail', 'http://contrail.example.ts.net:8443', 'contrail.example.ts.net/api', 'me@contrail.example.ts.net', 'mailto:me@x.example', 'http://contrail.example.ts.net', 'https://', 'ftp://x.example',
     'https://a b.example', 'https://me:pw@x.example', 'https://x.example/api', 'https://x.example/?a=1', 'https://x.example/#a', 'javascript:alert(1)']) {
     expect(parseServer(bad)).toBeNull();
   }
