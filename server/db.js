@@ -61,6 +61,8 @@ const MIGRATIONS = [
   // A browser's web push subscription, as JSON (server/web-push.js). Such a device has no Apple
   // environment: ''.
   `ALTER TABLE devices ADD COLUMN web TEXT;`,
+  // Where you stood, as JSON (core/seen-place.js). NULL: not known. '': taken off, and stays off.
+  `ALTER TABLE sightings ADD COLUMN place TEXT;`,
 ];
 export { MIGRATIONS };
 

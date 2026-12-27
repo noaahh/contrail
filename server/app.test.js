@@ -133,6 +133,10 @@ test('sightings endpoints: idempotent PUT, DELETE this one only, profile, JSON o
   assert.equal((await put('s3', { hex: 'nope!' })).status, 400);
   assert.equal((await send('PUT', '/api/sightings/s4', { hex: 'abc123' }, 'text/plain')).status, 415);
   assert.deepEqual((await (await get('/api/sightings')).json()).map((e) => e.id), ['s2', 's1']);
+  const place = { kind: 'away', lat: 46.20439, lon: 6.14316 }, at = (id) => get(`/api/sightings/${id}/place`, { method: 'DELETE' });
+  assert.deepEqual((await (await put('s2', { hex: 'abc123', callsign: 'SWR8', at: now, place })).json()).place, { kind: 'away', lat: 46.204, lon: 6.143 });
+  assert.deepEqual([(await at('s2')).status, (await at('s2')).status, (await at('nope')).status], [204, 204, 404]);
+  assert.equal('place' in await (await put('s2', { hex: 'abc123', callsign: 'SWR8', at: now, place })).json(), false);
   assert.equal((await get('/api/sightings/s2', { method: 'DELETE' })).status, 204);
   assert.equal((await get('/api/sightings/s2', { method: 'DELETE' })).status, 204); // again: still fine
   assert.deepEqual((await (await get('/api/sightings')).json()).map((e) => e.id), ['s1']);

@@ -1,8 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { store } from '../store.js';
-import { deleteSighting, importSeen, putSighting, readProfile, readSightings, readStats } from '../api.js';
+import { deleteSighting, deleteSightingPlace, importSeen, putSighting, readProfile, readSightings, readStats } from '../api.js';
 import { createLogbook } from '../../core/sightings.js';
 import { logCache } from '../log-cache.js';
+import { placeFrom } from '../../core/seen-place.js';
+import { keepLocating, lastFix } from '../place.js';
 
 // One slice of the store. A component re-renders only when its slice changes; the store keeps
 // unchanged parts identical between snapshots (store.js share()).
@@ -35,7 +37,7 @@ export const stats = shared(readStats, 5 * 60000);
 const LOG_KEY = 'plane-gazing:seen', IMPORTED_KEY = 'plane-gazing:seen-imported', BOOK_KEY = 'plane-gazing:logbook';
 const logbook = createLogbook({
   api: {
-    list: readSightings, put: putSighting, remove: deleteSighting,
+    list: readSightings, put: putSighting, remove: deleteSighting, removePlace: deleteSightingPlace,
     async importOld() {
       let old = [];
       try {
@@ -48,11 +50,16 @@ const logbook = createLogbook({
     },
   },
   cache: logCache(BOOK_KEY),
+  // Only where the device really is: not the place shown, which may be one picked on the map.
+  where: () => {
+    const { station, exampleLocation, settings } = store.get();
+    return settings.place?.kind === 'picked' || !(station || exampleLocation) ? null : placeFrom(lastFix(), station);
+  },
 });
 let started = false;
 // log: every sighting, newest first. seen: a Set of every hex ever spotted. spotted(f): the
 // sighting of f's current encounter, or null. toggle(f): mark or take back that one sighting.
-// f: the selected snapshot or a pass row.
+// f: the selected snapshot or a pass row. removePlace(id): forget where you stood for that one.
 export function useLog() {
   useEffect(() => {
     if (started) return;
@@ -62,6 +69,9 @@ export function useLog() {
   }, []);
   return useSyncExternalStore(logbook.subscribe, logbook.get);
 }
+
+// While shown, a mark can say where you stood, if this device may tell (place.js).
+export const useWhereabouts = () => useEffect(keepLocating, []);
 
 // One aircraft's passes over home: { hex, visits: { count, first, last } }, null while loading.
 export function useProfile(hex) {

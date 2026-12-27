@@ -108,6 +108,28 @@ test('sightings: idempotent marks, one encounter kept once, undo takes back only
   s.close();
 });
 
+test('the place of a sighting: checked, rounded, the first known one kept, and gone for good once removed', () => {
+  const s = openStore(null), { mark, removePlace, list } = s.sightings, HOUR = 3600000;
+  const away = { kind: 'away', lat: 46.204391, lon: 6.143158 }, e = { hex: 'abc123', callsign: 'SWR8', at: NOW };
+  assert.equal('place' in mark({ ...e, id: 'a1' }, NOW), false, 'an older client');
+  assert.deepEqual(mark({ ...e, id: 'b2', place: { ...away, note: 'x' } }, NOW).place, { kind: 'away', lat: 46.204, lon: 6.143 }, 'the same encounter, now with a place');
+  assert.deepEqual(mark({ ...e, id: 'a1', place: { kind: 'home' } }, NOW).place, { kind: 'away', lat: 46.204, lon: 6.143 }, 'the first stays');
+  assert.deepEqual(mark({ ...e, id: 'a1' }, NOW).place, { kind: 'away', lat: 46.204, lon: 6.143 }, 'and is not erased');
+  assert.equal(JSON.stringify(s.db.all('SELECT * FROM sightings')).includes('46.2043'), false);
+
+  assert.deepEqual([removePlace('a1'), removePlace('a1'), removePlace('b2')], [true, true, false]);
+  for (const id of ['a1', 'b2']) assert.equal('place' in mark({ ...e, id, place: away }, NOW), false, id);
+  assert.deepEqual(list().map((x) => [x.id, 'place' in x]), [['a1', false]]);
+  // Removed before it was ever there: also remembered.
+  mark({ ...e, id: 'c3', at: NOW - 5 * HOUR }, NOW);
+  removePlace('c3');
+  assert.equal('place' in mark({ ...e, id: 'c3', at: NOW - 5 * HOUR, place: away }, NOW), false);
+  // One that is none does not cost the sighting.
+  const odd = mark({ ...e, id: 'd4', at: NOW - 9 * HOUR, place: { kind: 'away', lat: 460, lon: 6 } }, NOW);
+  assert.deepEqual([odd.id, 'place' in odd], ['d4', false]);
+  s.close();
+});
+
 test('visits: how often an aircraft passed over home', () => {
   const s = openStore(null);
   s.recordPass(pass({ hex: 'v1', at: NOW - 3 * DAY }));
@@ -127,6 +149,7 @@ test('migration: the old one-per-aircraft logbook becomes sightings, in one tran
   const s = openStore(dir);
   assert.deepEqual(s.sightings.list().map((e) => [e.id, e.hex, e.at, e.callsign, e.origin, e.destination, e.leg]),
     [['seen-def456', 'def456', 6, null, null, null, 'odd'], ['seen-abc123', 'abc123', 5, 'SWR8', 'ZRH', 'JFK', 'ZRH → JFK']]);
+  assert.ok(s.sightings.list().every((e) => !('place' in e)), 'none is guessed');
   assert.equal(s.db.get('SELECT count(*) AS n FROM seen').n, 2); // kept as it was
   s.close();
   // A migration that fails leaves the database as it was.

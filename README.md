@@ -34,6 +34,8 @@ Tap a plane to see its route, earlier sightings and recorded visits. Choose `Fin
 
 `Spotted it` adds a sighting. Tap again to undo that sighting. Marks of the same aircraft within an hour count as one encounter unless the flight changes. The shared logbook groups sightings into sessions with a 45-minute gap. Its route diagram uses cached airport coordinates from automatic airport discovery. Unknown airports keep their codes.
 
+A sighting also remembers where you stood: at home, or somewhere else as coordinates rounded to three decimals, about 100 m. It is kept only when the device knew its own position just then, to 100 m or better. Contrail does not ask for the position when you mark a plane, and a place picked on the map does not count. Sightings without it say `Place unknown`. `Remove place` in the logbook takes it off one sighting for good, on every device. The server keeps the place in its database like the rest of the logbook, and `DELETE /api/sightings/:id/place` does the same.
+
 On first start the server copies earlier marks to the new sightings table and retains the old table. Back up your data directory before upgrading. An older server will only see the old table. Use one server version at a time. Browsers cache the shared logbook locally and retry pending changes when back online.
 
 ## Run it

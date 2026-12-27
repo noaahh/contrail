@@ -5,7 +5,7 @@ import { apiUrl, createApi } from '../core/api.js';
 
 const api = createApi(import.meta.env.VITE_API_URL);
 export const {
-  readAircraft, readConfig, readFlight, readHistory, readStats, readSightings, putSighting, deleteSighting,
+  readAircraft, readConfig, readFlight, readHistory, readStats, readSightings, putSighting, deleteSighting, deleteSightingPlace,
   importSeen, readProfile, putDevice, deleteDevice,
 } = api;
 // For the service worker, which has no build settings of its own (src/push.js).

@@ -32,3 +32,16 @@ export function along(lat, lon, bearing, d) {
   const l2 = lon * RAD + Math.atan2(Math.sin(b) * Math.sin(k) * Math.cos(p), Math.cos(k) - Math.sin(p) * Math.sin(p2));
   return { lat: p2 / RAD, lon: l2 / RAD };
 }
+
+// Great-circle distance in metres between { lat, lon }: places can be a continent apart.
+export function distance(a, b) {
+  const dLat = (b.lat - a.lat) * RAD, dLon = (b.lon - a.lon) * RAD;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+// The bearing (deg, 0 to 360) in which the great circle from a to b starts.
+export function bearing(a, b) {
+  const p = a.lat * RAD, q = b.lat * RAD, l = (b.lon - a.lon) * RAD;
+  return (Math.atan2(Math.sin(l) * Math.cos(q), Math.cos(p) * Math.sin(q) - Math.sin(p) * Math.cos(q) * Math.cos(l)) / RAD + 360) % 360;
+}

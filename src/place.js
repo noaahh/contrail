@@ -2,18 +2,13 @@
 // somewhere else (settings.place): its own position (GPS) or a place picked on the map or typed.
 // Near home the server's feed already covers it and only the geometry moves here; further away
 // the server watches that place on its own (server/visits.js) and nothing is recorded there.
-const R = 6371000, RAD = Math.PI / 180, NM = 1852;
+import { distance } from '../core/geo.js';
+import { AT_HOME_M } from '../core/seen-place.js';
 
-export const AT_HOME_M = 100;      // closer than this is home: its height, blocked sky and history
+const NM = 1852;
+
 export const MOVED_M = 100;        // a new GPS position is taken only past this, so the horizon isn't rebuilt on jitter
 export const GOOD_ACCURACY_M = 200; // a position less sure than this is shown as approximate and not used on its own
-
-// Great-circle distance in metres: places can be a continent apart.
-export function distance(a, b) {
-  const dLat = (b.lat - a.lat) * RAD, dLon = (b.lon - a.lon) * RAD;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
-}
 
 // The distance within which home's feed serves a place (server/config.js sends it).
 const nearHomeM = (config) => (config.nearHomeNm ?? config.radiusNm / 4) * NM;
@@ -63,14 +58,38 @@ const valid = (lat, lon) => (Number.isFinite(lat) && Number.isFinite(lon) && Mat
 
 // This device's position, once. Resolves { lat, lon, accuracy (m) }; rejects with a message to show.
 // Desktops answer from Wi-Fi or the IP address, often kilometres off: accuracy says how sure it is.
-export function locate(geo = globalThis.navigator?.geolocation, { secure = globalThis.isSecureContext } = {}) {
+// maximumAge: ms, an older position than this is not good enough.
+export function locate(geo = globalThis.navigator?.geolocation, { secure = globalThis.isSecureContext, maximumAge = 60000 } = {}) {
   if (!geo) return Promise.reject(new Error('This browser cannot tell where it is.'));
   if (secure === false) return Promise.reject(new Error('Your location needs the app opened over HTTPS.'));
   return new Promise((resolve, reject) => geo.getCurrentPosition(
-    (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) }),
+    (p) => {
+      last = { lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy, at: p.timestamp };
+      resolve({ lat: last.lat, lon: last.lon, accuracy: Math.round(last.accuracy) });
+    },
     (e) => reject(new Error(e.code === 1 ? 'Your location was not allowed. Your browser settings can change that.' : 'Your location could not be found just now.')),
-    { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge },
   ));
+}
+let last = null;
+
+// The last position this device gave, { lat, lon, accuracy (m), at (epoch ms) }, or null.
+export const lastFix = () => last;
+// Whether asking for the position now brings up no question. iOS says 'prompt' even once it was allowed for this visit.
+export const mayLocate = async (nav = globalThis.navigator) =>
+  !!last || (await nav?.permissions?.query({ name: 'geolocation' }).catch(() => null))?.state === 'granted';
+
+// Keeps lastFix() fresh while a plane can be marked as spotted, so the mark itself asks for nothing.
+// Never brings up a question. Returns stop().
+const REFRESH_MS = 8000;
+export function keepLocating() {
+  let stopped = false, timer = null;
+  (async function again() {
+    if (stopped) return;
+    if (!document.hidden && await mayLocate()) await locate(undefined, { maximumAge: 0 }).catch(() => {});
+    if (!stopped) timer = setTimeout(again, REFRESH_MS);
+  })();
+  return () => { stopped = true; clearTimeout(timer); };
 }
 
 // A fresh GPS fix for a device that follows its own position: the place to keep, or null to keep

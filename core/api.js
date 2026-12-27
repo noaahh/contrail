@@ -105,6 +105,7 @@ export function createApi(origin = '') {
     readSightings: () => getJson('/api/sightings'), // the logbook, every sighting
     putSighting: (s) => send('PUT', `/api/sightings/${encodeURIComponent(s.id)}`, s), // idempotent
     deleteSighting: (id) => send('DELETE', `/api/sightings/${encodeURIComponent(id)}`), // this one only
+    deleteSightingPlace: (id) => send('DELETE', `/api/sightings/${encodeURIComponent(id)}/place`), // where you stood, for good
     importSeen: (list) => send('POST', '/api/seen', list), // a browser's logbook from before the server kept it
     readAlert: (id) => getJson(`/api/alerts/${encodeURIComponent(id)}`), // the pass an alert was about
     // This device's alerts (server/devices.js). A PUT changes what it names and keeps the rest.

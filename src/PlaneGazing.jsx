@@ -57,7 +57,7 @@ export default function PlaneGazing() {
     readConfig().then((c) => {
       if (controller.signal.aborted) return;
       config = c;
-      store.set({ exampleLocation: !!c.exampleLocation });
+      store.set({ exampleLocation: !!c.exampleLocation, station: c.exampleLocation ? null : { lat: c.location.lat, lon: c.location.lon } });
       push.start(c.push);
       start();
       const unsubscribe = store.subscribe(() => { if (!controller.signal.aborted) start(); });

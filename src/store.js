@@ -91,6 +91,7 @@ let snap = {
   ambient: null,  // { hex, name } while the view is watching a plane by itself (ambient.js)
   push: { state: 'checking', permission: null, alerts: null }, // alerts to this browser, push.js
   linked: null,   // { hex, state } of the plane an alert opened the app at, plane-link.js
+  station: null,  // home, { lat, lon }: config.json's location; null while not known or still the example
   sun: null, home: null,
   settings: load(SETTINGS_KEY, DEFAULTS),
 };

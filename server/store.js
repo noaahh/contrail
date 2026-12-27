@@ -117,41 +117,46 @@ export function openStore(dataDir) {
   }
 
   // --- the logbook: one row per sighting, many per aircraft (core/sightings.js) ---
-  const COLS = ['id', 'hex', 'at', 'callsign', 'registration', 'type', 'aircraft', 'airline', 'origin', 'destination', 'origin_city', 'destination_city', 'leg'];
+  const COLS = ['id', 'hex', 'at', 'callsign', 'registration', 'type', 'aircraft', 'airline', 'origin', 'destination', 'origin_city', 'destination_city', 'leg', 'place'];
   const SIGHTING = `id, hex, at, callsign, registration, type, aircraft, airline, origin, destination,
-    origin_city AS originCity, destination_city AS destinationCity, leg`;
+    origin_city AS originCity, destination_city AS destinationCity, leg, place`;
   const str = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 200) : null);
   const ID = /^[\w~-]{1,64}$/, HEX = /^[0-9a-f~]{1,10}$/i;
-  // What the browser sent, checked: null when it is not a sighting.
+  const read = ({ place, ...s }) => (place ? { ...s, place: JSON.parse(place) } : s); // no place: not known, or taken off
+  // What the browser sent, checked: null when it is not a sighting. A place that is none is left out.
   function clean(e, now) {
     if (typeof e?.hex !== 'string' || !HEX.test(e.hex) || typeof e.id !== 'string' || !ID.test(e.id)) return null;
     const fields = ['callsign', 'registration', 'type', 'aircraft', 'airline', 'origin', 'destination', 'originCity', 'destinationCity', 'leg'];
     const at = Number.isFinite(e.at) && e.at > 0 && e.at < now + DAY_MS ? Math.round(e.at) : now;
-    return sightingOf({ ...Object.fromEntries(fields.map((k) => [k, str(e[k])])), hex: e.hex }, at, e.id);
+    return sightingOf({ ...Object.fromEntries(fields.map((k) => [k, str(e[k])])), hex: e.hex, place: e.place }, at, e.id);
   }
-  const byId = (id) => db.get(`SELECT ${SIGHTING} FROM sightings WHERE id = ?`, id);
+  const row = (id) => db.get(`SELECT ${SIGHTING} FROM sightings WHERE id = ?`, id);
   const insert = (s, ignore = false) => db.run(`INSERT ${ignore ? 'OR IGNORE ' : ''}INTO sightings (${COLS.join(', ')}) VALUES (${COLS.map(() => '?').join(', ')})`,
-    s.id, s.hex, s.at, s.callsign, s.registration, s.type, s.aircraft, s.airline, s.origin, s.destination, s.originCity, s.destinationCity, s.leg).changes > 0;
+    s.id, s.hex, s.at, s.callsign, s.registration, s.type, s.aircraft, s.airline, s.origin, s.destination, s.originCity, s.destinationCity, s.leg, s.place ? JSON.stringify(s.place) : null).changes > 0;
+  const byId = (id) => { const s = row(id); return s && read(s); };
   const list = (hex) => (hex
     ? db.all(`SELECT ${SIGHTING} FROM sightings WHERE hex = ? ORDER BY at DESC, id`, hex.toLowerCase())
-    : db.all(`SELECT ${SIGHTING} FROM sightings ORDER BY at DESC, id`));
+    : db.all(`SELECT ${SIGHTING} FROM sightings ORDER BY at DESC, id`)).map(read);
   const sightings = {
     list,
     // Idempotent: the same id again, or another mark of the same encounter (two phones, a retry),
-    // gives back the sighting already kept. null: not a sighting.
+    // gives back the sighting already kept. The first known place stays, unless it was taken off.
+    // null: not a sighting.
     mark(e, now = Date.now()) {
       const s = clean(e, now);
       if (!s) return null;
       return db.tx(() => {
-        const kept = byId(s.id) ?? db.all(`SELECT ${SIGHTING} FROM sightings WHERE hex = ? AND at > ? AND at < ? ORDER BY at DESC`,
+        const kept = row(s.id) ?? db.all(`SELECT ${SIGHTING} FROM sightings WHERE hex = ? AND at > ? AND at < ? ORDER BY at DESC`,
           s.hex, s.at - ENCOUNTER_MS, s.at + ENCOUNTER_MS).find((x) => sameEncounter(x, s));
-        if (kept) return kept;
-        insert(s);
-        return byId(s.id);
+        if (!kept) insert(s);
+        else if (kept.place === null && s.place) db.run('UPDATE sightings SET place = ? WHERE id = ?', JSON.stringify(s.place), kept.id);
+        return byId(kept?.id ?? s.id);
       });
     },
     // This sighting only. The aircraft's other sightings stay.
     unmark: (id) => db.run('DELETE FROM sightings WHERE id = ?', id).changes > 0,
+    // false: no such sighting. '' rather than NULL, so that no later mark of it brings a place back.
+    removePlace: (id) => db.run("UPDATE sightings SET place = '' WHERE id = ?", id).changes > 0,
 
     // The API before sightings (/api/seen): one entry per aircraft, its latest sighting.
     latest() {

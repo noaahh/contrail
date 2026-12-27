@@ -3,7 +3,7 @@ import { Check, Compass, Crosshair, History, Star, X } from 'lucide-react';
 import { actions, store } from '../store.js';
 import { dataLine, planeSentence } from '../../core/words.js';
 import { typeNames } from '../../core/names.js';
-import { useProfile, useStore } from './hooks.js';
+import { useProfile, useStore, useWhereabouts } from './hooks.js';
 import { Button, Eyebrow, cx } from './bits.jsx';
 
 const dayMonth = new Intl.DateTimeFormat([], { day: 'numeric', month: 'short' });
@@ -17,6 +17,7 @@ const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 export function PlaneCard({ log, className }) {
   const f = useStore((s) => s.selected), following = useStore((s) => s.followingHex && s.followingHex === s.selectedHex);
   const [more, setMore] = useState(false);
+  useWhereabouts();
   const profile = useProfile(f?.hex);
   if (!f) return null;
   const spotted = log.spotted(f);
