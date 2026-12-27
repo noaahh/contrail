@@ -78,9 +78,11 @@ function Upcoming({ onPick, onFind, onLight, actions }: { onPick: (id: string) =
   }, [minute, l.lat, l.lon]);
   const groups = groupsOf(marksOf(timed), start, width), sunset = sunsetAt(light.sunset, start, width, scale), ids = timed.map((t) => t.plane.id);
   const rows = rowsFor(timed, card ? focus : null, groups.find((g) => g.ids.includes(focus ?? ''))?.ids ?? []);
-  const quiet = live && sure && !timed.length && !gone, first = useRef<boolean | null>(null);
-  if (first.current == null && live && sure) first.current = also.length <= 2;
-  const unfolded = open ?? (first.current !== false || !timed.length), dim = !live;
+  const quiet = live && sure && !timed.length && !gone, opened = useRef<boolean | null>(null);
+  // Open by itself when it is short or all there is, and then it stays open: nothing folds away under a finger.
+  if (live && (!timed.length || (opened.current == null && also.length <= 2))) opened.current = true;
+  else if (live) opened.current ??= false;
+  const unfolded = open ?? opened.current !== false, dim = !live;
 
   function choose(id: string | null) {
     if (!id) return;

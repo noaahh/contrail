@@ -21,8 +21,9 @@ const find = (accuracy = 10, right = 0) => async (p: Page) => {
 const drawing = (reg: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="640" viewBox="0 0 900 640"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#4f86bd"/><stop offset="1" stop-color="#c9dcea"/></linearGradient></defs><rect width="900" height="640" fill="url(#g)"/><path d="M95 330q35-42 130-42h470l70-105h52l-25 118q45 12 45 28t-60 25H190q-70 0-95-24z" fill="#f7f8fa"/><path d="M360 335l-90 150h52l190-150z" fill="#b9c4d0"/><path d="M695 288l70-105h52l-25 118z" fill="hsl(${(reg.charCodeAt(0) * 47) % 360} 65% 50%)"/><g fill="#34495e">${Array.from({ length: 18 }, (_, i) => `<rect x="${235 + i * 24}" y="306" width="10" height="13" rx="4"/>`).join('')}</g><text x="470" y="352" font-family="sans-serif" font-size="26" fill="#34495e">${reg}</text><rect y="600" width="900" height="40" fill="#111"/><text x="16" y="628" font-family="sans-serif" font-size="24" fill="#fff">${reg} · drawing for a test · © nobody</text></svg>`;
 const pick = (name: string) => async (p: Page) => { await p.click('Sky timeline'); await row(p, name); };
 // In the timeline: one that is only in the sky is under the fold, one with a time goes on the card first.
+const hills = async (p: Page) => { for (let i = 0; i < 100 && (await p.run("/Checking|Loading the hills/.test(document.body.innerText)")); i++) await Bun.sleep(250); };
 const row = async (p: Page, name: string) => {
-  await until(p, 'Also in the sky', 10); await Bun.sleep(600);
+  await until(p, 'Also in the sky', 20); await hills(p); await Bun.sleep(600);
   if (!(await p.run(`document.body.innerText.includes(${JSON.stringify(name)})`))) await p.click('Also in the sky');
   await until(p, name, 10); await Bun.sleep(600); await p.click(name); await Bun.sleep(800);
   if (await p.run(`document.body.innerText.includes('Next 20 minutes')`)) await p.click(name);
@@ -139,27 +140,27 @@ export const SHOTS: Record<string, Shot> = {
   'follow-ask': { set: 'hour=22', store: { follow: null, place: 'home' }, run: async (p) => { await p.click('Follow phone'); await Bun.sleep(900); await p.expect('Your view stays at home.'); } },
   'follow-off': { set: 'hour=22', ...HOME, store: { follow: false, place: 'auto' }, pose: [20, 10, 10], run: async (p) => { await sensors(p, 0); } },
   timeline: { set: 'hour=21.4155&evening=1', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); await p.expect('Sunset · 21:27'); await p.expect('Iberia A319'); } },
-  'timeline-busy': { set: 'hour=21.6&busy=1', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); } },
-  'timeline-quiet': { set: 'hour=21.5&quiet=1', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); await p.expect('A quiet stretch'); } },
-  'timeline-away': { set: 'hour=14&evening=1', ...WALK, run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); await p.expect('Here · Next 20 minutes'); } },
+  'timeline-busy': { set: 'hour=21.6&busy=1', run: async (p) => { await p.click('Sky timeline'); await hills(p); await Bun.sleep(1500); } },
+  'timeline-quiet': { set: 'hour=21.5&quiet=1', run: async (p) => { await p.click('Sky timeline'); await until(p, 'A quiet stretch'); await Bun.sleep(900); } },
+  'timeline-away': { set: 'hour=14&evening=1', ...WALK, run: async (p) => { await p.click('Sky timeline'); await hills(p); await Bun.sleep(1500); await p.expect('Here · Next 20 minutes'); } },
   'timeline-late': { set: 'hour=22&evening=1&freeze=8', run: async (p) => { await p.click('Sky timeline'); await until(p, 'Updates delayed', 40); await Bun.sleep(900); } },
   'timeline-offline': { set: 'hour=22&evening=1&freeze=1', run: async (p) => { await p.click('Sky timeline'); await until(p, 'Offline · last update', 90); await Bun.sleep(900); } },
   'timeline-fast': { set: 'hour=14&evening=1', ...WALK, run: async (p) => { await p.click('Sky timeline'); await drive(p, 13, 14); await p.expect('Moving quickly'); } },
-  'timeline-text': { set: 'hour=21.4155&evening=1', text: 1.35, run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); } },
+  'timeline-text': { set: 'hour=21.4155&evening=1', text: 1.35, run: async (p) => { await p.click('Sky timeline'); await hills(p); await Bun.sleep(1500); } },
   'timeline-text-xl': { set: 'hour=21.4155&evening=1', text: 1.94, run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); } },
-  'timeline-narrow': { set: 'hour=21.4155&evening=1', width: 375, run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); } },
-  'timeline-small': { set: 'hour=21.4155&evening=1', width: 320, run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); } },
+  'timeline-narrow': { set: 'hour=21.4155&evening=1', width: 375, run: async (p) => { await p.click('Sky timeline'); await hills(p); await Bun.sleep(1500); } },
+  'timeline-small': { set: 'hour=21.4155&evening=1', width: 320, run: async (p) => { await p.click('Sky timeline'); await hills(p); await Bun.sleep(1500); } },
   // Along the strip, up the list, and from its top down: the last one closes the sheet, the others do not.
   'timeline-drag': { set: 'hour=22&evening=1', run: async (p) => {
-    await p.click('Sky timeline'); await Bun.sleep(1500); await move(p, [90, 240], [250, 246]); await p.expect('North · '); await p.expect('Find plane · in about 1');
+    await p.click('Sky timeline'); await hills(p); await Bun.sleep(1500); await move(p, [90, 240], [250, 246]); await p.expect('North · '); await p.expect('Find plane · in about 1');
     await move(p, [200, 700], [200, 500]); await p.expect('Home · Next 20 minutes');
   } },
   'timeline-pull': { set: 'hour=22&evening=1', run: async (p) => {
-    await p.click('Sky timeline'); await Bun.sleep(1500); await move(p, [200, 640], [205, 700]); await p.expect('Home · Next 20 minutes');
+    await p.click('Sky timeline'); await hills(p); await Bun.sleep(1500); await move(p, [200, 640], [205, 700]); await p.expect('Home · Next 20 minutes');
     await move(p, [200, 420], [205, 660]); if (await p.run("document.body.innerText.includes('Next 20 minutes')")) p.log.push('still open');
   } },
   // Find from the card, with the large sheet open above the sky.
-  'timeline-find': { set: 'hour=22&evening=1', ...HOME, run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(1500); await p.click('Find plane'); await hold(p, 200, 25, 10); await Bun.sleep(3500); await p.expect('Done'); await p.expect('Swiss A220'); } },
+  'timeline-find': { set: 'hour=22&evening=1', ...HOME, run: async (p) => { await p.click('Sky timeline'); await hills(p); await Bun.sleep(1500); await p.click('Find plane'); await hold(p, 200, 25, 10); await Bun.sleep(3500); await p.expect('Done'); await p.expect('Swiss A220'); } },
   history: { set: 'hour=22&log=1', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(700); await p.click('History'); await Bun.sleep(1200); await p.expect('Last 20 minutes'); await p.expect('Today, 20 June'); } },
   // An older one brings its own 20 minutes, and the whole day stays there to read.
   'history-older': { set: 'hour=22&log=1', run: async (p) => { await p.click('Sky timeline'); await Bun.sleep(700); await p.click('History'); await Bun.sleep(1200); await p.click('Earlier today'); await Bun.sleep(400); await p.click('Austrian E195'); await Bun.sleep(900); await p.expect('OE-LWA'); await p.expect('Recorded over home'); } },
@@ -250,7 +251,7 @@ async function open(name: string, shot: Shot, port: number) {
     base, send, run, log,
     // By what is on it or what it is called, as a person or VoiceOver would.
     async click(text: string): Promise<void> {
-      const at = await run(`(() => { const t = ${JSON.stringify(text)}, all = [...document.querySelectorAll('[role=button],button,[tabindex="0"]')].filter((e) => e.getBoundingClientRect().width); const e = all.find((e) => e.getAttribute('aria-label') === t || e.innerText.trim() === t) ?? all.filter((e) => (e.getAttribute('aria-label') ?? '').includes(t) || e.innerText.includes(t)).find((e, _, l) => !l.some((x) => x !== e && e.contains(x))); if (!e) return null; const v = e.getBoundingClientRect(); const top = document.elementFromPoint(v.x + v.width / 2, v.y + v.height / 2); if (!e.contains(top)) { let q = e.parentElement; while (q && !(/auto|scroll/.test(getComputedStyle(q).overflowY) && q.scrollHeight > q.clientHeight)) q = q.parentElement; if (q) { const r = q.getBoundingClientRect(); q.scrollTop += v.top + v.height / 2 - r.top - r.height / 2; } } const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, v.y !== b.y]; })()`);
+      const at = await run(`(() => { const t = ${JSON.stringify(text)}, all = [...document.querySelectorAll('[role=button],button,[tabindex="0"]')].filter((e) => e.getBoundingClientRect().width && getComputedStyle(e).pointerEvents !== 'none'); const e = all.find((e) => e.getAttribute('aria-label') === t || e.innerText.trim() === t) ?? all.filter((e) => (e.getAttribute('aria-label') ?? '').includes(t) || e.innerText.includes(t)).find((e, _, l) => !l.some((x) => x !== e && e.contains(x))); if (!e) return null; const v = e.getBoundingClientRect(); const top = document.elementFromPoint(v.x + v.width / 2, v.y + v.height / 2); if (!e.contains(top)) { let q = e.parentElement; while (q && !(/auto|scroll/.test(getComputedStyle(q).overflowY) && q.scrollHeight > q.clientHeight)) q = q.parentElement; if (q) { const r = q.getBoundingClientRect(); q.scrollTop += v.top + v.height / 2 - r.top - r.height / 2; } } const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, v.y !== b.y]; })()`);
       if (at?.[2]) { await Bun.sleep(500); return page.click(text); } // it had to be scrolled to
       if (!at) { log.push(`no button "${text}"`); return; }
       await page.tap(at[0], at[1]);
