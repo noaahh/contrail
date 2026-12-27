@@ -106,6 +106,9 @@ export function createApi(origin = '') {
     putSighting: (s) => send('PUT', `/api/sightings/${encodeURIComponent(s.id)}`, s), // idempotent
     deleteSighting: (id) => send('DELETE', `/api/sightings/${encodeURIComponent(id)}`), // this one only
     importSeen: (list) => send('POST', '/api/seen', list), // a browser's logbook from before the server kept it
+    // This device's alerts (server/devices.js). A PUT changes what it names and keeps the rest.
+    putDevice: (id, device) => send('PUT', `/api/devices/${encodeURIComponent(id)}`, device),
+    deleteDevice: (id) => send('DELETE', `/api/devices/${encodeURIComponent(id)}`),
     readProfile: (hex) => getJson(`/api/profile/${encodeURIComponent(hex)}`), // its passes over home
   };
 }

@@ -5,6 +5,7 @@
 // The browser gets the part it needs from GET /api/config (publicConfig).
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readApnsKey } from './apns.js';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -39,6 +40,11 @@ export const DEFAULTS = {
   history: { passKm: 8, minElevDeg: 10, retainDays: null },
   // Routes and aircraft details (adsbdb); url null turns lookups off.
   lookup: { url: 'https://api.adsbdb.com/v0', delayMs: 500, timeoutMs: 8000 },
+  // Alerts on the phone app, through Apple: { keyFile, keyId, teamId, bundleId }. null: none.
+  apns: null,
+  // Alerts to the web app, through the browsers' push services. contact: how those can reach whoever
+  // runs the server, a mailto: or https: address. null: none.
+  webPush: { contact: 'mailto:admin@example.com' },
 };
 
 // Aircraft source kinds (server/sources/) and their defaults. The list order in config.json is
@@ -132,6 +138,17 @@ export function validateConfig(raw, where = 'config', warnings = []) {
   if (!(Number.isInteger(lk.delayMs) && lk.delayMs >= 0)) fail('lookup.delayMs', 'must be a whole number of milliseconds');
   if (!(Number.isInteger(lk.timeoutMs) && lk.timeoutMs >= 500)) fail('lookup.timeoutMs', 'must be a whole number of milliseconds, at least 500');
 
+  c.apns = validateApns(c.apns, fail);
+  if (c.webPush !== null) {
+    if (!isObj(c.webPush)) fail('webPush', 'must be an object or null');
+    else {
+      for (const k of Object.keys(c.webPush)) if (k !== 'contact') fail(`webPush.${k}`, 'is not an option (contact)');
+      c.webPush = { ...DEFAULTS.webPush, ...c.webPush };
+      const { contact } = c.webPush; // Apple refuses spaces and angle brackets
+      if (!/^mailto:[^\s<>@]+@[^\s<>@]+$/.test(contact) && !(httpUrl(contact) && /^https:[^\s<>]+$/.test(contact))) fail('webPush.contact', 'must be a mailto: or https: address');
+    }
+  }
+
   if (errors.length) throw new ConfigError(`${where} is invalid:\n  - ${errors.join('\n  - ')}`);
   return c;
 }
@@ -201,6 +218,18 @@ function validateAirport(ap, path, fail, partial = false) {
   return { ...ap, landingOptions, concepts };
 }
 
+// The key comes from the Apple developer account (Keys, Apple Push Notifications service).
+const APNS_KEYS = ['keyFile', 'keyId', 'teamId', 'bundleId'];
+function validateApns(v, fail) {
+  if (v == null) return null;
+  if (!isObj(v)) return fail('apns', 'must be an object or null'), null;
+  for (const k of Object.keys(v)) if (!APNS_KEYS.includes(k)) fail(`apns.${k}`, `is not an option (${APNS_KEYS.join(', ')})`);
+  if (typeof v.keyFile !== 'string' || !v.keyFile) fail('apns.keyFile', 'must be the path of the .p8 key (or set APNS_KEY_FILE)');
+  for (const k of ['keyId', 'teamId']) if (typeof v[k] !== 'string' || !/^[A-Z0-9]{10}$/.test(v[k])) fail(`apns.${k}`, 'must be the ten letters and digits Apple gave it');
+  if (typeof v.bundleId !== 'string' || !/^[A-Za-z0-9.-]{1,155}$/.test(v.bundleId)) fail('apns.bundleId', 'must be the bundle id of the app');
+  return { keyFile: typeof v.keyFile === 'string' ? resolve(ROOT, v.keyFile) : null, keyId: v.keyId, teamId: v.teamId, bundleId: v.bundleId };
+}
+
 function validateSources(list, fail) {
   if (!Array.isArray(list) || !list.length) return fail('sources', 'must list at least one aircraft source'), [];
   const ids = new Set();
@@ -244,7 +273,8 @@ export function sourcesFromEnv(env) {
   ];
 }
 
-// Env overrides for the basics, handy in containers: HOME_LAT, HOME_LON, HOME_ALT, RADIUS_NM, DATA_DIR.
+// Env overrides for the basics, handy in containers: HOME_LAT, HOME_LON, HOME_ALT, RADIUS_NM, DATA_DIR,
+// and for the push key: APNS_KEY_FILE, APNS_KEY_ID, APNS_TEAM_ID, APNS_BUNDLE_ID.
 function applyEnv(raw, env) {
   const out = { ...raw };
   const read = (key) => {
@@ -263,6 +293,8 @@ function applyEnv(raw, env) {
   if (r !== undefined) out.radiusNm = r;
   // A packaged install keeps the code read-only: its state goes where DATA_DIR says.
   if (env.DATA_DIR) out.dataDir = env.DATA_DIR;
+  const apns = Object.entries({ keyFile: env.APNS_KEY_FILE, keyId: env.APNS_KEY_ID, teamId: env.APNS_TEAM_ID, bundleId: env.APNS_BUNDLE_ID }).filter(([, v]) => v);
+  if (apns.length) out.apns = { ...raw.apns, ...Object.fromEntries(apns) };
   return out;
 }
 
@@ -283,6 +315,9 @@ export function loadConfig(env = process.env) {
     else if (env.ADSB_LOCAL || env.ADSB_UPSTREAM) warnings.push('ADSB_LOCAL and ADSB_UPSTREAM are ignored: the config file lists its sources');
   }
   const config = validateConfig(raw, existsSync(path) ? path : 'config', warnings);
+  if (config.apns) {
+    try { config.apns.key = readApnsKey(config.apns.keyFile); } catch (e) { throw new ConfigError(`apns.keyFile: ${e.code ?? e.message}`); }
+  }
   return { ...config, file: existsSync(path) ? path : null, warnings };
 }
 
@@ -292,10 +327,13 @@ export const nearHomeNm = (c) => c.radiusNm / 4;
 
 // What the browser needs: no source URLs or anything else server-side. airports: the ones in use
 // now; found automatically they arrive later, with their runways, in the /api/aircraft snapshot.
-export function publicConfig(c, airports = c.airports.auto ? [] : c.airports.list) {
+// vapidPublicKey: server/web-push.js, null without web push.
+export function publicConfig(c, airports = c.airports.auto ? [] : c.airports.list, vapidPublicKey = null) {
   return {
     location: { lat: c.location.lat, lon: c.location.lon, alt: c.location.altGiven ? c.location.alt : null, eyeHeightM: c.location.eyeHeightM },
     radiusNm: c.radiusNm, nearHomeNm: nearHomeNm(c), blocked: c.blocked, elevation: c.elevation, map: c.map,
+    // Which alerts can be sent: to the iPhone app, and to the web app with the key it subscribes with.
+    push: { apns: !!c.apns, web: !!vapidPublicKey, vapidPublicKey },
     // Still the example location: the app says so (and a location picker would start here).
     exampleLocation: c.location.lat === DEFAULTS.location.lat && c.location.lon === DEFAULTS.location.lon,
     airports: airports.map(({ icao, name, runways }) => ({ icao, name, runways })),

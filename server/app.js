@@ -17,14 +17,20 @@ import { createVisits, placeOf } from './visits.js';
 import { createPlaces, parseCodes } from './places.js';
 import { createUpperAir, upperAirOptions, upperAirRoute } from './upper-air.js';
 import { newId } from '../core/sightings.js';
+import { createDevices } from './devices.js';
+import { createOverhead } from './overhead.js';
+import { createAlerts, TICK_MS } from './alerts.js';
+import { createApns } from './apns.js';
+import { createWebPush, loadVapidKey } from './web-push.js';
 
 const DETAILS_PRIO_M = 20000; // aircraft details queue behind the routes of planes this much closer
 const BACKFILL_MS = 12 * 3600000;
 const REAP_MS = 30000;
 
 // corsOrigins: web app origins allowed to use the API when it is hosted elsewhere (VITE_API_URL).
-// store, sources, visitSource (def, area) => source, fetch, heartbeatMs, minPushMs: for tests.
-export function createApp(config, { corsOrigins = [], store, sources, visitSource = adsbApi, fetch, heartbeatMs, minPushMs } = {}) {
+// store, sources, visitSource (def, area) => source, fetch, heartbeatMs, minPushMs, apnsOptions,
+// webPushOptions (createWebPush's, and allowEndpoint of createDevices): for tests.
+export function createApp(config, { corsOrigins = [], store, sources, visitSource = adsbApi, fetch, heartbeatMs, minPushMs, apnsOptions, webPushOptions } = {}) {
   const db = store ?? openStore(config.dataDir);
   const places = createPlaces({ dir: config.dataDir });
   const allowed = new Set(corsOrigins);
@@ -113,13 +119,24 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
   });
   // Watched while any browser looks, home or away: home's history keeps filling while you are out.
   // Two places then poll adsb.lol, close to its limit; a 429 backs off (server/feed.js).
+  // A phone waiting for alerts counts as looking too, outside its quiet hours (server/alerts.js).
   const feed = createFeed({
     area: config, sources: sources ?? createSources(config), airports,
     coverage: db.loadCoverage(),
-    isWatched: () => homeView.isWatched() || visits.list().some((a) => a.view.isWatched()),
+    isWatched: () => homeView.isWatched() || visits.list().some((a) => a.view.isWatched()) || alerts.watching(),
     observers: [(aircraft, source, now) => recorder.observe(aircraft, source, now), daily],
   });
   const homeView = createView({ feed, enrich, heartbeatMs, minPushMs });
+
+  // --- what is coming over home, and the alerts for it ---
+  const devices = createDevices(db.db, webPushOptions);
+  // The key belongs with the subscriptions made for it, so it is kept where they are.
+  let vapid = null;
+  if (config.webPush) try { vapid = loadVapidKey(db.db.path === ':memory:' ? null : config.dataDir); } catch (e) { console.warn(`web push is off, vapid.pem in the data directory: ${e.code ?? e.message}`); }
+  const overhead = createOverhead({ config, fetch, aircraft: (now) => { const s = feed.snapshot(now); return { ac: enrich(s.ac), sources: s.sources }; } });
+  const alerts = createAlerts({ devices, overhead, 
+    apns: config.apns ? createApns(config.apns, apnsOptions) : null,
+    web: vapid && createWebPush({ vapid, contact: config.webPush.contact }, webPushOptions) });
 
   // --- places away from home: one public source each, no passes, stats or coverage ---
   // The first adsb-api source in config.json, or adsb.lol when there is none (only a receiver).
@@ -186,7 +203,7 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
   const routes = [
     upperAirRoute(createUpperAir(upperAirOptions(config.upperAir), config.location, { fetch })),
     ['GET', /^\/api\/places$/, (req, headers, _, url) => json(req, headers, places(parseCodes(url.searchParams.get('codes'))))],
-    ['GET', /^\/api\/config$/, (req, headers) => json(req, headers, publicConfig(config, airports.list()))],
+    ['GET', /^\/api\/config$/, (req, headers) => json(req, headers, publicConfig(config, airports.list(), vapid?.publicKey))],
     ['GET', /^\/api\/aircraft$/, (req, headers, _, url) => {
       const view = viewFor(url);
       if (!view) return busy(headers);
@@ -206,6 +223,22 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
       const e = await lookup.wait('aircraft', hex, 4000);
       return json(req, headers, { hex, status: e?.status ?? 'pending', aircraft: e?.status === 'ok' ? e.data : null });
     }],
+    // The passes predicted for home, as in the web app: t and window in seconds from now. Asking
+    // counts as looking, so the first answer after a quiet time can be empty for a few seconds.
+    ['GET', /^\/api\/passes$/, (req, headers) => {
+      homeView.watched();
+      const now = Date.now(), passes = overhead.passes(now);
+      return json(req, headers, { now, horizon: overhead.horizon(), passes });
+    }],
+    // Phones that want alerts. PUT registers or changes; tokens and subscriptions are never sent back.
+    ['PUT', /^\/api\/devices\/([^/]+)$/, async (req, headers, [, id]) => json(req, headers, devices.view(devices.put(id, await body(req))))],
+    ['DELETE', /^\/api\/devices\/([^/]+)$/, (req, headers, [, id]) => {
+      devices.remove(id);
+      return new Response(null, { status: 204, headers });
+    }],
+    // The update token of the Live Activity a push started; pass: the id in its attributes.
+    ['PUT', /^\/api\/devices\/([^/]+)\/activities\/([^/]+)$/, async (req, headers, [, id, pass]) =>
+      new Response(null, { status: devices.sent.setActivityToken(id, pass, await body(req)) ? 204 : 404, headers })],
     ['GET', /^\/api\/history$/, (req, headers, _, url) => json(req, headers, {
       passes: db.history({ since: int(url.searchParams.get('since'), 0, 8.64e15),
         until: int(url.searchParams.get('until'), 8.64e15, 8.64e15), limit: int(url.searchParams.get('limit'), 50, 500) }).map(withCities),
@@ -293,6 +326,8 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
       setInterval(saveCoverage, 60000),
       setInterval(() => db.prune(h.retainDays), 6 * 3600000),
       setInterval(() => visits.reap(), REAP_MS),
+      setInterval(() => devices.sent.prune(), 3600000),
+      setInterval(() => alerts.tick(), TICK_MS),
     );
   }
   function saveCoverage() {
@@ -308,10 +343,11 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
     recorder.flush();
     saveCoverage();
     await lookup.stop();
+    await alerts.stop();
     if (!store) db.close();
   }
 
-  return { feed, lookup, recorder, store: db, stream: homeView.stream, visits, handle, start, stop, current: homeView.current };
+  return { feed, lookup, recorder, overhead, alerts, store: db, stream: homeView.stream, visits, handle, start, stop, current: homeView.current };
 }
 
 export const corsFromEnv = (env = process.env) => (env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);

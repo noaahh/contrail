@@ -1,7 +1,7 @@
 // Service worker: makes the app installable and opens it without a network round trip.
 // It caches the app shell only. Live data (/api/*) and everything cross-origin (elevation and
 // map tiles, aircraft photos, weather) always go to the network and are never stored here.
-// The build (vite.config.js) fills in the version and the shell file list.
+// The build (vite.config.js) fills in the version, the shell file list and the app's name.
 const VERSION = self.__VERSION__;
 const SHELL = self.__SHELL__;
 const CACHE = `plane-gazing-${VERSION}`;
@@ -35,4 +35,45 @@ self.addEventListener('fetch', (e) => {
     }
     return res;
   })));
+});
+
+// --- alerts (server/web-push.js) ---
+// iOS ends a subscription that stays silent, so every push shows something, even one that cannot be read.
+self.addEventListener('push', (e) => {
+  let m = null;
+  try { m = e.data?.json(); } catch {}
+  e.waitUntil(self.registration.showNotification(m?.title || self.__NAME__, {
+    body: m?.body ?? '', icon: '/icon-192.png',
+    ...(m?.id && { tag: m.id }), // a newer message about the same pass takes the old one's place
+    ...(m?.bestAt && { timestamp: m.bestAt }),
+    data: { hex: m?.hex ?? null },
+  }));
+});
+
+// A tap brings the open app to the front, or opens it, at that plane (src/plane-link.js).
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const hex = e.notification.data?.hex;
+  e.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const app = open.find((c) => c.focused) ?? open.find((c) => c.visibilityState === 'visible') ?? open[0];
+    if (app) try {
+      await app.focus();
+      if (hex) app.postMessage({ type: 'plane', hex });
+      return;
+    } catch {} // it may not be brought to the front: a new window instead
+    await self.clients.openWindow(hex ? `/?plane=${encodeURIComponent(hex)}` : '/');
+  })());
+});
+
+// The browser replaced the subscription (not on iOS; the app checks at every start, src/push.js).
+self.addEventListener('pushsubscriptionchange', (e) => {
+  e.waitUntil((async () => {
+    const cache = await caches.open('push'), kept = await (await cache.match('/push-device'))?.json();
+    if (!kept?.on) return;
+    const sub = e.newSubscription ?? await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: new Uint8Array(kept.key) });
+    const { endpoint, keys } = sub.toJSON();
+    const res = await fetch(kept.url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ webPush: { endpoint, keys }, alerts: kept.alerts }) });
+    if (res.ok) await cache.put('/push-device', new Response(JSON.stringify({ ...kept, endpoint })));
+  })());
 });
