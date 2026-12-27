@@ -136,7 +136,7 @@ test('env alone can place home; it does not inherit the example height', () => {
 test('the browser gets location, radius, the near-home distance, blocked sectors, elevation, map, runways and the example flag only', () => {
   const c = validateConfig({ airports: [{ icao: 'LFSB', name: 'Basel', elevFt: 885, runways: [{ id: '15', lat: 47.6, lon: 7.5, hdg: 155 }] }] });
   const pub = publicConfig({ ...c, file: '/secret/config.json' });
-  assert.deepEqual(Object.keys(pub).sort(), ['airports', 'blocked', 'elevation', 'exampleLocation', 'location', 'map', 'nearHomeNm', 'push', 'radiusNm']);
+  assert.deepEqual(Object.keys(pub).sort(), ['airports', 'blocked', 'elevation', 'exampleLocation', 'location', 'map', 'nearHomeNm', 'push', 'radiusNm', 'timeZone']);
   assert.equal(pub.nearHomeNm, 15, 'a quarter of the radius');
   assert.equal(publicConfig(validateConfig({ radiusNm: 100 })).nearHomeNm, nearHomeNm({ radiusNm: 100 }));
   assert.deepEqual(pub.location, { lat: 47.3779, lon: 8.5403, alt: null, eyeHeightM: 1.7 });
@@ -212,7 +212,8 @@ test('apns: off by default, checked when set, the key read from its file, from c
   const good = file('good.p8', pem('ec', { namedCurve: 'prime256v1' }));
   const c = loadConfig({ PLANE_GAZING_CONFIG: file('apns.json', { apns: { ...ids, keyFile: good } }) });
   assert.equal(c.apns.key.asymmetricKeyType, 'ec');
-  assert.deepEqual(publicConfig(c).push, { apns: true, web: false, vapidPublicKey: null });
+  const { alerts, ...push } = publicConfig(c).push;
+  assert.deepEqual(push, { apns: true, web: false, vapidPublicKey: null });
   assert.ok(!/ABCDE12345|TEAM123456|\.p8/.test(JSON.stringify(publicConfig(c))));
   const env = { PLANE_GAZING_CONFIG: file('no-apns.json', {}), APNS_KEY_FILE: good, APNS_KEY_ID: ids.keyId, APNS_TEAM_ID: ids.teamId, APNS_BUNDLE_ID: ids.bundleId };
   assert.deepEqual(loadConfig(env).apns, c.apns);
@@ -224,6 +225,15 @@ test('apns: off by default, checked when set, the key read from its file, from c
   const msg = errorOf(() => validateConfig({ apns: { keyId: 'short', teamId: 5, bundleId: 'a b', host: 'x' } }));
   for (const part of ['apns.keyFile', 'apns.keyId', 'apns.teamId', 'apns.bundleId', 'apns.host']) assert.ok(msg.includes(part), part);
   assert.match(errorOf(() => validateConfig({ apns: true })), /apns must be an object/);
+});
+
+test('home\'s time zone: the server\'s own unless set, told to the clients with what an alert can be', () => {
+  assert.equal(validateConfig({}).timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const pub = publicConfig(validateConfig({ timeZone: 'America/New_York' }));
+  assert.equal(pub.timeZone, 'America/New_York');
+  assert.deepEqual(Object.keys(pub.push.alerts), ['defaults', 'ranges', 'choices']);
+  assert.equal(pub.push.alerts.defaults.quietHours.timeZone, 'America/New_York');
+  for (const timeZone of ['Mars/Olympus', '+02:00', 5]) assert.match(errorOf(() => validateConfig({ timeZone })), /timeZone must be/);
 });
 
 test('webPush: on with a neutral contact, off with null, the contact checked', () => {
