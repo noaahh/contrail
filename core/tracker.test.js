@@ -130,3 +130,16 @@ test('snapshot: one plane for its card, from your own receiver, with its route a
   near(s.closest.t, 200, 1);
   assert.equal(tr.snapshot('nope'), null);
 });
+
+test('a plane that does not fly the way its callsign says', () => {
+  const tr = createTracker({ location: HOME }), wrong = { ...ROUTE, origin: { code: 'LIS', city: 'Lisbon', lat: 38.774, lon: -9.134 }, destination: { code: 'GVA', city: 'Geneva', lat: 46.238, lon: 6.109 } };
+  tr.update(snap(plane(0, { route: ROUTE, track: 300 })), T0);
+  assert.equal(tr.snapshot('abc123').route.fit, 'ok');
+  assert.equal(tr.snapshot('abc123').vsKnown, true);
+  tr.update(snap(plane(200, { route: wrong, track: 60, pos_at: T0 + 1000, baro_rate: undefined })), T0 + 1000);
+  tr.update(snap(plane(400, { route: wrong, track: 60, pos_at: T0 + 2000, baro_rate: undefined })), T0 + 2000);
+  assert.ok(['position', 'away'].includes(tr.snapshot('abc123').route.fit));
+  assert.equal(tr.snapshot('abc123').vsKnown, false);
+  tr.update(snap(plane(600, { route: 'error', pos_at: T0 + 3000 })), T0 + 3000);
+  assert.equal(tr.snapshot('abc123').route, 'error');
+});

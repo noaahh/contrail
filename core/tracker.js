@@ -1,7 +1,7 @@
 // The aircraft around one place: where each one is now, what it is called, when you can see it, and
 // which ones pass over. Fed with the server's snapshots; nothing here draws, fetches or reads a
 // clock. The web scene (src/scene.js), the server (server/overhead.js) and the phone each run one.
-import { closestApproach, routeProgress, visible } from './predict.js';
+import { closestApproach, routeFit, routeProgress, visible } from './predict.js';
 import { viewingWindow, keepPass } from './windows.js';
 import { addFix, createTrail } from './trail.js';
 import { azOf, elOf } from './projection.js';
@@ -137,8 +137,17 @@ export function createTracker({ location, blocked = [], geoid = NO_GEOID, onRemo
     p.vel[0] = fix.gs * Math.sin(fix.track * RAD); p.vel[1] = fix.gs * Math.cos(fix.track * RAD); p.vel[2] = fix.vs;
     const v = obs.toEnu(fix.lat, fix.lon, fix.alt);
     addFix(p.trail, fix, { x: v[0], y: v[1], z: v[2], v, lat: fix.lat, lon: fix.lon, alt: fix.alt });
+    fitRoute(p);
     p.ms = undefined;
     live(p, t);
+  }
+
+  // Whether the route on file for its callsign is where this plane is flying: one step per fix.
+  function fitRoute(p) {
+    const a = p.ac, cs = a.flight?.trim(), r = route(cs), on = r && r !== 'error' && r.origin && r.destination;
+    const key = on ? `${cs}|${r.origin.code}|${r.destination.code}` : null;
+    if (p.fitKey !== key) { p.fitKey = key; p.fit = null; }
+    if (on) p.fit = routeFit(p.fit, r.origin, r.destination, { lat: p.fix.lat, lon: p.fix.lon, track: p.fix.known ? p.fix.track : null, vs: a.baro_rate ?? a.geom_rate ?? null, altFt: p.fix.alt / FT, turning: p.turn > TURN_DEG_S });
   }
 
   // A snapshot from the server ({ ac, sources }, enriched with routes and models): moves, adds and
@@ -231,9 +240,11 @@ export function createTracker({ location, blocked = [], geoid = NO_GEOID, onRemo
       route: r === 'error' ? 'error' : r && {
         origin: end(r.origin), destination: end(r.destination),
         progress: routeProgress(latLon(r.origin), latLon(r.destination), now),
+        fit: p.fit?.fit ?? null, // whether the plane flies that way (predict.js)
       },
       level: level(a, p.fix), altFt: typeof a.alt_baro === 'number' ? a.alt_baro : Math.round(p.fix.alt / FT),
       gs: a.gs, track: p.fix.known ? p.fix.track : null, vs: a.baro_rate ?? a.geom_rate ?? 0,
+      vsKnown: (a.baro_rate ?? a.geom_rate) != null, manufacturer: m?.manufacturer ?? null,
       now: { dist: Math.round(h.dist), bearing: r1(h.bearing), elevation: r1(h.elevation), hidden: hiddenBy(horizon, blocked, p.az, p.el, p.hd) },
       approaching: c ? c.t > 0 : null,
       closest: c && c.t > 0 && c.t < PASS_HORIZON_S
