@@ -1,5 +1,5 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { AccessibilityInfo, Linking, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,8 +25,8 @@ export function Find({ sky, plane, guided, compass, hand, spot, size, onFollow, 
   onAllow: () => void;        // iOS was never asked for true north
   spot: ReturnType<typeof useSpot>; size: { width: number; height: number }; onDone: () => void;
 }) {
-  const { location, config } = useSession(), { feed, hills, now } = useEngine(), { access, where } = useLocation();
-  const { correction, taps, landmarks } = useSettings(), inset = useSafeAreaInsets(), [opaque, setOpaque] = useState(false);
+  const { location, config } = useSession(), { feed, hills, now, sunAlt } = useEngine(), { access, where } = useLocation();
+  const { correction, taps, landmarks } = useSettings(), inset = useSafeAreaInsets();
   const pose = usePose(correction), said = cueOf(plane, { now, feed, hills }), done = spot.state === 'undo';
   const allowed = compass && access.status === 'granted' && guided;
   const { way, shine } = useFind({ sky, pose, said, on: allowed && !hand, taps, lowered: done || !guided });
@@ -54,8 +54,7 @@ export function Find({ sky, plane, guided, compass, hand, spot, size, onFollow, 
   }, [way, words.guiding, done]);
 
   // Daylight washes glass out: solid panels while it is bright.
-  const { sunAlt } = useEngine();
-  useEffect(() => setOpaque(sunAlt > 6), [sunAlt > 6]);
+  const opaque = sunAlt > 6;
   const dim = useAnimatedStyle(() => ({ opacity: shine.value })), place = label(where, config.location).short.split(' · ')[0];
   const opening = said.aim === 'opening' && plane.opening ? `Starts here ${inTime(plane.opening.at - now)}` : null;
   const locked = way.cue === 'locked' && follow === 'phone';

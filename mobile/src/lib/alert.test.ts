@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { sightingOf, spottedIn } from '@core/sightings.js';
 import { createAlerts, linkOf, readPass, type HomePass } from './alert';
 import { chooseHere, chooseHome, newWhere, onFix, type Fix, type Where } from './place';
 
@@ -27,6 +28,9 @@ test('only a find link with a proper id leads anywhere', () => {
   expect(['contrail://find', 'contrail://find?pass=', 'contrail://find?pass=..%2Fconfig', 'contrail://find?pass=a%', `contrail://find?pass=${'a'.repeat(65)}`, 'contrail://find?pass=a/b'].map(linkOf)).toEqual([null, null, null, null, null, null]);
   expect([null, 'contrail://', 'contrail://expo-development-client/?url=x', 'https://find?pass=a', 'contrail://findings?pass=a'].map(linkOf)).toEqual([undefined, undefined, undefined, undefined, undefined]);
   expect([readPass(null), readPass({ hex: 'aa', startAt: 1, bestAt: 2 }), readPass({ hex: 'AA', startAt: 1, bestAt: 2, endAt: 3 })?.hex]).toEqual([null, null, 'aa']);
+  const full = readPass({ ...PASS, registration: 'EC-TST', type: 'A319', airline: 'Iberia', origin: 'MAD', destination: 'ZRH', originCity: 'Madrid', destinationCity: 'Zurich' })!;
+  expect(sightingOf(full, full.bestAt, 's1')).toMatchObject({ registration: 'EC-TST', type: 'A319', airline: 'Iberia', origin: 'MAD', destination: 'ZRH', originCity: 'Madrid', destinationCity: 'Zurich' });
+  expect(spottedIn([sightingOf(full, full.startAt, 's1')], full, full.bestAt)).toMatchObject({ id: 's1' });
 });
 test('verified at home: straight to Find, with nothing changed or asked', async () => {
   const o = world();

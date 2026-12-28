@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { View } from 'react-native';
+import { spottedIn } from '@core/sightings.js';
 import type { Alert } from '../lib/alert';
 import { hhmm } from '../passes/words';
 import { useEngine, useLog, useSession } from '../state/session';
@@ -13,8 +14,8 @@ export function HomeAlert({ alert, onMap, onTimeline }: { alert: Alert; onMap: (
   const { alerts, log } = useSession(), { now } = useEngine(), book = useLog(), { pass, state } = alert, s = pass ? (pass.startAt - now) / 1000 : 0;
   const name = pass?.name ?? null, soon = s > 0 ? `in ${s < 60 ? 'under a minute' : `about ${Math.round(s / 60)} min`}` : 'over home now';
   const back: Act = ['Back to sky', alerts.done], timeline: Act = ['Sky timeline', () => { alerts.done(); onTimeline(); }];
-  // One marked here is found again by its aircraft and the time it passed.
-  const spotted = pass && book.log.find((e) => e.hex === pass.hex && Math.abs(e.at - pass.bestAt) < 60000);
+  // Recognizes a mark from any time during the same encounter.
+  const spotted = pass ? (spottedIn(book.log, pass, pass.bestAt) as { id: string } | null) : null;
   const wait = { title: name ?? 'Over home', lines: ['Checking the sky…'], other: back };
   const view: { title: string; lines: (string | null)[]; other?: Act; main?: Act } | null = {
     checking: { title: 'Over home', lines: [name, 'Checking this pass…'], other: back },

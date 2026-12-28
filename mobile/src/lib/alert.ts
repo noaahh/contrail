@@ -4,7 +4,11 @@ import type { Feed, Plane } from '../passes/cue';
 // A tapped alert or home widget: a pass over home, opened wherever the phone is by now. At home it
 // leads to Find. Anywhere else nothing is pointed at until you say what you want to see, and home's
 // sky is only lent: the place you had comes back.
-export type HomePass = { hex: string; name: string; callsign: string | null; startAt: number; bestAt: number; endAt: number };
+export type HomePass = {
+  hex: string; name: string; callsign: string | null; startAt: number; bestAt: number; endAt: number;
+  registration?: string | null; type?: string | null; airline?: string | null;
+  origin?: string | null; destination?: string | null; originCity?: string | null; destinationCity?: string | null;
+};
 export type Alert = { id: string; pass: HomePass | null; before?: Where } & (
   | { state: 'checking' | 'offline' | 'ended' | 'other' | 'over' } // other: not this server's. over: no such pass any more
   | { state: 'ask' | 'locating' | 'nowhere' | 'absent' | 'lost' }  // absent: not in the sky here. lost: nor over home
@@ -26,7 +30,12 @@ const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v
 export function readPass(v: any): HomePass | null {
   const hex = text(v?.hex, 10)?.toLowerCase();
   if (!hex || ![v.startAt, v.bestAt, v.endAt].every(Number.isFinite)) return null;
-  return { hex, name: text(v.name, 80) ?? text(v.callsign, 10) ?? 'This plane', callsign: text(v.callsign, 10), startAt: v.startAt, bestAt: v.bestAt, endAt: v.endAt };
+  return {
+    hex, name: text(v.name, 80) ?? text(v.callsign, 10) ?? 'This plane', callsign: text(v.callsign, 10),
+    registration: text(v.registration, 16), type: text(v.type, 8), airline: text(v.airline, 80),
+    origin: text(v.origin, 8), destination: text(v.destination, 8), originCity: text(v.originCity, 80), destinationCity: text(v.destinationCity, 80),
+    startAt: v.startAt, bestAt: v.bestAt, endAt: v.endAt,
+  };
 }
 const SAME_MS = 10 * 60000, LOCATE_MS = 6000, ASK_MS = 12000, LOOK_MS = 20000;
 // The very pass, not the aircraft's next flight.
