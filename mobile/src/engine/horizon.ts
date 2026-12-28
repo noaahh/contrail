@@ -32,7 +32,7 @@ export function createHorizons({ store, fetchTile, run, geoid }: {
   type Kept = { id: string; lat: number; lon: number; ground: number; horizon: any };
   const read = (): Kept[] => { try { const v = JSON.parse(store.get(KEY) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
   const tiles = new Map<string, Tile>(); // the latest, so a few steps on nothing is fetched again
-  const idOf = (l: Location, src: any) => [VERSION, l.eyeHeightM, l.alt, src.url, src.maximumLevel].join('|');
+  const idOf = (l: Location, src: any) => [VERSION, l.eyeHeightM, l.alt, src.url, src.maximumLevel, src.datum].join('|');
   const near = (k: Kept, l: Location) => distance(k, l) < NEAR_M;
 
   // Rejects only when it was cancelled.

@@ -3,7 +3,7 @@ import { flatHorizon } from '@core/horizon.js';
 import { createClock } from '../lib/clock';
 import { cueOf } from '../passes/cue';
 import { createEngine, type Scene } from './engine';
-import type { Hills, Horizon } from './horizon';
+import { createHorizons, type Hills, type Horizon } from './horizon';
 
 const config = {
   location: { lat: 46.5, lon: 7.5, alt: 400, eyeHeightM: 10 }, radiusNm: 60, nearHomeNm: 15, airports: [], map: null,
@@ -198,4 +198,21 @@ test('a plane is live while there is news of it, and only then', async () => {
   expect(s.e.live(id)?.hex).toBe('aaa111');
   s.later(16000); s.send([]);
   expect([s.e.live(id), s.e.get().passes.length]).toEqual([null, 0]);
+});
+
+test('a cached horizon is reused for the same datum and rebuilt when the datum changes', async () => {
+  const mem = new Map<string, string>(), loc = { lat: 46.5, lon: 7.5, alt: null, eyeHeightM: 1.7 };
+  const tile = { rgba: new Uint8Array(16).fill(128), size: 2 };
+  let runs = 0;
+  const h = createHorizons({
+    store: { get: (k) => mem.get(k) ?? null, set: (k, v) => { mem.set(k, v); } },
+    fetchTile: async () => tile,
+    run: (async () => ({ ground: 450 + ++runs, horizon: flatHorizon(1.7) as Horizon })) as any,
+    geoid: async () => ({ undulation: () => 50 }),
+  });
+  const src = { url: 'https://t.example/{z}/{x}/{y}.webp', maximumLevel: 12, datum: 'geoid' as const };
+  const a = await h.load(loc, src, new AbortController().signal);
+  const b = await h.load(loc, src, new AbortController().signal);
+  const c = await h.load(loc, { ...src, datum: 'ellipsoid' }, new AbortController().signal);
+  expect([a.ground, b.ground, c.ground, runs]).toEqual([501, 501, 452, 2]);
 });
