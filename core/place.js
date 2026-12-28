@@ -2,12 +2,12 @@
 // somewhere else: its own position or a place picked on the map or typed. Near home the server's
 // feed already covers it and only the geometry moves; further away the server watches that place on
 // its own (server/visits.js) and nothing is recorded there.
+import { finite } from './check.js';
 import { distance, NM } from './geo.js';
 import { AT_HOME_M } from './seen-place.js';
 
 // The distance within which home's feed serves a place (server/config.js sends it).
 const nearHomeM = (config) => (config.nearHomeNm ?? config.radiusNm / 4) * NM;
-export const finite = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 
 // config: GET /api/config. place: { lat, lon } or null for home. eyeHeightM: this device's, or null
 // for config's. Returns the config to draw from, with `where`: { atHome, away, dist (m from home) }

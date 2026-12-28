@@ -18,7 +18,7 @@ const REQUEST_MS = 10000;
 const HOSTS = [/^fcm\.googleapis\.com$/, /^([a-z0-9-]+\.)*push\.services\.mozilla\.com$/, /^([a-z0-9-]+\.)*push\.apple\.com$/, /^([a-z0-9-]+\.)*notify\.windows\.com$/];
 export const isPushService = (url) => url.protocol === 'https:' && !url.port && HOSTS.some((re) => re.test(url.hostname));
 
-const bad = (message) => Object.assign(new Error(message), { status: 400 });
+export const bad = (message) => Object.assign(new Error(message), { status: 400 });
 function bytes(v, length, what) {
   const b = typeof v === 'string' && /^[\w-]{1,100}={0,2}$/.test(v) ? Buffer.from(v, 'base64url') : null;
   if (b?.length !== length) throw bad(`${what} is not valid`);

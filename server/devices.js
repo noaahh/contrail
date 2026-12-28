@@ -1,9 +1,10 @@
 // The phones that want alerts: their push tokens or web push subscription, their preferences, and what was sent to them.
 // Everything a phone sends is checked here. Tokens and subscriptions go in and never come out through the API, a
 // log line or an error message.
+import { isObj } from '../core/check.js';
 import { MIN_ELEVS } from '../core/choices.js';
 import { DAY_MS } from '../core/time.js';
-import { parseSubscription } from './web-push.js';
+import { bad, parseSubscription } from './web-push.js';
 
 
 // What a new device starts with, what is allowed, and what a settings screen offers: GET /api/config
@@ -20,8 +21,6 @@ export const ALERT_RANGES = { minElev: [0, 90], leadS: [60, 900], maxPerHour: [1
 export const ALERT_CHOICES = { minElev: MIN_ELEVS, leadS: [60, 120, 180, 240, 300, 600], maxPerHour: [1, 2, 3, 4, 6] };
 const KEYS = ['deviceToken', 'pushToStartToken', 'environment', 'webPush', 'alerts'];
 
-const bad = (message) => Object.assign(new Error(message), { status: 400 });
-const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 // Apple does not promise a length; today they run from 64 to about 200 hex digits.
 const TOKEN = /^(?:[0-9a-f]{2}){32,256}$/i, ID = /^[\w-]{8,64}$/, HHMM = /^([01]\d|2[0-3]):[0-5]\d$/, TYPE = /^[A-Z0-9]{2,4}$/;
 

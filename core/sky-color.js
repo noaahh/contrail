@@ -2,8 +2,9 @@
 // model, not physics. Keyframes by sun altitude follow the overlay's phases (theme.js): day above
 // 6°, golden hour down to -4°, dusk down to -12°, night below. Between keyframes colours blend, so
 // the sky changes smoothly through the evening. Colours are sRGB 0..1.
+import { hex } from './theme.js';
 const RAD = Math.PI / 180;
-const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+const rgb = (h) => hex(h).map((v) => v / 255);
 
 // [sunAlt, zenith, horizon, glow, glow strength, ground (near hills), haze (far hills)]
 const KEYS = [
@@ -17,10 +18,10 @@ const KEYS = [
   [-8, '#0f1a36', '#3a3a62', '#b8624a', 0.45, '#0d1120', '#262945'],
   [-12, '#0a1128', '#1b1f3c', '#5a3446', 0.18, '#080b16', '#151a30'],
   [-18, '#060a14', '#121829', '#1a1420', 0.04, '#04060b', '#0c111f'],
-].map(([alt, ...c]) => ({ alt, zenith: hex(c[0]), horizon: hex(c[1]), glow: hex(c[2]), glowK: c[3], ground: hex(c[4]), haze: hex(c[5]) }));
+].map(([alt, ...c]) => ({ alt, zenith: rgb(c[0]), horizon: rgb(c[1]), glow: rgb(c[2]), glowK: c[3], ground: rgb(c[4]), haze: rgb(c[5]) }));
 
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const smooth = (t) => t * t * (3 - 2 * t);
+export const smooth = (t) => t * t * (3 - 2 * t);
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 export const sunColor = (sunAlt) => mix([1, 0.62, 0.36], [1, 0.97, 0.9], clamp01((sunAlt + 1) / 12));
 

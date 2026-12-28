@@ -1,7 +1,7 @@
 // The one channel between the drawn sky (scene.js) and the React overlay. The scene pushes
 // snapshots in and fills `actions`; React reads slices with useSyncExternalStore. Kept apart
 // from scene.js so the UI can render before the scene has started.
-import { finite } from '../core/place.js';
+import { finite, isObj } from '../core/check.js';
 
 const SETTINGS_KEY = 'plane-gazing:settings';
 const DEFAULTS = {
@@ -15,7 +15,6 @@ const DEFAULTS = {
   place: null,      // where this device stands, place.js: null (home) or { kind: 'device' | 'picked', lat, lon }
   eyeHeightM: null, // m above the ground here; null: config.json's
 };
-const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 const cleanPlace = (p) => {
   if (!isObj(p) || (p.kind !== 'device' && p.kind !== 'picked')) return null;
   if (!finite(p.lat, -90, 90) || !finite(p.lon, -180, 180)) return null;

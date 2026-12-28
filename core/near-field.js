@@ -2,6 +2,7 @@
 // a few soft roofs in front of it, made up from the sector's own numbers so it is the same on
 // every visit and claims nothing about the real houses or trees there. Pure: angles in degrees.
 // The scene projects and fills it (sky-draw.js drawBlocked). blocked: [fromDeg, toDeg, belowDeg].
+import { smooth } from './sky-color.js';
 
 // mulberry32, seeded from the sector, so the same sector always grows the same trees
 function rng(seed) {
@@ -18,7 +19,6 @@ const seedOf = (from, to, below) => Math.round(from * 1000) * 73856093 ^ Math.ro
 
 export const STEP = 0.4;     // deg between points of the tree line
 export const SHOULDER = 4; // deg over which the tree line rounds down at each end of the sector
-const smooth = (t) => t * t * (3 - 2 * t);
 
 // { trees: [[az, el], ...] the top of the tree line from `from` to `to` (az may run past 360),
 //   roofs: [[[az, el], ...], ...] one outline per house, from its foot on the horizon around its

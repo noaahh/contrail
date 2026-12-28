@@ -5,6 +5,7 @@
 // The browser gets the part it needs from GET /api/config (publicConfig).
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { isObj } from '../core/check.js';
 import { readApnsKey } from './apns.js';
 import { ALERT_CHOICES, ALERT_RANGES, alertDefaults } from './devices.js';
 
@@ -69,7 +70,6 @@ const AIRPORT_TYPES = ['large_airport', 'medium_airport', 'small_airport'];
 
 export class ConfigError extends Error {}
 
-const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const httpUrl = (v) => typeof v === 'string' && /^https?:\/\/\S+$/.test(v);
 

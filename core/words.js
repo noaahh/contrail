@@ -103,7 +103,7 @@ export function nextSentence(p) {
 export const passWhere = (p) => `${cap(direction(p.bearing))}, ${height(p.elevation, true)}`;
 
 // The data behind the words, in one line: "FL114 · 293 kt · climbing 2,400 fpm · track 235°"
-const number = new Intl.NumberFormat('en');
+export const number = new Intl.NumberFormat('en');
 export function dataLine(s) {
   const vs = Math.round((s.vs ?? 0) / 100) * 100;
   return [

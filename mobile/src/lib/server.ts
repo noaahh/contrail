@@ -1,4 +1,5 @@
 import { createApi } from '@core/api.js';
+import { finite } from '@core/check.js';
 
 // What someone types as their server, as the origin to talk to. null: not an HTTPS address.
 // A name alone, with or without a port, is taken as HTTPS; another scheme never is.
@@ -24,20 +25,19 @@ export type Config = {
   timeZone: string | null; // home's
   map: any;
 };
-const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 
 // GET /api/config, checked: this address may belong to something else entirely.
 export function readConfig(v: any): Config | null {
   const l = v?.location;
-  if (!num(l?.lat, -90, 90) || !num(l?.lon, -180, 180) || !num(v.radiusNm, 1, 500)) return null;
+  if (!finite(l?.lat, -90, 90) || !finite(l?.lon, -180, 180) || !finite(v.radiusNm, 1, 500)) return null;
   const e = v.elevation;
   const blocked = Array.isArray(v.blocked) ? v.blocked : [];
-  if (!blocked.every((b: unknown) => Array.isArray(b) && b.length === 3 && b.every((x) => num(x, 0, 360)))) return null;
+  if (!blocked.every((b: unknown) => Array.isArray(b) && b.length === 3 && b.every((x) => finite(x, 0, 360)))) return null;
   return {
-    location: { lat: l.lat, lon: l.lon, alt: num(l.alt, -500, 9000) ? l.alt : null, eyeHeightM: num(l.eyeHeightM, 0, 1000) ? l.eyeHeightM : 1.7 },
+    location: { lat: l.lat, lon: l.lon, alt: finite(l.alt, -500, 9000) ? l.alt : null, eyeHeightM: finite(l.eyeHeightM, 0, 1000) ? l.eyeHeightM : 1.7 },
     radiusNm: v.radiusNm, blocked,
-    elevation: typeof e?.url === 'string' && num(e.maximumLevel, 1, 20) ? { url: e.url, maximumLevel: e.maximumLevel, datum: e.datum } : null,
-    nearHomeNm: num(v.nearHomeNm, 0, 500) ? v.nearHomeNm : undefined,
+    elevation: typeof e?.url === 'string' && finite(e.maximumLevel, 1, 20) ? { url: e.url, maximumLevel: e.maximumLevel, datum: e.datum } : null,
+    nearHomeNm: finite(v.nearHomeNm, 0, 500) ? v.nearHomeNm : undefined,
     timeZone: typeof v.timeZone === 'string' ? v.timeZone : null, airports: Array.isArray(v.airports) ? v.airports : [], map: v.map ?? null,
   };
 }

@@ -19,8 +19,10 @@ export const PALETTES = {
   golden: { card: [38, 25, 22, 0.84], panel: [34, 22, 20, 0.95], sheet: [36, 24, 22, 1], ink: '#fbf6f1', soft: '#e6d5c6', page: '#2a1c1a' },
   day: { card: [16, 30, 52, 0.84], panel: [14, 28, 48, 0.95], sheet: [16, 30, 51, 1], ink: '#f5f8fc', soft: '#d3dcea', page: '#1c3150' },
 };
+// '#rrggbb' or [r, g, b] to [r, g, b], 0 to 255.
+export const hex = (c) => (Array.isArray(c) ? c : [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
 export const AMBER = '#ffc46b';
-export const AMBER_RGB = [1, 3, 5].map((i) => parseInt(AMBER.slice(i, i + 2), 16) / 255); // 0 to 1, for Skia
+export const AMBER_RGB = hex(AMBER).map((v) => v / 255); // 0 to 1, for Skia
 export const MAP_GROUND = { day: '#dfe3ea', golden: '#d9dbe0', dusk: '#1d2433', night: '#141a26' };
 
 const rgba = ([r, g, b, a]) => `rgb(${r} ${g} ${b} / ${a})`;
@@ -31,7 +33,6 @@ export function themeVars(phase) {
 }
 
 // WCAG contrast. Colours: '#rrggbb' or [r, g, b].
-const hex = (c) => (Array.isArray(c) ? c : [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
 const lum = (c) => {
   const [r, g, b] = hex(c).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;

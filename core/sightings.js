@@ -1,6 +1,7 @@
 // Sightings: each time you looked up and marked a plane as spotted. One aircraft (its transponder
 // hex) can have many. Shared by the server (server/store.js), which keeps them, and the browser
 // (ui/hooks.js useLog), which shows them at once and sends them when it can.
+import { isObj } from './check.js';
 import { cleanPlace } from './seen-place.js';
 
 // Two marks of one plane this close together, on the same flight, are one encounter.
@@ -46,7 +47,6 @@ export function sightingOf(f, at = Date.now(), id = newId()) {
 // The sighting of f's current encounter in log (newest first), or null.
 export const spottedIn = (log, f, now = Date.now()) => log.find((e) => sameEncounter(e, { hex: f.hex, callsign: callsignOf(f), at: now })) ?? null;
 
-const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 export const validSighting = (e) => isObj(e) && typeof e.id === 'string' && e.id.length > 0 && typeof e.hex === 'string' && e.hex.length > 0 && typeof e.at === 'number' && Number.isFinite(e.at);
 export const validStoredOp = (o) => isObj(o) && (
   ((o.op === 'unmark' || o.op === 'unplace') && typeof o.id === 'string' && o.id.length > 0)
