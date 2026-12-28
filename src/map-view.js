@@ -5,7 +5,7 @@
 // tiles or WebGL fail, the map is that overlay on a plain background with a note.
 // Loaded the first time the map is opened, MapLibre after that, so the sky does not pay for it.
 import { along } from '../core/geo.js';
-import { fromScreen, metresPerPx, rings, ringLabel, toScreen, zoomAbout, zoomFor } from './mercator.js';
+import { fromScreen, metresPerPx, rings, ringLabel, toScreen, zoomAbout, zoomFor } from '../core/mercator.js';
 import { AMBER, INK, SMALL_FONT, drawLabel } from './sky-draw.js';
 import { store } from './store.js';
 

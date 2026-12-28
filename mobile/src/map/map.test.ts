@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
-import * as web from '../../../src/mercator.js';
+import * as web from '@core/mercator.js';
 import type { MapPlane } from '../engine/engine';
 import { creditsIn, readBasemap } from './basemap';
 import { featuresOf, layersFor, SOURCES, unchanged } from './layers';
