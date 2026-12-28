@@ -72,6 +72,7 @@ test('a chosen place holds until you ask for the phone again', () => {
   expect(p.place.kind).toBe('picked'); expect(pointing(p, home)).toBe('no');
   expect(chooseHere(p, home, 1000, true).place).toMatchObject({ kind: 'home', why: 'fix' });
   expect(label(feed(start(), [fix(2400, 0)]), home).text).toBe('Here · 2.4 km from home');
+  expect(label(feed(start(), [fix(960, 0)]), home).text).toBe('Here · 1.0 km from home');
 });
 test('a sighting keeps where you were only when that is known', () => {
   expect(seenPlace(feed(start(), [fix(20, 0)]), home, 9000)).toEqual({ kind: 'home' });

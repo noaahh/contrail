@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { PALETTES } from '@core/theme.js';
+import { AMBER, PALETTES } from '@core/theme.js';
 import type { Phase } from '../engine/heavens';
 
 // The hour's colours, from the same table as the web app (core/theme.js).
@@ -11,6 +11,7 @@ const make = (phase: Phase): Theme => {
   return { phase, glass: rgba(p.card), panel: rgba(p.panel), sheet: rgba(p.sheet), ink: p.ink, soft: p.soft, page: p.page, line: fade(p.ink, 0.16), fill: fade(p.ink, 0.09) };
 };
 export const THEMES: Record<Phase, Theme> = { day: make('day'), golden: make('golden'), dusk: make('dusk'), night: make('night') };
-export const AMBER = '#FFC46B', ON_AMBER = '#1B2233';
+export { AMBER };
+export const ON_AMBER = '#1B2233';
 export const ThemeContext = createContext<Theme>(THEMES.night);
 export const useTheme = () => useContext(ThemeContext);

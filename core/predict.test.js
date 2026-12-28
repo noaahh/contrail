@@ -24,12 +24,13 @@ test('plane flying away has negative time', () => {
   assert.ok(closestApproach(home, north(home.lat + 0.05, home.lon)).t < 0);
 });
 
-test('route progress: endpoints and a quarter of the way', () => {
+test('route progress: endpoints, a quarter of the way, and antipodal points', () => {
   const zrh = { lat: 47.46, lon: 8.55 }, lhr = { lat: 51.47, lon: -0.45 };
   assert.equal(routeProgress(zrh, lhr, zrh), 0);
   assert.equal(routeProgress(zrh, lhr, lhr), 1);
   const q = { lat: zrh.lat + (lhr.lat - zrh.lat) / 4, lon: zrh.lon + (lhr.lon - zrh.lon) / 4 };
   assert.ok(Math.abs(routeProgress(zrh, lhr, q) - 0.25) < 0.02);
+  assert.ok(Number.isFinite(routeProgress({ lat: 0, lon: 0 }, { lat: 0, lon: 180 }, { lat: 0, lon: 180 })));
 });
 
 test('descent is extrapolated for 2 minutes at most', () => {

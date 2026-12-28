@@ -6,9 +6,11 @@ import { dirOf, project, unproject, azOf, pxPerDeg } from '../core/projection.js
 import { bandAt, NONE } from '../core/horizon.js';
 import { css, mix, skyColor } from '../core/sky-color.js';
 import { nearField } from '../core/near-field.js';
+import { AMBER } from '../core/theme.js';
 
 const RAD = Math.PI / 180;
-export const AMBER = '#ffc46b', INK = '#f3f5f9', CARD = 'rgba(10, 14, 24, 0.8)';
+export { AMBER };
+export const INK = '#f3f5f9', CARD = 'rgba(10, 14, 24, 0.8)';
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const tmp = {};
 
@@ -200,7 +202,7 @@ export function drawAirportMark(ctx, cam, { az, el, name }, taken = []) {
 
 // --- planes -------------------------------------------------------------------------------------
 
-const BODY = new Path2D('M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z');
+export const BODY = new Path2D('M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z');
 const glow = (r, g, b, size = 24, core = 0.3) => {
   const c = document.createElement('canvas');
   c.width = c.height = size * 2;

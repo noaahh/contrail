@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, StyleSheet, TextInput, useWindowDimensions, View 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { phaseOf } from '@core/theme.js';
 import { parseCoords, standing } from '@core/place.js';
+import { km } from '@core/words.js';
 import { useEngine, useSession } from '../state/session';
 import type { Phase } from '../engine/heavens';
 import type { Point } from '../lib/place';
@@ -20,7 +21,7 @@ export function Picker({ start, onCancel, onPick }: { start: Point; onCancel: ()
   const [tall, setTall] = useState(300 + inset.bottom), [text, setText] = useState(''), [bad, setBad] = useState(false), frame = { width: size.width, height: size.height, top: inset.top + 8, bottom: tall };
   const first = useRef<MapView>({ lat: start.lat, lon: start.lon, zoom: zoomFor(4000, size.width / 2, start.lat) }).current, [view, setView] = useState(first);
   const phase = phaseOf(sunAlt) as Phase, dark = phase === 'dusk' || phase === 'night', { dist, away, atHome } = (standing(config, view, null) as any).where;
-  const far = atHome ? 'At home' : `${dist < 1000 ? `${Math.round(dist / 100) * 100} m` : dist < 10000 ? `${(dist / 1000).toFixed(1)} km` : `${Math.round(dist / 1000)} km`} from home`;
+  const far = atHome ? 'At home' : `${km(dist)} from home`;
   function go() { const p = parseCoords(text) as Point | null; setBad(!p); if (p) map.current?.fly({ ...p, zoom: view.zoom }); }
   const home = { lat: config.location.lat, lon: config.location.lon };
   return (

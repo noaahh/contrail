@@ -6,12 +6,11 @@
 // Loaded the first time the map is opened, MapLibre after that, so the sky does not pay for it.
 import { along } from '../core/geo.js';
 import { fromScreen, metresPerPx, rings, ringLabel, toScreen, zoomAbout, zoomFor } from '../core/mercator.js';
-import { AMBER, INK, SMALL_FONT, drawLabel } from './sky-draw.js';
+import { MAP_GROUND } from '../core/theme.js';
+import { AMBER, BODY as PLANE, INK, SMALL_FONT, drawLabel } from './sky-draw.js';
 import { store } from './store.js';
 
 const RAD = Math.PI / 180, NM = 1852;
-const PLANE = new Path2D('M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z');
-const BG = { day: '#dfe3ea', golden: '#d9dbe0', dusk: '#1d2433', night: '#141a26' };
 
 // ctx: { container, canvas, home, radiusNm, phone, still, planes, live, size, redraw, get, onSelect }
 export function createMapView(c) {
@@ -135,7 +134,7 @@ export function createMapView(c) {
     const v = view();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    if (basemap !== 'ok') { ctx.fillStyle = BG[phase] ?? BG.night; ctx.fillRect(0, 0, W, H); }
+    if (basemap !== 'ok') { ctx.fillStyle = MAP_GROUND[phase] ?? MAP_GROUND.night; ctx.fillRect(0, 0, W, H); }
     if (seen) return drawSeen(v);
     const soft = dark ? 'rgba(243,245,249,0.4)' : 'rgba(27,34,48,0.4)';
 

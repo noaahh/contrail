@@ -1,4 +1,5 @@
 import { bearing, distance } from './geo.js';
+import { inSector } from './horizon.js';
 
 const R = 6371000, RAD = Math.PI / 180;
 
@@ -30,19 +31,13 @@ export function closestApproach(home, p) {
 // elevation), not behind the hills either.
 export function visible(bearing, elevation, minElev = 0, blocked = [], hidden = null) {
   if (elevation < minElev || hidden?.(bearing, elevation)) return false;
-  return !blocked.some(([from, to, below]) => elevation < below
-    && (from <= to ? bearing >= from && bearing <= to : bearing >= from || bearing <= to));
+  return !blocked.some(([from, to, below]) => elevation < below && inSector(bearing, from, to));
 }
 
 // Share of the origin -> destination leg flown, as distance flown over distance flown + left.
 // Points are { lat, lon }; a plane off the great circle still lands between 0 and 1.
 export function routeProgress(from, to, p) {
-  const d = (a, b) => {
-    const h = Math.sin((b.lat - a.lat) * RAD / 2) ** 2
-      + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin((b.lon - a.lon) * RAD / 2) ** 2;
-    return Math.asin(Math.sqrt(h));
-  };
-  const done = d(from, p), left = d(p, to);
+  const done = distance(from, p), left = distance(p, to);
   return done + left ? done / (done + left) : 0;
 }
 

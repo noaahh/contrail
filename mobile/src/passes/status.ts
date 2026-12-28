@@ -1,7 +1,7 @@
 import { knownAway, lostFix, type Point, type Where } from '../lib/place';
 import { strip, type Feed, type Hills, type Plane } from './cue';
 import { hhmm, moving } from './words';
-import { direction } from '@core/words.js';
+import { direction, km } from '@core/words.js';
 import { wrap180 } from '@core/view.js';
 
 // The one status strip under the bearing, from the feed (cue.ts strip) and from where you stand,
@@ -37,9 +37,8 @@ export function ahead(p: Plane, heading: number): string {
 
 // How far from home, and whose planes these are: the line under "Where you stand".
 export function standLine(w: Where, home: Point, dist: number, away: boolean): string {
-  const far = dist < 1000 ? `${Math.max(100, Math.round(dist / 100) * 100)} m` : dist < 10000 ? `${(dist / 1000).toFixed(1)} km` : `${Math.round(dist / 1000)} km`;
   if (w.place.kind === 'finding') return 'Finding you…';
   if (w.place.kind === 'home') return w.mode === 'auto' && w.place.why === 'fix' ? 'At home · following your location' : knownAway(w, home) ? 'Home · while you are somewhere else' : 'Your sky from home';
-  return `${far} from home · ${away ? 'watching here while you look' : 'using home’s aircraft feed'}`;
+  return `${km(dist)} from home · ${away ? 'watching here while you look' : 'using home’s aircraft feed'}`;
 }
 export const bearingWords = (b: number) => { const s: string = direction(b); return s[0].toUpperCase() + s.slice(1); };

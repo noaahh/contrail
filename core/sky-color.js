@@ -22,6 +22,7 @@ const KEYS = [
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const smooth = (t) => t * t * (3 - 2 * t);
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
+export const sunColor = (sunAlt) => mix([1, 0.62, 0.36], [1, 0.97, 0.9], clamp01((sunAlt + 1) / 12));
 
 // The palette for a sun altitude (deg).
 export function palette(sunAlt) {

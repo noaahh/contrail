@@ -1,6 +1,6 @@
 import { apply, limitingMagnitude, moonPosition, refract, starMatrix } from '@core/astro.js';
 import { azOf, dirOf, elOf } from '@core/projection.js';
-import { mix, prepare, skyTexture } from '@core/sky-color.js';
+import { mix, prepare, skyTexture, sunColor } from '@core/sky-color.js';
 import { sunPosition } from '@core/sun.js';
 import { phaseOf } from '@core/theme.js';
 
@@ -50,7 +50,7 @@ export function heavens(t: number, lat: number, lon: number, cat: Catalogue | nu
     at: t, sunAlt: s.altitude, phase,
     texture: skyTexture(sky) as Uint8Array,
     sun: dirOf(s.azimuth, refract(s.altitude)) as number[],
-    sunColor: mix([1, 0.62, 0.36], [1, 0.97, 0.9], clamp((s.altitude + 1) / 12)) as number[],
+    sunColor: sunColor(s.altitude) as number[],
     sunOn: refract(s.altitude) > -1.7 ? 1 : 0,
     moon: dirOf(m.azimuth, refract(m.altitude)) as number[], moonRadius: (m.radius * Math.PI) / 180, lit: m.lit, dark: clamp((-s.altitude - 1) / 9),
     ground: sky.pal.ground, trail: mix([1, 1, 1], sky.pal.glow, warm) as number[],

@@ -1,5 +1,6 @@
 import { distance } from '@core/geo.js';
 import { cleanPlace } from '@core/seen-place.js';
+import { km } from '@core/words.js';
 
 // Where you are looking from. Home is the server's own station, with its exact point, height and
 // blocked sectors; anywhere else is a point. By itself the app takes home on the balcony and the
@@ -98,7 +99,6 @@ export const showHere = (w: Where): Where => (w.offer && w.fix ? { ...w, offer: 
 
 // --- what follows from it ----------------------------------------------------------------------
 export const pointOf = (p: Resolved): Point | null => (p.kind === 'here' || p.kind === 'picked' ? p.point : null);
-const km = (m: number) => (m < 1000 ? `${Math.round(m / 100) * 100 || 100} m` : m < 10000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 1000)} km`);
 export function label(w: Where, home: Point): { text: string; short: string; icon: 'home' | 'here' | 'picked' | 'finding' } {
   const p = w.place;
   if (p.kind === 'finding') return { text: 'Finding you…', short: 'Finding you…', icon: 'finding' };

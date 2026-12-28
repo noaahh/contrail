@@ -20,6 +20,7 @@ export const PALETTES = {
   day: { card: [16, 30, 52, 0.84], panel: [14, 28, 48, 0.95], sheet: [16, 30, 51, 1], ink: '#f5f8fc', soft: '#d3dcea', page: '#1c3150' },
 };
 export const AMBER = '#ffc46b';
+export const MAP_GROUND = { day: '#dfe3ea', golden: '#d9dbe0', dusk: '#1d2433', night: '#141a26' };
 
 const rgba = ([r, g, b, a]) => `rgb(${r} ${g} ${b} / ${a})`;
 // CSS custom properties for a phase (index.css has the night ones for the first paint).

@@ -30,5 +30,6 @@ test('ahead, and the line in the place sheet', () => {
   expect(ahead(p(100), 10)).toBe('To your right · moving left');
   expect(ahead(p(180), 10)).toBe('Behind you · moving left');
   expect(standLine(onFix(start, fix(45.02), home, T), home, 2400, false)).toBe('2.4 km from home · using home’s aircraft feed');
+  expect(standLine(onFix(start, fix(45.01), home, T), home, 960, false)).toBe('1.0 km from home · using home’s aircraft feed');
   expect(standLine(onFix(start, fix(45), home, T), home, 0, false)).toBe('At home · following your location');
 });

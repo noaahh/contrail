@@ -17,7 +17,7 @@ import { azOf, createCamera, dirOf, elOf, onScreen, project, pxPerDeg, unproject
 import { hiddenBy, refractionLift, skylineAt } from '../core/horizon.js';
 import { loadHorizon } from './horizon-load.js';
 import { limitingMagnitude, moonPosition, parseStars, refract, starMatrix } from '../core/astro.js';
-import { mix, prepare, skyColor, skyTexture, css } from '../core/sky-color.js';
+import { mix, prepare, skyColor, skyTexture, sunColor, css } from '../core/sky-color.js';
 import { createSkyGL } from './sky-gl.js';
 import * as draw from './sky-draw.js';
 
@@ -128,7 +128,6 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
       return true;
     }
     updateSky(true);
-    const sunColor = () => { const k = Math.min(1, Math.max(0, (sunAlt + 1) / 12)); return mix([1, 0.62, 0.36], [1, 0.97, 0.9], k); };
 
     // --- the view: where you look ---------------------------------------------------------
     // You stand and look around: drag turns your head (grab the sky), scroll or pinch zooms the
@@ -397,7 +396,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
       const glKey = `${camKey} ${skyVersion}`;
       if (gl && glKey !== lastGlKey) {
         lastGlKey = glKey;
-        gl.draw(cam, glDpr, { sun: sunDir, sunR: 0.27 * RAD, sunColor: sunColor(), sunOn: sunDir[2] > -0.03 ? 1 : 0, starMatrix: stars, lim, starAlpha: lim > 0 ? 1 : 0 });
+        gl.draw(cam, glDpr, { sun: sunDir, sunR: 0.27 * RAD, sunColor: sunColor(sunAlt), sunOn: sunDir[2] > -0.03 ? 1 : 0, starMatrix: stars, lim, starAlpha: lim > 0 ? 1 : 0 });
       }
       drawStatic(cam, `${glKey} ${tracker.horizonVersion} ${apKey} ${JSON.stringify(store.get().discRect)}`);
 

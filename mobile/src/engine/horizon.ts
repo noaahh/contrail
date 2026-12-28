@@ -1,4 +1,5 @@
 import { tileUrl } from '@core/elevation.js';
+import { distance } from '@core/geo.js';
 import { horizonFrom, horizonTiles } from '@core/horizon-build.js';
 import { decodeHorizon, encodeHorizon, flatHorizon, NONE } from '@core/horizon.js';
 import { nearField } from '@core/near-field.js';
@@ -32,7 +33,7 @@ export function createHorizons({ store, fetchTile, run, geoid }: {
   const read = (): Kept[] => { try { const v = JSON.parse(store.get(KEY) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
   const tiles = new Map<string, Tile>(); // the latest, so a few steps on nothing is fetched again
   const idOf = (l: Location, src: any) => [VERSION, l.eyeHeightM, l.alt, src.url, src.maximumLevel].join('|');
-  const near = (k: Kept, l: Location) => Math.hypot((k.lat - l.lat) * 111195, (k.lon - l.lon) * 111195 * Math.cos((l.lat * Math.PI) / 180)) < NEAR_M;
+  const near = (k: Kept, l: Location) => distance(k, l) < NEAR_M;
 
   // Rejects only when it was cancelled.
   async function load(location: Location, source: Config['elevation'], signal: AbortSignal): Promise<Hills> {
