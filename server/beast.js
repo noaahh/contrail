@@ -1,4 +1,4 @@
-// Mode-S Beast binary stream parser and on-demand TCP client (docs/station.md level 1).
+// Mode-S Beast binary stream parser and on-demand TCP client.
 // Format: 0x1a, type ('1' Mode-AC 2B, '2' Mode-S short 7B, '3' Mode-S long 14B),
 // 6-byte 12 MHz big-endian timestamp, 1-byte signal level, payload. Every 0x1a after type is doubled.
 

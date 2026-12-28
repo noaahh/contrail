@@ -12,7 +12,7 @@ const MAX_SEEN_S = 60; // older positions are no use for a live view
 // A fake receiver (bench/receiver.js) says so in its answers. It is only taken for a source that says it as well,
 // so made-up planes never end up in a real history by a wrong address.
 export function honest(json, def) {
-  if (json?.simulated && !def.simulated) throw new Error('this is a simulated receiver, see SIMULATE in the README');
+  if (json?.simulated && !def.simulated) throw new Error('this is a simulated receiver, see SIMULATE in docs/receiver.md');
   return json;
 }
 
@@ -38,10 +38,8 @@ export function normalize(json, src) {
 }
 
 // How a receiver hears each aircraft, also those that send no position and so are missing above:
-// { hex, callsign, level (dBFS, always negative), messages (from this aircraft so far), heardAt and
-// posAt (epoch ms of the last message and the last position, posAt null without one), via (readsb's
-// `type`: 'adsb_icao' sent by the aircraft itself, 'mlat' worked out by others, ...) }. What the
-// receiver does not say is null. For your own receiver only: a public API's numbers are of
+// { hex, callsign, level (dBFS, always negative), heardAt and posAt (epoch ms of the last message
+// and the last position, posAt null without one) }. What the receiver does not say is null. For your own receiver only: a public API's numbers are of
 // somebody else's antenna.
 export function reception(json) {
   const { list, at } = listOf(json), num = (v) => (Number.isFinite(v) ? v : null), out = [];
@@ -50,8 +48,8 @@ export function reception(json) {
     const placed = Number.isFinite(a.lat) && Number.isFinite(a.lon) && (a.seen_pos ?? 0) < MAX_SEEN_S;
     out.push({
       hex: a.hex.toLowerCase(), callsign: (typeof a.flight === 'string' && a.flight.trim()) || null,
-      level: num(a.rssi), messages: num(a.messages), heardAt: at - (a.seen ?? 0) * 1000,
-      posAt: placed ? at - (a.seen_pos ?? 0) * 1000 : null, via: typeof a.type === 'string' ? a.type : null,
+      level: num(a.rssi), heardAt: at - (a.seen ?? 0) * 1000,
+      posAt: placed ? at - (a.seen_pos ?? 0) * 1000 : null,
     });
   }
   return out;

@@ -1,9 +1,9 @@
-// What the Station pages look back on (docs/station.md): how each source did, a minute at a time, and
+// What the Station pages look back on: how each source did, a minute at a time, and
 // where in the sky your own receivers heard planes, a day at a time. In a database of its own,
 // station.sqlite: it grows quickly and could be lost, unlike the passes and the logbook.
 import { createFrame } from '../core/geo.js';
 import { addTo, HEARD, squareAt } from '../core/heat.js';
-import { hiddenBy, skylineRound } from '../core/horizon.js';
+import { skylineRound } from '../core/horizon.js';
 import { MINUTE } from '../core/health.js';
 import { cellOf, levelCell, LOOK_MS, sightOf } from '../core/reception.js';
 import { DAY_MS, dayOf } from '../core/time.js';
@@ -30,8 +30,8 @@ const TICK_MS = 5000;
 const GROUND_MS = 5 * MINUTE; // a day of the ground is written as a whole, so not at every look
 const MEANS = ['planes', 'heard', 'noise', 'cpu', 'msgRate'];
 
-// dir: the data directory, null for memory (tests). horizon: createHomeHorizon(); compare(now): feed.compare.
-export function createStation({ dir, simulated = false, config, sources, horizon, compare, now: clock = Date.now }) {
+// dir: the data directory, null for memory (tests). horizon: createHomeHorizon(); planes(now): feed.bySource.
+export function createStation({ dir, simulated = false, config, sources, horizon, planes, now: clock = Date.now }) {
   const db = openDb(dir, { simulated, file: 'station.sqlite', migrations: MIGRATIONS });
   const { lat, lon, alt, eyeHeightM } = config.location, own = sources.filter((s) => s.own && s.can?.reception), others = sources.filter((s) => !s.own);
   const heat = createHeat(db, HEARD);
@@ -43,13 +43,11 @@ export function createStation({ dir, simulated = false, config, sources, horizon
     horizon.use((h) => { hills = h.horizon; frame = createFrame(lat, lon, h.ground + eyeHeightM); });
   }
 
-  // Where a plane is in the sky from home, and what stands in front of it; null without a height.
-  function sight(record, now) {
+  // Where a plane is in the sky from home; null without a height.
+  function sight(record) {
     stand();
     const f = record && toFix(record, horizon.geoid());
-    if (!f) return null;
-    const s = sightOf(frame, f);
-    return { ...s, hidden: hiddenBy(hills, config.blocked, s.az, s.el, s.dist), age: now - record.pos_at };
+    return f && sightOf(frame, f);
   }
 
   // --- a minute at a time ---
@@ -99,8 +97,8 @@ export function createStation({ dir, simulated = false, config, sources, horizon
   function look(now) {
     const day = dayOf(now), cells = new Map(), levels = new Map();
     const add = (map, key, n) => { const v = map.get(key); if (v) n.forEach((x, i) => { v[i] += x; }); else map.set(key, n); };
-    for (const p of compare(now)) {
-      const s = p.at && now - p.at.pos_at < FRESH_MS && sight(p.at, now);
+    for (const p of planes(now)) {
+      const s = p.at && now - p.at.pos_at < FRESH_MS && sight(p.at);
       if (!s) continue;
       const c = cellOf(s), known = others.some((o) => now - (p.by[o.id]?.posAt ?? 0) < FRESH_MS);
       for (const o of own) {

@@ -1,5 +1,5 @@
-// The real screens in a browser the size of an iPhone, against test/serve.ts, for comparing with
-// docs/mobile/mockups.html. The browser build is only this: a way to look.
+// The real screens in a browser the size of an iPhone, against test/serve.ts.
+// The browser build is only this: a way to look.
 //   npx expo export -p web && CHROME=/path/to/chrome-headless-shell bun test/shots.ts OUT [name ...]
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

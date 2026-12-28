@@ -99,7 +99,7 @@ export function validateConfig(raw, where = 'config', warnings = []) {
     const keep = raw.elevation === undefined && isObj(t) && t.type === 'terrarium';
     if (keep) c.elevation = t;
     else if (raw.elevation === undefined && t === null) c.elevation = null;
-    warnings.push(`map.${oldMap.join(', map.')} ${oldMap.length > 1 ? 'are' : 'is'} from the 3D view and no longer used${keep ? ' (map.terrain is used as elevation)' : ''}; see "elevation" and "map" in the README`);
+    warnings.push(`map.${oldMap.join(', map.')} ${oldMap.length > 1 ? 'are' : 'is'} from the 3D view and no longer used${keep ? ' (map.terrain is used as elevation)' : ''}; see "elevation" and "map" in docs/settings.md`);
   }
   const map = isObj(raw.map) ? Object.fromEntries(Object.entries(raw.map).filter(([k]) => !OLD_MAP_KEYS.includes(k))) : {};
   // A style of your own is used day and night unless you also give a dark one.

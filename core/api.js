@@ -113,7 +113,7 @@ export function createApi(origin = '') {
       getJson(`/api/history?limit=${limit}&since=${since}${Number.isFinite(until) ? `&until=${until}` : ''}`),
     readStats: () => getJson('/api/stats'), // counts per type, day and hour
     // The Station: every plane as each source has it, what the antenna heard where, how the sources did.
-    readCompare: () => getJson('/api/compare'),
+    readPlanes: () => getJson('/api/planes'),
     readReception: (days) => getJson(`/api/reception?days=${days}`),
     readGround: (days) => getJson(`/api/reception/ground?days=${days}`), // the same on the ground: heat.js
     readHealth: (span) => getJson(`/api/health?span=${span}`),

@@ -1,6 +1,6 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { aircraftName, countdown, dataLine, direction, height, inTime, km, nextSentence, nextTitle, passWhere, phase, planeSentence, sightSentence, whereNow } from './words.js';
+import { age, aircraftName, countdown, dataLine, direction, height, inTime, km, nextSentence, nextTitle, passWhere, phase, planeSentence, sightSentence, whereNow } from './words.js';
 import { airlineName, placeName, typeNames } from './names.js';
 
 test('directions and heights in words', () => {
@@ -113,4 +113,8 @@ test('when a chosen plane can be seen well', () => {
   assert.equal(sightSentence({ start: 0, end: 12 }), 'Well in sight only a moment longer.');
   assert.equal(sightSentence(null, 'hill'), 'Your hills hide it.');
   assert.equal(sightSentence(null, null), null);
+});
+
+test('how long ago: tenths of a second at first, then rounder', () => {
+  assert.deepEqual([400, 12000, 180000].map(age), ['0.4 s', '12 s', '3 min']);
 });

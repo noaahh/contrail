@@ -47,9 +47,9 @@ test('reception: every aircraft heard, also without a position, and null for wha
     { hex: 'gone', seen: 75 }, { flight: 'nohex' },
   ] });
   assert.deepEqual(list, [
-    { hex: 'ab12cd', callsign: 'SWR1', level: -18.4, messages: 1204, heardAt: now - 500, posAt: now - 2000, via: 'adsb_icao' },
-    { hex: 'mute', callsign: null, level: -30, messages: 9, heardAt: now - 3000, posAt: null, via: 'mode_s' },
-    { hex: 'lost', callsign: null, level: null, messages: null, heardAt: now - 1000, posAt: null, via: null },
+    { hex: 'ab12cd', callsign: 'SWR1', level: -18.4, heardAt: now - 500, posAt: now - 2000 },
+    { hex: 'mute', callsign: null, level: -30, heardAt: now - 3000, posAt: null },
+    { hex: 'lost', callsign: null, level: null, heardAt: now - 1000, posAt: null },
   ]);
   assert.throws(() => reception({ aircraft: [] }));
 });
@@ -103,7 +103,7 @@ test('feed snapshot: merged list, a status entry per source, receiver stats only
 });
 
 test('the sources before the merge: what each can do, and every plane as each has it', async () => {
-  const t = Date.now(), rx = (hex, more) => ({ hex, callsign: null, level: -20, messages: 5, heardAt: t, posAt: t, via: 'adsb_icao', ...more });
+  const t = Date.now(), rx = (hex, more) => ({ hex, callsign: null, level: -20, heardAt: t, posAt: t, ...more });
   const feed = createFeed({ area, sources: [
     { ...fake('garden', true, async () => ({ aircraft: [at('a', t - 1000, 'garden')], stats: { msgRate: 9 },
       reception: [rx('a'), rx('mute', { posAt: null }), rx('old', { heardAt: t - 70000 })] })), can: { reception: true, stats: true }, whenIdle: 'poll' },
@@ -114,11 +114,10 @@ test('the sources before the merge: what each can do, and every plane as each ha
   assert.deepEqual(garden.can, { frames: false, reception: true, stats: true });
   assert.deepEqual([garden.heard, garden.unplaced, garden.count, garden.msgRate], [2, 1, 1, 9]);
   assert.deepEqual([pub.heard, pub.unplaced, pub.count, pub.whenIdle], [null, null, 2, 'pause']);
-  const planes = Object.fromEntries(feed.compare(t).map((p) => [p.hex, p]));
+  const planes = Object.fromEntries(feed.bySource(t).map((p) => [p.hex, p]));
   assert.deepEqual(Object.keys(planes).sort(), ['a', 'b', 'mute']);
   const { a, b, mute } = planes;
   assert.deepEqual([a.from, a.at.src, a.by.garden.posAt - t, a.by.garden.level, a.by['adsb.lol'].posAt - t, a.by['adsb.lol'].level], ['garden', 'garden', -1000, -20, -6000, null]);
-  assert.equal(a.apart, null); // no speed, so the older position cannot be moved on
   assert.deepEqual([b.from, Object.keys(b.by)], ['adsb.lol', ['adsb.lol']]);
   assert.deepEqual([mute.from, mute.at, mute.by.garden.posAt, mute.by.garden.heardAt], [null, null, null, t]);
   // The apps' snapshot says nothing of it.
@@ -152,7 +151,7 @@ test('API: config and aircraft as JSON, gzip on request, 404 and 405, CORS for l
   assert.deepEqual(air.sources.map((s) => s.id), ['adsb.lol']);
   const src = await (await get('/api/sources')).json();
   assert.deepEqual(src.sources.map((s) => [s.id, s.can.reception, s.heard]), [['adsb.lol', false, null]]);
-  assert.deepEqual((await (await get('/api/compare')).json()).planes, []);
+  assert.deepEqual((await (await get('/api/planes')).json()).planes, []);
   assert.equal((await get('/api/nope')).status, 404);
   assert.equal((await get('/api/aircraft', {}, 'POST')).status, 405);
 

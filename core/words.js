@@ -120,3 +120,7 @@ export function dataLine(s) {
     s.track != null && `track ${Math.round(s.track)}°`,
   ].filter(Boolean).join(' · ');
 }
+
+// "0.4 s", "12 s", "3 min"
+export const age = (ms) => { const s = Math.max(0, ms) / 1000; return s < 9.95 ? `${s.toFixed(1)} s` : s < 99.5 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`; };
+export const metres = (m) => (m < 1 ? 'under 1 m' : m < 995 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`);

@@ -6,6 +6,7 @@ import { createApp } from '../server/app.js';
 import { fromHome } from '../server/aircraft.js';
 import { loadConfig } from '../server/config.js';
 import { openStore } from '../server/store.js';
+import { distance } from '../core/geo.js';
 import { flatHorizon } from '../core/horizon.js';
 import { createAntenna, isMute } from './antenna.js';
 import { createLive, createPlanes, createReplay } from './planes.js';
@@ -102,13 +103,13 @@ describe('the server on a fake receiver', () => {
     expect((await get('/api/config')).simulated).toBe(true);
 
     // One plane both have: the network's position is older, and how it is heard is only known for yours.
-    const { planes: all } = await get('/api/compare'), both = all.filter((p) => p.by.simulated?.posAt && p.by['simulated network']);
+    const { planes: all } = await get('/api/planes'), both = all.filter((p) => p.by.simulated?.posAt && p.by['simulated network']);
     expect(both.length).toBeGreaterThan(20);
     for (const p of both) {
       const [a, b] = [p.by.simulated, p.by['simulated network']];
       expect(a.posAt - b.posAt).toBeGreaterThan(1000);
       expect([a.level < 0, b.level, p.from]).toEqual([true, null, 'simulated']);
-      expect(p.apart).toBeLessThan(60); // the same flight, once the few seconds between them are made up for
+      expect(distance(a, b)).toBeLessThan((a.posAt - b.posAt) * 0.35 + 60); // the same flight, some seconds further on
       expect(Math.abs(p.dist - fromHome(location, a.lat, a.lon).dist)).toBeLessThan(p.dist / 100 + 100); // flat earth or round
     }
     expect(all.some((p) => !p.by['simulated network'])).toBe(true); // only yours

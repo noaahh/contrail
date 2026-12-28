@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useState } from 'react';
-import { readCompare, readReception } from '../api.js';
+import { readPlanes, readReception } from '../api.js';
 import { AZ_CELL, DAYS, DIST_CELL, EL_EDGES, FEW, LEVEL_CELL, LEVEL_MIN, levelColumns, LOOK_MS, MEASURES, RANGES, SECTOR, shareOf, sumCells } from '../../core/reception.js';
 import { shortDate } from '../../core/time.js';
 import { compass, number } from '../../core/words.js';
@@ -16,7 +16,7 @@ const ramp = (v) => `color-mix(in oklab, #e8ab4e ${Math.round(v * 100)}%, #4d331
 export function Reception() {
   const [days, setDays] = useState(7), [measure, setMeasure] = useState('share'), [range, setRange] = useState(null), [sector, setSector] = useState(null), [src, setSrc] = useState(null);
   const load = useCallback(() => readReception(days), [days]);
-  const { data, error } = usePoll(load, 15000), live = usePoll(readCompare, 2000).data;
+  const { data, error } = usePoll(load, 15000), live = usePoll(readPlanes, 2000).data;
   if (!data) return <Asking error={error} />;
   const own = Object.keys(data.by), id = own.includes(src) ? src : own[0];
   if (!id) return <NoReceiver />;

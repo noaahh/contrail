@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Play, X } from 'lucide-react';
-import { readCompare, readReception, watchFrames } from '../api.js';
-import { age, metres, whyFrom } from '../../core/compare.js';
+import { readPlanes, readReception, watchFrames } from '../api.js';
 import { distance } from '../../core/geo.js';
 import { PAIR_MS } from '../../core/mode-s.js';
 import { addFrames, fromHome, GROUPS, KEEP, KINDS, latestPosition, placeOf, rulers } from '../../core/trace.js';
 import { hhmm } from '../../core/time.js';
-import { compass, km, number } from '../../core/words.js';
+import { age, compass, km, metres, number } from '../../core/words.js';
 import { useStore, useWidth } from '../ui/hooks.js';
 import { cx } from '../ui/bits.jsx';
 import { Asking, Heading, Nothing, NoReceiver, Pick, usePoll } from './parts.jsx';
@@ -38,7 +37,7 @@ function useFrames(hex, src) {
 
 // From the bytes an antenna heard to a point in your sky, all of it on one page.
 export function Signal() {
-  const { data, error } = usePoll(readCompare, 1000), about = usePoll(useCallback(() => readReception(1), []), 60000).data;
+  const { data, error } = usePoll(readPlanes, 1000), about = usePoll(useCallback(() => readReception(1), []), 60000).data;
   const traced = useStore((s) => s.traced), [wanted, setWanted] = useState(null);
   const able = data?.sources.filter((s) => s.can.frames) ?? [], src = (able.find((s) => s.id === wanted) ?? able[0])?.id;
   const { list, state } = useFrames(traced, src);
@@ -57,7 +56,7 @@ export function Signal() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 px-6 pb-6">
       <div className="flex min-h-10 flex-wrap items-center gap-x-5 gap-y-2">
-        <Who plane={plane} hex={traced} />
+        <Who plane={plane} hex={traced} one={held && message?.icao} />
         {able.length > 1 && <Pick label="Receiver" value={src} onChange={setWanted} options={able.map((s) => ({ key: s.id, name: s.id }))} />}
         <p role="status" className="ml-auto text-[13px] text-soft">{STATE[state] ?? (traced ? 'Every message of this plane, as it comes.' : 'A sample of all messages. Choose one to look into it.')}</p>
       </div>
@@ -68,7 +67,7 @@ export function Signal() {
             <Message key={message.id} f={message} auto={!held} />
             <div className="grid grid-cols-3 gap-5 max-[1199px]:grid-cols-2">
               <Pair f={from} place={place} />
-              <Ground home={home} place={place} sight={sight} plane={plane} now={data.now} />
+              <Ground home={home} place={place} sight={sight} plane={plane} />
               <Sky sight={sight} skyline={about?.skyline} place={place} hills={about?.horizon} />
             </div>
           </>}
@@ -88,8 +87,14 @@ function useAuto(list, key) {
   return kept.current.f;
 }
 
-function Who({ plane, hex }) {
-  if (!hex) return <h2 className="font-heading text-xl font-semibold">Every plane</h2>;
+// one: the plane of the message chosen among everybody's, to go on with only that one.
+function Who({ plane, hex, one }) {
+  if (!hex) return (
+    <div className="flex items-center gap-3">
+      <h2 className="font-heading text-xl font-semibold">Every plane</h2>
+      {one && <button type="button" onClick={() => choose(one)} className="min-h-9 rounded-lg bg-tint px-3 text-[13px] hover:text-amber">Only {plane?.callsign ?? one.toUpperCase()}</button>}
+    </div>
+  );
   return (
     <div className="flex items-center gap-3">
       <h2 className="font-heading text-xl font-semibold">{plane?.callsign ?? hex.toUpperCase()}</h2>
@@ -204,14 +209,14 @@ function Ruler({ name, r }) {
 
 // The place on the ground around home, north up.
 const H = 190; // of this drawing and the next
-function Ground({ home, place, sight, plane, now }) {
+function Ground({ home, place, sight, plane }) {
   if (!sight) return <Step title="From your home"><Text>{home ? 'This follows once there is a position.' : 'Asking the server where home is…'}</Text></Step>;
   const by = plane?.from ? plane.by[plane.from] : null, off = by?.lat == null ? null : distance(place, by);
   return (
     <Step title="From your home">
       <Around sight={sight} />
       <p className="text-[13px] tabular-nums">{deg(place.lat, 5)}, {deg(place.lon, 5)}: {km(sight.dist)} away towards {compass(sight.bearing)}, {Math.round(sight.bearing)}°</p>
-      <Text>{plane && whyFrom(plane, now)}{off != null && ` That position is ${metres(off)} from this one, it has flown on since.`}</Text>
+      {off != null && <Text>On the map it is {metres(off)} from here: it has flown on since.</Text>}
     </Step>
   );
 }

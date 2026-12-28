@@ -1,4 +1,4 @@
-// A receiver that does not exist, for building what needs one (docs/station.md). It answers like a
+// A receiver that does not exist, for building what needs one. It answers like a
 // Raspberry Pi running readsb (HTTP aircraft.json/stats.json and TCP Beast binary frames), and next
 // to that like a public API that has the same planes.
 //   bun bench/receiver.js [--port 8099] [--beast 8100] [--from made-up] [--count 80] [--seed 1] [--hills 0]

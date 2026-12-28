@@ -1,13 +1,12 @@
 // Which part of the web app is open: the sky (with its map), the Archive of passes, or the Station, the
-// pages about where the data comes from. It is in the address (#archive, #station/compare), so a tab left open there comes back there
+// pages about where the data comes from. It is in the address (#archive, #station/health), so a tab left open there comes back there
 // after a reload, and Back works.
 import { store } from './store.js';
 
 export const TABS = [
-  { key: 'compare', name: 'Compare' },
+  { key: 'health', name: 'Health' }, // first: the only one with something to say without a receiver of your own
   { key: 'reception', name: 'Reception' },
   { key: 'signal', name: 'Signal' },
-  { key: 'health', name: 'Health' },
   { key: 'storage', name: 'Storage' },
 ];
 

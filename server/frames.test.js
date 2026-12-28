@@ -42,7 +42,7 @@ function makeApp({ beastPort, aircraft = [], reception = [], pubPull, heartbeatM
       frames,
       pull: async () => ({
         aircraft: aircraft.map((a) => ({ pos_at: Date.now(), src: 'garden', ...a })),
-        reception: reception.map((r) => ({ heardAt: Date.now(), posAt: null, level: -15, messages: 1, via: 'mode_s', callsign: null, ...r })),
+        reception: reception.map((r) => ({ heardAt: Date.now(), posAt: null, level: -15, callsign: null, ...r })),
       }),
     });
   }

@@ -1,10 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
 import { CircleAlert, CircleCheck, CirclePause, LoaderCircle } from 'lucide-react';
 import { readHealth } from '../api.js';
-import { age } from '../../core/compare.js';
 import { nowState, SPANS, STATES, steps, stretches } from '../../core/health.js';
 import { DAY_MS, hhmm, shortDate } from '../../core/time.js';
-import { number } from '../../core/words.js';
+import { age, number } from '../../core/words.js';
 import { Asking, Choice, colorOf, Heading, Mark, usePoll, useServerNow } from './parts.jsx';
 import { useWidth } from '../ui/hooks.js';
 

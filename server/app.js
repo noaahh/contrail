@@ -131,7 +131,7 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
   // Two places then poll adsb.lol, close to its limit; a 429 backs off (server/feed.js).
   // A phone waiting for alerts counts as looking too, outside its quiet hours (server/alerts.js).
   const from = sources ?? createSources(config), horizon = createHomeHorizon(config, { fetch });
-  const station = createStation({ dir: store ? null : config.dataDir, simulated: config.simulated, config, sources: from, horizon, compare: (now) => feed.compare(now) });
+  const station = createStation({ dir: store ? null : config.dataDir, simulated: config.simulated, config, sources: from, horizon, planes: (now) => feed.bySource(now) });
   const tracks = createTracks({ dir: store ? null : config.dataDir, simulated: config.simulated });
   const feed = createFeed({
     area: config, sources: from, airports, onPull: station.pulled,
@@ -234,14 +234,11 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
     // Where the planes come from, for looking into the data. Unlike the two around it, asking does not
     // count as looking: it never makes a source that pauses poll.
     ['GET', /^\/api\/sources$/, (req, headers) => { const now = Date.now(); return json(req, headers, { now, sources: feed.sources(now) }); }],
-    // Every plane as each source has it, before they are merged (feed.compare), and where it is from home:
-    // az, el, dist, slant, hidden ('hill', 'blocked' or null), alt (ft or 'ground').
-    ['GET', /^\/api\/compare$/, (req, headers) => {
+    // Every plane as each source has it, before they are merged (feed.bySource), and where it is from home.
+    ['GET', /^\/api\/planes$/, (req, headers) => {
       const now = Date.now();
-      return json(req, headers, { now, sources: feed.sources(now), planes: feed.compare(now).map(({ at, ...p }) => {
-        const { age, ...sight } = station.sight(at, now) ?? { az: null, el: null, dist: null, slant: null, hidden: null };
-        return { ...p, ...sight, alt: at?.alt_baro ?? at?.alt_geom ?? null };
-      }) });
+      return json(req, headers, { now, sources: feed.sources(now),
+        planes: feed.bySource(now).map(({ at, ...p }) => { const { az = null, el = null, dist = null } = station.sight(at) ?? {}; return { ...p, az, el, dist }; }) });
     }],
     // What the antenna heard where, over the last ?days= (0: all there is).
     ['GET', /^\/api\/reception$/, (req, headers, _, url) => {

@@ -1,5 +1,5 @@
 // GET /api/frames?hex=&src=: live server-sent events of raw Mode S frames from a receiver's
-// Beast TCP feed (docs/station.md level 1). At most 4 events/s; for a single aircraft (`hex`)
+// Beast TCP feed. At most 4 events/s; for a single aircraft (`hex`)
 // every accepted frame is sent, without `hex` a sample of at most 12 frames/s spread over kinds.
 // Formats whose address is mixed into the parity (DF0/4/5/16/20/21) only count when the receiver's
 // aircraft.json knows that address, so noise does not invent planes.

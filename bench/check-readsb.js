@@ -1,4 +1,4 @@
-// End-to-end proof against the real `readsb` (docs/station.md: "How we know the fake is right").
+// End-to-end proof against the real `readsb`.
 // Starts the fake receiver's Beast TCP feed with made-up traffic at the example location, feeds it
 // to `readsb --net-only --net-connector 127.0.0.1,PORT,beast_in --write-json DIR`, lets it run
 // ~40 s, and compares readsb's aircraft.json against the made-up ADS-B planes.

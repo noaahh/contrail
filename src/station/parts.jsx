@@ -64,7 +64,7 @@ export const Nothing = ({ title, children }) => (
 );
 export const NoReceiver = () => (
   <Nothing title="This needs a receiver of your own">
-    A public network only hands out finished positions. How well an antenna hears can only be said by the antenna. Add a source of the kind “readsb” to config.json, or run the made-up one described under “Without a receiver” in the README.
+    A public network only hands out finished positions. How well an antenna hears can only be said by the antenna. Add a source of the kind “readsb” to config.json, or run the made-up one described under “Without a receiver” in docs/receiver.md.
   </Nothing>
 );
 export const Asking = ({ error }) => (error

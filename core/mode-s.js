@@ -1,4 +1,4 @@
-// Mode S and ADS-B frame decoder and CPR position solver (levels 1 and 2 of docs/station.md).
+// Mode S and ADS-B frame decoder and CPR position solver.
 // Pure JS with no Node or DOM APIs, shared by the server, web app and fake receiver.
 // Exists to explain frames field by field; readsb still owns tracking and error correction.
 

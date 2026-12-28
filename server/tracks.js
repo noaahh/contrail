@@ -1,5 +1,5 @@
 // The way every plane took, as each source reported it, kept until somebody deletes it on the Station's
-// Storage page (docs/station.md). One track per flight and source, thinned while it is recorded
+// Storage page. One track per flight and source, thinned while it is recorded
 // (core/tracks.js), in a database of its own, tracks.sqlite, so that it can be deleted or left out of a backup.
 import { AGES, compact, createTrack, addPoint, FLIGHT_MS, pack, TRACKS_MAX, unpack } from '../core/tracks.js';
 import { addFlight, FLOWN } from '../core/heat.js';

@@ -5,7 +5,6 @@
 // antenna doesn't hear.
 import { NM } from '../core/geo.js';
 import { fromHome } from './aircraft.js';
-import { apart } from '../core/compare.js';
 
 const STALE_MS = 60000; // positions and receptions older than this are dropped
 const CAN = { frames: false, reception: false, stats: false }; // server/sources/index.js
@@ -142,35 +141,34 @@ export function createFeed({ area, sources, airports, observers = [], onPull = (
     }),
     // Every aircraft as each source has it, before they are merged: { hex, callsign, registration, type,
     // from (the source the sky draws it from, null when it is not drawn), at (its newest aircraft record,
-    // null without a position), apart (m between the two newest positions, core/compare.js), by }.
-    // by: per source id that has it { posAt, heardAt, lat, lon, alt, gs, track, level, messages, via },
+    // null without a position), by }.
+    // by: per source id that has it { posAt, heardAt, lat, lon, level },
     // null for what that source does not say.
-    compare(now = Date.now()) {
+    bySource(now = Date.now()) {
       const planes = new Map(), drawn = new Map(merge(sources.map((s) => state.get(s.id).list), area, now).map((a) => [a.hex, a.src]));
       const cell = (hex, id) => {
         if (!planes.has(hex)) planes.set(hex, { hex, callsign: null, registration: null, type: null, from: drawn.get(hex) ?? null, records: [], by: {} });
         const p = planes.get(hex);
-        p.by[id] ??= { posAt: null, heardAt: null, lat: null, lon: null, alt: null, gs: null, track: null, level: null, messages: null, via: null };
+        p.by[id] ??= { posAt: null, heardAt: null, lat: null, lon: null, level: null };
         return [p, p.by[id]];
       };
       for (const s of sources) {
         for (const r of heard(s, now)) {
           const [p, c] = cell(r.hex, s.id);
           p.callsign ??= r.callsign;
-          Object.assign(c, { heardAt: r.heardAt, level: r.level, messages: r.messages, via: r.via });
+          Object.assign(c, { heardAt: r.heardAt, level: r.level });
         }
         for (const a of state.get(s.id).list) {
           if (now - a.pos_at >= STALE_MS) continue;
           const [p, c] = cell(a.hex, s.id);
           p.callsign ??= a.flight?.trim() || null; p.registration ??= a.r ?? null; p.type ??= a.t ?? null;
-          Object.assign(c, { posAt: a.pos_at, lat: a.lat, lon: a.lon, alt: a.alt_baro ?? a.alt_geom ?? null, gs: a.gs ?? null, track: a.track ?? null });
+          Object.assign(c, { posAt: a.pos_at, lat: a.lat, lon: a.lon });
           p.records.push(a);
         }
       }
       return [...planes.values()].map(({ records, ...p }) => {
-        const [first, second] = records.sort((a, b) => b.pos_at - a.pos_at);
-        const at = records.find((a) => a.src === p.from) ?? first ?? null;
-        return { ...p, at, apart: second ? apart(second, first) : null };
+        const [newest] = records.sort((a, b) => b.pos_at - a.pos_at);
+        return { ...p, at: records.find((a) => a.src === p.from) ?? newest ?? null };
       });
     },
   };
