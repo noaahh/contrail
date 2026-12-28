@@ -2,8 +2,6 @@
 // somewhere else: its own position or a place picked on the map or typed. Near home the server's
 // feed already covers it and only the geometry moves; further away the server watches that place on
 // its own (server/visits.js) and nothing is recorded there.
-// The phone app uses this. The web app still has the same functions in src/place.js; place.test.js
-// checks that they agree.
 import { distance } from './geo.js';
 import { AT_HOME_M } from './seen-place.js';
 

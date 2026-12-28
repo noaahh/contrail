@@ -14,10 +14,16 @@ test('home, near home and away', () => {
   expect(core.standing(config, places[6])).toMatchObject({ where: { away: true }, query: { lat: 45.20441, lon: 6.14321 } });
 });
 
-test('the web app and the phone stand in the same place', () => {
+test('the web app re-exports core/place.js', () => {
+  expect(web.standing).toBe(core.standing);
+  expect(web.parseCoords).toBe(core.parseCoords);
   for (const c of [config, { ...config, nearHomeNm: undefined }]) for (const p of places) for (const eye of [null, 1.7, 'tall', 900]) {
-    const a = core.standing(c, p, eye), b = web.standing(c, p, eye);
-    expect(a).toEqual(b);
+    const a = core.standing(c, p, eye);
+    expect(a.location.eyeHeightM).toBe(typeof eye === 'number' && eye <= 500 ? eye : config.location.eyeHeightM);
   }
-  for (const s of ['46.5, 7.5', '46.5 N 7.5 W', 'https://maps.example/@46.5,7.5,12z', '#lat=46.5&lon=7.5', '999, 0', 'home', '']) expect(core.parseCoords(s)).toEqual(web.parseCoords(s));
+  expect(core.parseCoords('46.5, 7.5')).toEqual({ lat: 46.5, lon: 7.5 });
+  expect(core.parseCoords('46.5 N 7.5 W')).toEqual({ lat: 46.5, lon: -7.5 });
+  expect(core.parseCoords('https://maps.example/@46.5,7.5,12z')).toEqual({ lat: 46.5, lon: 7.5 });
+  expect(core.parseCoords('#lat=46.5&lon=7.5')).toEqual({ lat: 46.5, lon: 7.5 });
+  for (const s of ['999, 0', 'home', '']) expect(core.parseCoords(s)).toBeNull();
 });

@@ -3,58 +3,15 @@
 // Near home the server's feed already covers it and only the geometry moves here; further away
 // the server watches that place on its own (server/visits.js) and nothing is recorded there.
 import { distance } from '../core/geo.js';
-import { AT_HOME_M } from '../core/seen-place.js';
-
-const NM = 1852;
+export { parseCoords, standing } from '../core/place.js';
 
 export const MOVED_M = 100;        // a new GPS position is taken only past this, so the horizon isn't rebuilt on jitter
 export const GOOD_ACCURACY_M = 200; // a position less sure than this is shown as approximate and not used on its own
-
-// The distance within which home's feed serves a place (server/config.js sends it).
-const nearHomeM = (config) => (config.nearHomeNm ?? config.radiusNm / 4) * NM;
-
-// config: GET /api/config. place: settings.place, { kind: 'device' | 'picked', lat, lon } or null.
-// eyeHeightM: settings.eyeHeightM, or null for config's. Returns the config the scene draws from,
-// with `where`: { atHome, away, dist (m from home) } and `query`: { lat, lon } for the server when
-// away, else null.
-export function standing(config, place, eyeHeightM = null) {
-  const home = config.location;
-  const eye = typeof eyeHeightM === 'number' && Number.isFinite(eyeHeightM) && eyeHeightM >= 0 && eyeHeightM <= 500 ? eyeHeightM : home.eyeHeightM;
-  const p = place && typeof place === 'object' && typeof place.lat === 'number' && typeof place.lon === 'number'
-    && Number.isFinite(place.lat) && Number.isFinite(place.lon) && Math.abs(place.lat) <= 90 && Math.abs(place.lon) <= 180 ? place : null;
-  const dist = p ? distance(home, p) : 0;
-  const atHome = dist < AT_HOME_M, away = dist > nearHomeM(config);
-  return {
-    ...config,
-    location: atHome ? { ...home, eyeHeightM: eye } : { lat: p.lat, lon: p.lon, alt: null, eyeHeightM: eye },
-    // The houses and trees in `blocked` stand around home; elsewhere the sky is open.
-    blocked: atHome ? config.blocked : [],
-    // Away, the airports come from the server's watch of that place.
-    airports: away ? [] : config.airports,
-    where: { atHome, away, dist: Math.round(dist) },
-    query: away ? { lat: round(p.lat), lon: round(p.lon) } : null,
-  };
-}
 
 const round = (v) => Math.round(v * 1e5) / 1e5; // about a metre: enough, and the URL stays short
 
 // What changes the scene: it is started again when this does.
 export const sceneKey = (c) => [c.location.lat, c.location.lon, c.location.eyeHeightM, c.query?.lat ?? ''].join('|');
-
-// "47.3779, 8.5403", "47.3779 8.5403", "47.3779° N, 8.5403° E", "-33.86,151.21", or a link with
-// "@lat,lon" (Google Maps) or "lat=..&lon=.." (OpenStreetMap). { lat, lon } or null.
-export function parseCoords(text) {
-  const s = String(text ?? '').trim();
-  const at = s.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
-  if (at) return valid(+at[1], +at[2]);
-  const q = s.match(/[?&#]mlat=(-?[\d.]+)&mlon=(-?[\d.]+)/) ?? s.match(/[?&#](?:lat|mlat)=(-?[\d.]+)&(?:lon|lng|mlon)=(-?[\d.]+)/);
-  if (q) return valid(+q[1], +q[2]);
-  const m = s.match(/^(-?\d+(?:\.\d+)?)\s*°?\s*([NSns])?\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*°?\s*([EWew])?$/);
-  if (!m) return null;
-  const lat = +m[1] * (/s/i.test(m[2] ?? '') ? -1 : 1), lon = +m[3] * (/w/i.test(m[4] ?? '') ? -1 : 1);
-  return valid(lat, lon);
-}
-const valid = (lat, lon) => (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null);
 
 // This device's position, once. Resolves { lat, lon, accuracy (m) }; rejects with a message to show.
 // Desktops answer from Wi-Fi or the IP address, often kilometres off: accuracy says how sure it is.
