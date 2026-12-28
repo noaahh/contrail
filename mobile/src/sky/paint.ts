@@ -1,5 +1,6 @@
 import { BlendMode, FilterMode, MipmapMode, PaintStyle, PointMode, Skia, StrokeCap, StrokeJoin, TileMode, type SkCanvas, type SkImage, type SkPath, type SkRuntimeEffect, type SkShader } from '@shopify/react-native-skia';
 import { project } from '@core/projection.js';
+import { SUN_R } from '@core/sun.js';
 import { AMBER_RGB } from '@core/theme.js';
 import { AHEAD_MAX_S, AHEAD_S, type Scene, type ScenePlane } from '../engine/engine';
 import { ALPHAS, SIZES, TINTS, type Heavens } from '../engine/heavens';
@@ -82,7 +83,8 @@ const skyTex = (b: Backdrop): SkShader => { 'worklet'; return b.sky.makeShaderOp
 export function paintSky(c: SkCanvas, kit: Kit, cam: Camera, b: Backdrop) {
   'worklet';
   const h = b.now, moonR = Math.max(h.moonRadius, 6 / cam.scale), paint = Skia.Paint();
-  paint.setShader(kit.sky.makeShaderWithChildren([...head(cam), ...h.sun, ...h.sunColor, ...h.moon, 0.27 * Math.PI / 180, h.sunOn, moonR, h.lit, h.dark], [skyTex(b)]));
+  // By position, in the order the shader declares them (shader.test.ts).
+  paint.setShader(kit.sky.makeShaderWithChildren([...head(cam), ...h.sun, ...h.sunColor, SUN_R, h.sunOn, ...h.moon, moonR, h.lit, h.dark], [skyTex(b)]));
   c.drawRect(Skia.XYWHRect(0, 0, cam.width, cam.height), paint);
 }
 

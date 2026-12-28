@@ -16,6 +16,14 @@ test('the shaders compile', async () => {
   }
 });
 
+// Skia takes the values by position: this is the order in which paint.ts hands them over.
+test('the uniforms are in the order paint.ts fills them', async () => {
+  const ck = await load(), names = (src: string) => { const e = ck.RuntimeEffect.Make(src); return Array.from({ length: e.getUniformCount() }, (_, i) => e.getUniformName(i)); };
+  const head = ['uCenter', 'uScale', 'uK', 'uF', 'uR', 'uU'];
+  expect(names(SKY)).toEqual([...head, 'uSun', 'uSunColor', 'uSunR', 'uSunOn', 'uMoon', 'uMoonR', 'uLit', 'uDark']);
+  expect(names(HILLS)).toEqual([...head, 'uBlend', 'uNight', 'uDim', 'uCols', 'uGround']);
+});
+
 // The skyline goes through Skia as on the phone: an sRGB picture read by a shader that draws on a
 // surface of another colour space, where Skia converts what the shader reads.
 test('angles survive a Display P3 canvas', async () => {

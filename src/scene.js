@@ -11,7 +11,7 @@ import { edgePointer, framePitch, homeHorizonRow, offDefault, pitchForHorizon } 
 import { askCompass, watchCompass } from './orientation.js';
 import { countdown, norm } from '../core/words.js';
 import { skyNow } from './clock.js';
-import { sunPosition } from '../core/sun.js';
+import { SUN_R, sunPosition } from '../core/sun.js';
 import { phaseOf } from '../core/theme.js';
 import { initial as ambientInitial, input as ambientInput, tick as ambientTick, TURN_MS } from './ambient.js';
 import { azOf, createCamera, dirOf, elOf, onScreen, project, pxPerDeg, unproject } from '../core/projection.js';
@@ -396,7 +396,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
       const glKey = `${camKey} ${skyVersion}`;
       if (gl && glKey !== lastGlKey) {
         lastGlKey = glKey;
-        gl.draw(cam, glDpr, { sun: sunDir, sunR: 0.27 * RAD, sunColor: sunColor(sunAlt), sunOn: sunDir[2] > -0.03 ? 1 : 0, starMatrix: stars, lim, starAlpha: lim > 0 ? 1 : 0 });
+        gl.draw(cam, glDpr, { sun: sunDir, sunR: SUN_R, sunColor: sunColor(sunAlt), sunOn: sunDir[2] > -0.03 ? 1 : 0, starMatrix: stars, lim, starAlpha: lim > 0 ? 1 : 0 });
       }
       drawStatic(cam, `${glKey} ${tracker.horizonVersion} ${apKey} ${JSON.stringify(store.get().discRect)}`);
 

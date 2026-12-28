@@ -5,6 +5,7 @@ import { R_EARTH } from './geo.js';
 import { DAY_MS } from './time.js';
 
 const RAD = Math.PI / 180, J1970 = 2440588, J2000 = 2451545, J0 = 0.0009;
+export const SUN_R = 0.27 * RAD; // its radius in the sky
 const OBLIQUITY = 23.4397 * RAD;
 
 const toDays = (ms) => ms / DAY_MS - 0.5 + J1970 - J2000;
