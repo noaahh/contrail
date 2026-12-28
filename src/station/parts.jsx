@@ -36,7 +36,7 @@ export function Choice({ label, options, value, onChange }) {
     <div role="group" aria-label={label} className="flex rounded-lg bg-tint p-0.5">
       {options.map((o) => (
         <button key={o.key} type="button" aria-pressed={value === o.key} onClick={() => onChange(o.key)}
-          className="min-h-8 rounded-md px-3 text-[13px] text-soft hover:text-ink aria-pressed:bg-tint aria-pressed:text-ink">{o.name}</button>
+          className="min-h-8 rounded-md px-3 text-[13px] whitespace-nowrap text-soft hover:text-ink aria-pressed:bg-tint aria-pressed:text-ink">{o.name}</button>
       ))}
     </div>
   );

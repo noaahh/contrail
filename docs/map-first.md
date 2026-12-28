@@ -1,6 +1,6 @@
 # The map first
 
-Steps 1 and 2 are built. The web app opens on the map, and the desktop has no sky any more: it was decided to take it out at once instead of living with both first. It follows from what the two apps are for: the phone answers "where do I look", standing outside. The desk answers "what is going on around me, and what will I get to see".
+All five steps are built. The web app opens on the map, and the desktop has no sky any more: it was decided to take it out at once instead of living with both first. It follows from what the two apps are for: the phone answers "where do I look", standing outside. The desk answers "what is going on around me, and what will I get to see".
 
 ## Why the map
 
@@ -55,9 +55,9 @@ Built. Every plane's way is stored, not only of those that come over (`server/tr
 - Only the points that matter: a new one when it turns, climbs or changes speed. A straight stretch needs two.
 - In a file of its own, `tracks.sqlite`, kept for good. The Storage page of the Station compacts or deletes what is older than a time you choose. Nothing is deleted by itself.
 
-`Flown` draws them in place of the height lines, coloured by height, for an hour, a day or a week. A pass in the Archive shows its own. The chosen live plane shows what is on record of its flight, also from before the page was opened.
+`Flown` draws them in place of the height lines, coloured by height, for an hour or a day. For longer spans the lines were a tangle, so it is a heatmap: how many flights went over each square of 1.7 km, for every height or one. The server adds up finished flights by day, and the sums stay when the tracks are deleted. A pass in the Archive shows its own. The chosen live plane shows what is on record of its flight, also from before the page was opened.
 
-Later: how far your antenna follows planes in each direction, and `Flown` as a density if the lines get too many.
+Later: how far your antenna follows planes in each direction.
 
 ## Order
 
@@ -65,7 +65,9 @@ Later: how far your antenna follows planes in each direction, and `Flown` as a d
 2. Done: the horizon strip, and no sky on the desktop.
 3. Done: Signal, see [station.md](station.md).
 4. Done: the tracks are stored, and `Flown` draws them.
-5. `Heard`: your antenna's reception on the ground. The feed ends 40 nautical miles from home by default. With an antenna that hears further, the map should show all of it.
+5. Done: `Heard`, your antenna's reception on the ground, in squares of 3.3 km. Amber where it hears what another source had there, blue where it does not. It counts everything the antenna hears, also beyond the radius.
+
+Next: the planes themselves. The feed ends 40 nautical miles from home by default. With an antenna that hears further, the map should show all of it.
 
 ## Not doing
 

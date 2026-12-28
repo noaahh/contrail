@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { readCompare, readReception } from '../api.js';
-import { AZ_CELL, DIST_CELL, EL_EDGES, FEW, LEVEL_CELL, LEVEL_MIN, levelColumns, LOOK_MS, RANGES, SECTOR, shareOf, sumCells } from '../../core/reception.js';
+import { AZ_CELL, DAYS, DIST_CELL, EL_EDGES, FEW, LEVEL_CELL, LEVEL_MIN, levelColumns, LOOK_MS, MEASURES, RANGES, SECTOR, shareOf, sumCells } from '../../core/reception.js';
 import { shortDate } from '../../core/time.js';
 import { compass, number } from '../../core/words.js';
 import { Asking, Choice, Heading, NoReceiver, Pick, usePoll } from './parts.jsx';
@@ -8,8 +8,6 @@ import { useWidth } from '../ui/hooks.js';
 import { PlotAxes, plotOf, ridgePath } from '../ui/horizon-plot.jsx';
 import { choose } from './Station.jsx';
 
-const DAYS = [{ key: 1, name: 'Today' }, { key: 7, name: '7 days' }, { key: 30, name: '30 days' }, { key: 0, name: 'All' }];
-const MEASURES = [{ key: 'share', name: 'Share heard' }, { key: 'heard', name: 'Times heard' }];
 const SECTORS = Array.from({ length: 360 / SECTOR }, (_, i) => ({ key: String(i), name: `${i * SECTOR}° to ${(i + 1) * SECTOR}°, ${compass((i + 0.5) * SECTOR)}` }));
 const pct = (v) => `${Math.round(v * 100)}%`;
 // One hue, dark for little to bright for much. The darkest still stands out from a cell without planes.

@@ -115,10 +115,12 @@ export function createApi(origin = '') {
     // The Station: every plane as each source has it, what the antenna heard where, how the sources did.
     readCompare: () => getJson('/api/compare'),
     readReception: (days) => getJson(`/api/reception?days=${days}`),
+    readGround: (days) => getJson(`/api/reception/ground?days=${days}`), // the same on the ground: heat.js
     readHealth: (span) => getJson(`/api/health?span=${span}`),
     // The ways planes took, { since, until, src, hex, limit }, all optional; how much there is of them (before:
     // and of those older than that); and making room. The last two answer { tracks, more }: ask again while more.
     readTracks: (q = {}) => getJson(`/api/tracks?${new URLSearchParams(Object.entries(q).filter(([, v]) => v != null))}`, { signal: timeoutSignal(30000) }),
+    readTrackHeat: ({ days, src }) => getJson(`/api/tracks/heat?${new URLSearchParams({ days, ...(src && { src }) })}`, { signal: timeoutSignal(30000) }), // heat.js
     readTrackUsage: (before) => getJson(`/api/tracks/usage${before ? `?before=${before}` : ''}`),
     compactTracks: (before) => send('POST', '/api/tracks/compact', { before }),
     deleteTracks: (before) => send('DELETE', `/api/tracks?before=${before}`),

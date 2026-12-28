@@ -6,9 +6,11 @@
 // Loaded the first time the map is opened, MapLibre after that, so the sky does not pay for it.
 // On a desk it also knows your horizon: lines for how far out a plane at one height is in sight from where
 // you stand (core/in-sight.js), planes behind a hill drawn hollow, and the chosen plane's way on, with the
-// part where you can see it well. Where planes have been (flown.js) takes the place of those lines when asked for.
+// part where you can see it well. Where planes have been (flown.js) or
+// what your antenna hears (heard.js) takes the place of those lines when asked for.
 import { airportMiddle, endsInUse, runwayStrips } from '../core/airports.js';
 import { along, NM } from '../core/geo.js';
+import { FLOWN, flownHeat, flownLines, HEARD, heardHeat, heardLines } from '../core/heat.js';
 import { lineHeights, linePoints, sightLines } from '../core/in-sight.js';
 import { placeLabel } from '../core/labels.js';
 import { advance } from '../core/tracker.js';
@@ -18,8 +20,10 @@ import { fromScreen, metresPerPx, rings, ringLabel, toScreen, worldX, worldY, zo
 import { MAP_GROUND } from '../core/theme.js';
 import { AMBER, BODY as PLANE, INK, SMALL_FONT, drawLabel, labelSize } from './sky-draw.js';
 import { skyFirst } from './sky-first.js';
-import { wayUntilNow } from './flown.js';
-import { createFlownLayer } from './flown-layer.js';
+import { flownCells, isHeat, wayUntilNow } from './flown.js';
+import { createFlownLayer, FLOWN_COLORS } from './flown-layer.js';
+import { heardCells } from './heard.js';
+import { createHeatLayer, HEARD_COLORS, SHARE_COLORS } from './heat-layer.js';
 import { store } from './store.js';
 
 const RAD = Math.PI / 180;
@@ -38,6 +42,8 @@ export function createMapView(c) {
   const cam = { lat: home.lat, lon: home.lon, zoom: 9 };
   let started = false, moved = false, fitted = '', seen = null, before = null, followHex = null, fly = null, off = false, pxPerSec = 0, hits = [];
   const flown = createFlownLayer({ redraw: c.redraw });
+  const heat = createHeatLayer();
+  let spot = null; // the mouse over a heatmap
   let shownOne = null, beforeOne = null, past = { hex: null, points: [] };
   let map = null, maplibre = null, style = null, basemap = 'none'; // 'none' | 'loading' | 'ok' | 'failed'
 
@@ -160,8 +166,11 @@ export function createMapView(c) {
     if (seen) return drawSeen(v);
     const soft = dark ? 'rgba(243,245,249,0.4)' : 'rgba(27,34,48,0.4)';
 
-    if (ways) flown.draw(ctx, v, { dark, dpr });
-    else if (desk) drawLines(v, dark);
+    const warm = !seen && heatNow(dark);
+    if (warm) heat.draw(ctx, v, warm); else heat.forget();
+    if (warm) flown.forget();
+    else if (ways) flown.draw(ctx, v, { dark, dpr });
+    else if (desk && !store.get().heard) drawLines(v, dark);
 
     // Range rings around you, labelled on the north side.
     const me = at(v, home.lat, home.lon), mpp = metresPerPx(cam.lat, cam.zoom);
@@ -259,7 +268,23 @@ export function createMapView(c) {
       placed.push(drawn);
       hits.push({ hex: p.hex, box: drawn });
     }
-    if (ways) flown.label(ctx, v);
+    if (warm) drawSpot(v, warm); else if (ways) flown.label(ctx, v);
+  }
+
+  // The heatmap asked for, once it is there: what heat-layer.js draws, and what it says of one square.
+  function heatNow(dark) {
+    const { flown: f, flownInfo, heard: h, heardInfo } = store.get(), light = dark ? 'dark' : 'light';
+    const cells = h ? heardCells() : isHeat(f) ? flownCells() : null;
+    if (!cells) return null;
+    return h
+      ? { key: `heard ${heardInfo.version} ${h.measure} ${dark}`, level: HEARD.level, cells, valuesOf: (by) => heardHeat(cells, by, h.measure), ...(h.measure === 'share' ? { colors: SHARE_COLORS[light], alpha: [0.55, 0.55] } : { colors: HEARD_COLORS[light], alpha: [0.25, dark ? 0.6 : 0.7] }), words: (c) => heardLines(c, h.measure) }
+      : { key: `flown ${flownInfo.version} ${f.band} ${dark}`, level: FLOWN.level, cells, valuesOf: (by) => flownHeat(cells, by, f.band), colors: [...FLOWN_COLORS[light]].reverse(), alpha: [0.2, dark ? 0.65 : 0.85], words: (c) => flownLines(c, f.band) };
+  }
+  function drawSpot(v, { cells, level, words }) {
+    const lines = spot && words(heat.under(v, cells, level, spot));
+    if (!lines) return;
+    const { w, h } = labelSize(ctx, lines, true);
+    drawLabel(ctx, Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, spot.x)), spot.y + 18 + h > H - (insets().bottom ?? 0) ? spot.y - h - 12 : spot.y + 18, lines, { strong: true });
   }
 
   function drawPast(v, sel) {
@@ -483,7 +508,13 @@ export function createMapView(c) {
       c.onSelect(hex);
     },
     // The mouse over the ways planes took; null: it is on a plane, or gone.
-    hover: (p) => !seen && !!store.get().flown && flown.point(view(), p ?? null),
+    hover(p) {
+      if (seen) return false;
+      const { flown: f, heard } = store.get();
+      if (heard || isHeat(f)) { spot = p ?? null; c.redraw(); return false; }
+      spot = null;
+      return !!f && flown.point(view(), p ?? null);
+    },
     recentre() { followHex = null; flyTo({ lat: home.lat, lon: home.lon, zoom: homeZoom() }); moved = false; },
     follow(hex) { followHex = hex; fly = null; const p = planes.get(hex); if (p?.now) flyTo({ lat: p.now.lat, lon: p.now.lon }, 600); },
     unfollow() { followHex = null; },

@@ -84,8 +84,10 @@ let snap = {
   around: [],     // on a desk, every plane in your sky: [{ hex, name, az, el, hidden }], degrees
   ahead: null,    // on a desk, the chosen plane's way on (tracker.js ahead), with `at` (epoch ms) its times count from
   pointed: null,  // hex: the plane under the mouse, on the map or in the horizon strip
-  flown: null,    // where planes have been, on the map (flown.js): { span, src ('' every source), one: a recorded pass or null }
-  flownInfo: null, // { state: 'loading' | 'ok' | 'failed', count, more, sources: [{ id, own }], version }
+  flown: null,    // where planes have been, on the map (flown.js): { span, src ('' every source), band (of a heatmap, null: all), one: a recorded pass or null }
+  flownInfo: null, // { state: 'loading' | 'ok' | 'failed', count, more, sources: [{ id, own }], since (of a heatmap), version }
+  heard: null,     // what your antenna hears, on the map (heard.js): { days, src, measure }
+  heardInfo: null, // { state, count, known, sources, src, since, horizon, far, version }
   view: null,     // { heading, pitch, fov (horizontal), off }: degrees, for the radar disc and the recentre control
   pointers: [],   // edge pointers to a relevant plane out of view
   insets: { top: 0, bottom: 0 }, // CSS px of the screen taken by the overlay above and below the sky; rest: bottom with the phone's sheet down

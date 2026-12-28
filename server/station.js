@@ -2,12 +2,14 @@
 // where in the sky your own receivers heard planes, a day at a time. In a database of its own,
 // station.sqlite: it grows quickly and could be lost, unlike the passes and the logbook.
 import { createFrame } from '../core/geo.js';
+import { addTo, HEARD, squareAt } from '../core/heat.js';
 import { hiddenBy, skylineRound } from '../core/horizon.js';
 import { MINUTE } from '../core/health.js';
 import { cellOf, levelCell, LOOK_MS, sightOf } from '../core/reception.js';
 import { DAY_MS, dayOf } from '../core/time.js';
 import { toFix } from '../core/tracker.js';
 import { openDb } from './db.js';
+import { createHeat, HEAT_TABLE } from './heat.js';
 
 const MIGRATIONS = [
   `CREATE TABLE minutes (
@@ -20,16 +22,19 @@ const MIGRATIONS = [
    CREATE TABLE levels (
      day TEXT NOT NULL, src TEXT NOT NULL, sector INTEGER NOT NULL, dist INTEGER NOT NULL, level INTEGER NOT NULL,
      n INTEGER NOT NULL, PRIMARY KEY (day, src, sector, dist, level)) WITHOUT ROWID;`,
+  HEAT_TABLE,
 ];
 const KEEP_MINUTES_MS = 90 * DAY_MS;
 const FRESH_MS = 30000; // an older position or message is no basis for a count
 const TICK_MS = 5000;
+const GROUND_MS = 5 * MINUTE; // a day of the ground is written as a whole, so not at every look
 const MEANS = ['planes', 'heard', 'noise', 'cpu', 'msgRate'];
 
 // dir: the data directory, null for memory (tests). horizon: createHomeHorizon(); compare(now): feed.compare.
 export function createStation({ dir, simulated = false, config, sources, horizon, compare, now: clock = Date.now }) {
   const db = openDb(dir, { simulated, file: 'station.sqlite', migrations: MIGRATIONS });
   const { lat, lon, alt, eyeHeightM } = config.location, own = sources.filter((s) => s.own && s.can?.reception), others = sources.filter((s) => !s.own);
+  const heat = createHeat(db, HEARD);
   let frame = null, hills = null;
   // The horizon is only worked out for someone with an antenna, or once the page asks where planes are.
   function stand() {
@@ -78,6 +83,18 @@ export function createStation({ dir, simulated = false, config, sources, horizon
     for (const k of MEANS) if (Number.isFinite(values[k])) { const s = (m.sums[k] ??= [0, 0]); s[0] += values[k]; s[1]++; }
   }
 
+  // --- the same counts on the ground ---
+  let looked = new Map(); // day + src -> squares, not written yet
+  function ground(day, src, square, counts) {
+    const key = `${day}\n${src}`;
+    if (!looked.has(key)) looked.set(key, new Map());
+    addTo(looked.get(key), square, counts);
+  }
+  function writeGround() {
+    if (looked.size) db.tx(() => { for (const [key, cells] of looked) heat.add(...key.split('\n'), cells); });
+    looked = new Map();
+  }
+
   // --- a look at the sky, every LOOK_MS ---
   function look(now) {
     const day = dayOf(now), cells = new Map(), levels = new Map();
@@ -89,6 +106,7 @@ export function createStation({ dir, simulated = false, config, sources, horizon
       for (const o of own) {
         const h = p.by[o.id], heard = !!h?.heardAt && now - h.heardAt < FRESH_MS;
         if (!heard && !known) continue;
+        ground(day, o.id, squareAt(p.at.lat, p.at.lon, HEARD.level), [+heard, +known, +(heard && known)]);
         add(cells, `${o.id}\n${c.az}\n${c.el}\n${c.range}`, [+heard, +known, +(heard && known)]);
         const l = heard && levelCell(s, h.level);
         if (l) add(levels, `${o.id}\n${l.sector}\n${l.dist}\n${l.level}`, [1]);
@@ -110,9 +128,9 @@ export function createStation({ dir, simulated = false, config, sources, horizon
     start() {
       prune();
       timers.push(setInterval(() => minute(clock()), TICK_MS), setInterval(prune, DAY_MS / 4)); // a minute without polls counts as well
-      if (own.length) { stand(); timers.push(setInterval(() => { if (horizon.state() !== 'loading') look(clock()); }, LOOK_MS)); }
+      if (own.length) { stand(); timers.push(setInterval(() => { if (horizon.state() !== 'loading') look(clock()); }, LOOK_MS), setInterval(writeGround, GROUND_MS)); }
     },
-    stop() { for (const t of timers) clearInterval(t); timers.length = 0; close(); db.close(); },
+    stop() { for (const t of timers) clearInterval(t); timers.length = 0; close(); writeGround(); db.close(); },
 
     // Per source the steps between from and to, those with a row: { t, polls, fails, planes, heard, msgRate, noise, cpu }.
     health({ from, to, step }) {
@@ -121,6 +139,11 @@ export function createStation({ dir, simulated = false, config, sources, horizon
       for (const { src, ...r } of db.all(`SELECT src, (t / ?) * ? AS t, sum(polls) AS polls, sum(fails) AS fails, avg(planes) AS planes, avg(heard) AS heard,
         avg(msg_rate) AS msgRate, avg(noise) AS noise, avg(cpu) AS cpu FROM minutes WHERE t >= ? AND t <= ? GROUP BY src, 2 ORDER BY 2`, step, step, Math.floor(from / step) * step, to)) by[src]?.push(r);
       return { since: db.get('SELECT min(t) AS t FROM minutes').t, by };
+    },
+    // The same counts by where on the ground the planes were, per own source: core/heat.js unpackCells.
+    ground({ days, now = clock() }) {
+      writeGround();
+      return { since: heat.since(), horizon: horizon.state(), by: Object.fromEntries(own.map((s) => [s.id, heat.read({ days, now, src: s.id })])) };
     },
     // Counts of the last `days` days (0: all), per own source. skyline: deg for every degree round, hills and
     // `blocked` sectors together; core/reception.js reads the rows.

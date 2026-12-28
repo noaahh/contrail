@@ -3,7 +3,10 @@ import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FLIGHT_MS, unpackText } from '../core/tracks.js';
+import { FLOWN, unpackCells } from '../core/heat.js';
 import { DAY_MS } from '../core/time.js';
+import { fromText } from '../core/varint.js';
+import { openDb } from './db.js';
 import { createTracks } from './tracks.js';
 
 const root = mkdtempSync(join(tmpdir(), 'tracks-'));
@@ -115,4 +118,43 @@ test('a flight deleted while it goes on begins a new track', async () => {
   const t = make();
   fly(t, 0, 100); await t.remove(T + 100000); fly(t, 100, 160);
   expect(kept(t).map((x) => [x.from, x.to])).toEqual([[T + 100000, T + 159000]]);
+});
+
+const heat = (t, q = {}) => unpackCells(fromText(t.heat({ days: 0, ...q }).cells), FLOWN.width);
+const most = (cells) => Math.max(0, ...[...cells.values()].map((c) => c.reduce((a, b) => a + b)));
+
+test('finished flights go into the heatmap once, the same flight of two sources counts as one', async () => {
+  const t = make(), then = T - 3600000;
+  for (const src of [garden, net]) for (const hex of ['aaaaaa', 'bbbbbb', 'cccccc']) fly(t, 0, 200, { hex }, src, then);
+  t.settle(); await t.countAll(T); await t.countAll(T);
+  expect(most(heat(t))).toBe(3);
+  expect(most(heat(t, { src: 'garden' }))).toBe(3);
+  expect(heat(t, { src: 'nobody' }).size).toBe(0);
+  expect(t.heat({ days: 0 }).sources).toEqual(['garden', 'net']);
+  expect(heat(t, { days: 1 }).size).toBeGreaterThan(0);
+  expect(heat(t, { days: 1, now: T + 3 * DAY_MS }).size).toBe(0);
+  t.stop();
+});
+
+test('the heatmap outlives deleted tracks, also ones it had not counted yet', async () => {
+  const t = old(null);
+  expect(heat(t).size).toBe(0);
+  await t.remove(T - 30 * DAY_MS);
+  expect(kept(t).length).toBe(600);
+  expect(most(heat(t))).toBe(400);
+  await t.countAll(T);
+  expect(most(heat(t))).toBe(1000);
+  expect(t.usage().heat).toBeGreaterThan(0);
+  t.stop();
+});
+
+test('tracks from before there was a heatmap are counted after an update', async () => {
+  const dir = folder(), a = make({ dir });
+  fly(a, 0, 200, {}, garden, T - 3600000); a.stop();
+  const db = openDb(dir, { file: 'tracks.sqlite', migrations: [] });
+  db.exec('DROP TABLE heat; DROP INDEX tracks_uncounted; ALTER TABLE tracks DROP COLUMN counted; PRAGMA user_version = 1'); db.close();
+  const b = make({ dir });
+  b.start(); await Bun.sleep(20);
+  expect(most(heat(b))).toBe(1);
+  b.stop();
 });

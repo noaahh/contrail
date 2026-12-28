@@ -248,6 +248,11 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
       const now = Date.now(), days = int(url.searchParams.get('days'), 7, 3650);
       return json(req, headers, { now, days, ...station.reception({ days, now }) });
     }],
+    // The same by where on the ground the planes were, for the map.
+    ['GET', /^\/api\/reception\/ground$/, (req, headers, _, url) => {
+      const now = Date.now(), days = int(url.searchParams.get('days'), 7, 3650);
+      return json(req, headers, { now, days, ...station.ground({ days, now }) });
+    }],
     // How the sources did over ?span= (core/health.js SPANS).
     ['GET', /^\/api\/health$/, (req, headers, _, url) => {
       const now = Date.now(), span = spanOf(url.searchParams.get('span')), from = now - span.ms;
@@ -259,6 +264,11 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
       const q = url.searchParams;
       return json(req, headers, { now: Date.now(), ...tracks.list({ since: int(q.get('since'), 0, 8.64e15), until: int(q.get('until'), 8.64e15, 8.64e15),
         src: q.get('src'), hex: q.get('hex'), limit: int(q.get('limit'), TRACKS_MAX, TRACKS_MAX) }) });
+    }],
+    // How many flights went over each square of the ground in the last ?days= (0: all), by one source with ?src=.
+    ['GET', /^\/api\/tracks\/heat$/, (req, headers, _, url) => {
+      const now = Date.now(), days = int(url.searchParams.get('days'), 7, 3650);
+      return json(req, headers, { now, days, ...tracks.heat({ days, now, src: url.searchParams.get('src') }) });
     }],
     ['GET', /^\/api\/tracks\/usage$/, (req, headers, _, url) => {
       const now = Date.now(), before = url.searchParams.get('before');

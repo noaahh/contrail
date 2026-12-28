@@ -70,9 +70,11 @@ One count is one plane at one look, every 15 seconds. Three numbers are kept per
 |---|---|
 | `GET /api/sources` | Built. Each source, what it can do, its state and message rate, how many planes it hears |
 | `GET /api/reception?days=` | Built. Coverage grid, level against distance, the skyline, for a span of days |
+| `GET /api/reception/ground?days=` | Built. The same counts by where on the ground the planes were, for `Heard` on the map. Packed, see `core/heat.js` |
 | `GET /api/compare` | Built. Every plane as each source has it, and where it is in the sky |
 | `GET /api/health?span=` | Built. Each source over time: requests, failures, planes, message rate, noise, decoder load |
 | `GET /api/tracks?since=&until=&src=&hex=&limit=` | Built. The ways planes took, the latest first, at most 10,000. `data` is packed, see `core/tracks.js` |
+| `GET /api/tracks/heat?days=&src=` | Built. How many flights went over each square, by height. Packed, see `core/heat.js` |
 | `GET /api/tracks/usage?before=` | Built. How much they take, by age, and what is older than `before` |
 | `POST /api/tracks/compact` `{ before }`, `DELETE /api/tracks?before=` | Built. Fewer points, or none, for tracks that ended before a time that has to be given. `more: true` means ask again |
 | `GET /api/frames?hex=&src=` | Built. Live SSE stream of raw Mode S frames for one plane, or a sample without `hex`, never all of them |
@@ -136,7 +138,8 @@ Signal data goes into a second database, `station.sqlite`, and the tracks into a
 |---|---|---|
 | Passes, sightings, logbook | for good, as today | small |
 | Tracks: the way of every plane, per flight and source | for good, until compacted or deleted on the Storage page, built | about 8 bytes a point, 2 points for a straight stretch |
-| Coverage grid per day | for good | small |
+| Coverage grid per day, by direction and on the ground | for good, built | small |
+| Flights over each square per day | for good, also when the tracks are deleted, built | about 5 bytes a square, day and source |
 | Summary per source and minute | 90 days, built | under 1 MB a day |
 | Summary per plane and minute | 90 days, not built, no page needs it yet | about 10 MB a day |
 | Raw frames | 1 to 3 days, on the Pi | about 2 GB a day before compression |

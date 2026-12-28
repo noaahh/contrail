@@ -219,7 +219,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
       settings = s.settings;
       if (lowChanged) { W = 0; resize(); }
       if (covered !== s.covered) { covered = s.covered; if (!covered) redraw(); }
-      if (s.occupied !== lastOccupied || s.pointed !== lastPointed || s.flown !== lastFlown || s.flownInfo !== lastWays) { lastOccupied = s.occupied; lastPointed = s.pointed; lastFlown = s.flown; lastWays = s.flownInfo; redraw(); }
+      if (s.occupied !== lastOccupied || s.pointed !== lastPointed || s.flown !== lastFlown || s.flownInfo !== lastWays || s.heard !== lastHeard || s.heardInfo !== lastGround) { lastOccupied = s.occupied; lastPointed = s.pointed; lastFlown = s.flown; lastWays = s.flownInfo; lastHeard = s.heard; lastGround = s.heardInfo; redraw(); }
       if (s.insets !== lastInsets || s.discRect !== lastDisc) {
         const grew = lastInsets && s.insets.bottom > lastInsets.bottom;
         lastInsets = s.insets; lastDisc = s.discRect;
@@ -227,7 +227,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
         redraw();
       }
     }));
-    let lastInsets, lastDisc, lastOccupied, lastPointed, lastFlown = null, lastWays = null;
+    let lastInsets, lastDisc, lastOccupied, lastPointed, lastFlown = null, lastWays = null, lastHeard = null, lastGround = null;
 
     // --- details: routes and aircraft, looked up by the server (server/lookup.js) ----
     const metaCache = new Map();

@@ -21,6 +21,10 @@ export const DIST_CELL = 10000, DIST_MAX = 400000;     // m
 export const LEVEL_CELL = 2, LEVEL_MIN = -40;          // dBFS, up to 0
 export const FEW = 8; // fewer known planes in a cell than this say nothing about the antenna
 
+// What the pages let you choose: how far back in days (0: all there is), and what to look at.
+export const DAYS = [{ key: 1, name: 'Today' }, { key: 7, name: '7 days' }, { key: 30, name: '30 days' }, { key: 0, name: 'All' }];
+export const MEASURES = [{ key: 'share', name: 'Share heard' }, { key: 'heard', name: 'Times heard' }];
+
 const turn = (az) => ((az % 360) + 360) % 360;
 // The cell of a direction and distance: { az, el, range }, indices. Below the lowest edge is the lowest row.
 export function cellOf({ az, el, dist }) {

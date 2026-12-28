@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import { flatHorizon } from '../core/horizon.js';
 import { MINUTE } from '../core/health.js';
 import { NO_GEOID } from '../core/geoid.js';
+import { HEARD, squareAt, unpackCells } from '../core/heat.js';
 import { RANGES } from '../core/reception.js';
+import { fromText } from '../core/varint.js';
 import { createStation } from './station.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'station-'));
@@ -53,4 +55,15 @@ test('a look counts what was heard, and what the network knew was there', () => 
   expect(s.reception({ days: 1 }).home).toEqual({ lat: location.lat, lon: location.lon, eye: 408 + 1.7, sea: 0 });
   expect(s.reception({ days: 1, now: T + 3 * 86400000 }).by.garden.cells).toEqual([]);
   expect(s.reception({ days: 0, now: T + 3 * 86400000 }).by.garden.cells.length).toBe(2);
+});
+
+test('the same counts on the ground, kept over a restart', () => {
+  const at = join(dir, 'ground'), net = { posAt: T }, compare = () => [north('both', 30, { garden: { heardAt: T, level: -13 }, net }), north('missed', 150, { net })];
+  const a = make({ dir: at, compare }); a.look(T); a.stop();
+  const b = make({ dir: at, compare }); b.look(T);
+  const { by, since } = b.ground({ days: 1 }), cells = unpackCells(fromText(by.garden), HEARD.width), square = (km) => cells.get(squareAt(location.lat + km / 111.19, location.lon, HEARD.level));
+  expect([cells.size, square(30), square(150)]).toEqual([2, [2, 2, 2], [0, 2, 0]]);
+  expect(since).toMatch(/^\d{4}-/);
+  expect(unpackCells(fromText(b.ground({ days: 1, now: T + 3 * 86400000 }).by.garden), HEARD.width).size).toBe(0);
+  b.stop();
 });

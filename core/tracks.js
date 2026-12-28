@@ -5,6 +5,7 @@
 import { FT, R_EARTH } from './geo.js';
 import { typeNames } from './names.js';
 import { DAY_MS, hhmm, midnight, shortDate } from './time.js';
+import { fromText, reader, writer } from './varint.js';
 import { number } from './words.js';
 
 const RAD = Math.PI / 180, M_DEG = R_EARTH * RAD;
@@ -73,31 +74,29 @@ const STEP_MS = 100, STEP_DEG = 1e-5, STEP_FT = 25, NO_ALT = -4000; // 1e-5 deg 
 const zig = (v) => (v < 0 ? -v * 2 - 1 : v * 2), zag = (v) => (v % 2 ? -(v + 1) / 2 : v / 2);
 
 export function pack(points) {
-  const out = [];
-  const put = (v) => { while (v > 127) { out.push((v % 128) + 128); v = Math.floor(v / 128); } out.push(v); };
+  const out = writer(), { put } = out;
   let t = 0, lat = 0, lon = 0, alt = 0;
   for (const p of points) {
     const now = [Math.round(p.t / STEP_MS), Math.round(p.lat / STEP_DEG), Math.round(p.lon / STEP_DEG), p.alt == null ? NO_ALT : Math.round(p.alt / STEP_FT)];
     put((now[0] - t) * 2 + (p.gap ? 1 : 0)); put(zig(now[1] - lat)); put(zig(now[2] - lon)); put(zig(now[3] - alt));
     [t, lat, lon, alt] = now;
   }
-  return Uint8Array.from(out);
+  return out.bytes();
 }
 export function unpack(bytes) {
-  const out = [];
-  let i = 0, t = 0, lat = 0, lon = 0, alt = 0;
-  const get = () => { let v = 0, k = 1, b; do { b = bytes[i++]; v += (b & 127) * k; k *= 128; } while (b > 127); return v; };
-  while (i < bytes.length) {
+  const out = [], { get, more } = reader(bytes);
+  let t = 0, lat = 0, lon = 0, alt = 0;
+  while (more()) {
     const head = get(), gap = head % 2 === 1;
     t += Math.floor(head / 2); lat += zag(get()); lon += zag(get()); alt += zag(get());
     out.push({ t: t * STEP_MS, lat: lat * STEP_DEG, lon: lon * STEP_DEG, alt: alt === NO_ALT ? null : alt * STEP_FT, gap });
   }
   return out;
 }
-export const unpackText = (base64) => unpack(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)));
+export const unpackText = (base64) => unpack(fromText(base64));
 
 // --- on the page ---
-export const SPANS = [{ key: '1h', name: '1 hour', ms: 3600000 }, { key: '24h', name: '24 hours', ms: 24 * 3600000 }, { key: '7d', name: '7 days', ms: 7 * 24 * 3600000 }];
+export const SPANS = [{ key: '1h', name: '1 h', ms: 3600000 }, { key: '24h', name: '24 h', ms: 24 * 3600000 }]; // further back it is a heatmap: heat.js
 export const TRACKS_MAX = 10000; // in one answer, the latest ones
 // Heights that get a colour of their own, m above sea; the last one is open.
 export const BANDS = [{ to: 1500, name: 'below 1500 m' }, { to: 4000, name: 'to 4000 m' }, { to: 8000, name: 'to 8000 m' }, { to: Infinity, name: 'higher' }];

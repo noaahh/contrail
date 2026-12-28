@@ -27,7 +27,7 @@ export function Storage() {
         </section>
         <Ages ages={data.ages} />
         <Room days={days} setDays={setDays} older={data.before === before && data.round === round ? data.older : null} before={before} onDone={() => setRound((n) => n + 1)} />
-        <p className="max-w-[72ch] text-[13px] leading-relaxed text-soft">Passes, the logbook, reception and health are not touched by this. A public network is only asked while somebody has Contrail open, so its tracks have holes. A receiver of your own is always recorded.</p>
+        <p className="max-w-[72ch] text-[13px] leading-relaxed text-soft">Passes, the logbook, reception and health are not touched by this. The heatmap of where flights went stays as well, also when their tracks are deleted: it only has the number of flights over each place, and takes {bytesWords(data.heat)}. A public network is only asked while somebody has Contrail open, so its tracks have holes. A receiver of your own is always recorded.</p>
       </div>
     </div>
   );

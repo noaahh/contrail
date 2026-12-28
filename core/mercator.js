@@ -1,12 +1,13 @@
 // The map view's geometry: web mercator with 512 px/pt tiles, the convention MapLibre uses, so
 // overlays sit exactly on the basemap's streets. North up; zoom is fractional.
-const RAD = Math.PI / 180, TILE = 512, R = 6378137;
+const RAD = Math.PI / 180, R = 6378137;
+export const TILE = 512;
 export const ZOOM_MIN = 3, ZOOM_MAX = 16;
 
 export const worldX = (lon, z) => ((lon + 180) / 360) * TILE * 2 ** z;
 export const worldY = (lat, z) => ((1 - Math.asinh(Math.tan(Math.max(-85.05, Math.min(85.05, lat)) * RAD)) / Math.PI) / 2) * TILE * 2 ** z;
-const lonOf = (x, z) => (x / (TILE * 2 ** z)) * 360 - 180;
-const latOf = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / (TILE * 2 ** z)))) / RAD;
+export const lonOf = (x, z) => (x / (TILE * 2 ** z)) * 360 - 180;
+export const latOf = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / (TILE * 2 ** z)))) / RAD;
 export const midY = (v) => (v.top ?? 0) + (v.height - (v.top ?? 0) - (v.bottom ?? 0)) / 2;
 
 // view: { lat, lon, zoom, width, height, top?, bottom? }. The middle is the middle of what top and
