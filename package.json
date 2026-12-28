@@ -6,7 +6,7 @@
     "dev": "bun --bun vite",
     "build": "bun --bun vite build",
     "start": "bun server/index.js",
-    "test": "bun test src server bench",
+    "test": "bun test src server bench core",
     "bench:build": "PG_PROFILE=1 bun --bun vite build --outDir dist-bench",
     "bench:serve": "bun bench/serve.js --dir dist-bench",
     "bench": "bun bench/run.js"

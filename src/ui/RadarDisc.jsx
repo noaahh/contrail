@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { store, actions } from '../store.js';
-import { discPoint, discWedge } from '../view.js';
+import { discPoint, discWedge } from '../../core/view.js';
 
 const RANGE_M = 40000; // the disc's edge; rings at a third and two thirds
 

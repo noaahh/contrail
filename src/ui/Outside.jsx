@@ -3,14 +3,16 @@ import { createPortal } from 'react-dom';
 import { Check, Compass } from 'lucide-react';
 import { setSetting, store } from '../store.js';
 import { askCompass, compassPossible, guide, watchCompass } from '../orientation.js';
-import { MOTION, motion, pickTarget, timing } from '../outside.js';
-import { landmarkCue } from '../landmarks.js';
-import { height, lookFor, nextTitle } from '../words.js';
-import { useStore } from './hooks.js';
-import { Button, cx } from './bits.jsx';
-import { Switch } from './Menu.jsx';
+import { MOTION, motion, openingCue, pickTarget, timing } from '../../core/outside.js';
+import { samePass } from '../../core/alert.js';
+import { homeAlert } from '../home-alert.js';
+import { landmarkCue } from '../../core/landmarks.js';
+import { height, lookFor, nextTitle } from '../../core/words.js';
+import { useStore, useWhereabouts } from './hooks.js';
+import { Button, Switch, cx } from './bits.jsx';
 
-const close = () => store.set({ panel: null });
+const close = () => (store.get().alert?.state === 'home' ? homeAlert.done() : store.set({ panel: null }));
+const isIphone = /iPhone|iPod/.test(navigator.userAgent);
 const canAsk = () => typeof window.DeviceOrientationEvent?.requestPermission === 'function';
 const QUIET_MS = 3000; // no compass reading for this long: back to directions from north
 
@@ -53,24 +55,28 @@ function useWakeLock() {
 // glance: with the compass, which way to turn from where the phone points, then how far to look up;
 // without, a direction and a height in words. hex: the plane to find (opened on purpose, pinned
 // until skipped); without it the plane selected when Outside opens, else the passes in order.
+// Opened by an alert (home-alert.js) it stays with that very pass: its opening first, then the plane.
 export function Outside({ log, hex }) {
   useWakeLock();
+  useWhereabouts();
   useEffect(() => {
     const key = (e) => { if (e.key === 'Escape') close(); };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
   }, []);
   const { device, status, ask } = useCompass();
-  const passes = useStore((s) => s.passes), selected = useStore((s) => s.selected);
+  const alert = useStore((s) => (s.alert?.state === 'home' || s.alert?.state === 'here' ? s.alert : null)), loading = useStore((s) => !s.ready || !s.status);
+  const all = useStore((s) => s.passes), any = useStore((s) => s.selected);
+  const passes = alert ? all.filter((p) => samePass(alert.pass, p)) : all, selected = !alert || samePass(alert.pass, any) ? any : null;
   const buzz = useStore((s) => s.settings.buzz);
-  const [first] = useState(() => hex ?? store.get().selectedHex ?? store.get().featuredHex ?? null);
+  const [first] = useState(() => hex ?? alert?.pass.hex ?? store.get().selectedHex ?? store.get().featuredHex ?? null);
   const [pick, setPick] = useState({ pin: first, skipped: [] });
   const { target, then, lost } = pickTarget(pick, passes, selected);
-  const lastName = useRef(null);
+  const lastName = useRef(alert?.pass.name ?? null);
   if (target?.pinned) lastName.current = target.name;
   useBuzz(buzz, target);
   const skip = (h) => setPick((p) => ({ pin: then?.hex ?? null, skipped: [...p.skipped, h] }));
-  const thenRow = (
+  const thenRow = alert ? null : (
     <div className="flex items-center justify-between gap-3 text-[15px] text-soft">
       <span className="min-w-0 truncate">{then ? (then.t != null ? nextTitle(lookFor(then)) : then.name) : 'Nothing else coming yet'}</span>
       {then && (target || lost) && (
@@ -87,7 +93,9 @@ export function Outside({ log, hex }) {
         <span className="text-[13px] font-medium tracking-[0.1em] text-amber uppercase">Outside</span>
         <button type="button" autoFocus onClick={close} className="min-h-11 rounded-full border border-line px-4 text-sm">Back inside</button>
       </div>
-      {lost
+      {lost && alert && loading
+        ? <p role="status" className="my-auto text-center text-[17px] text-soft">Checking the sky…</p>
+        : lost
         ? <>
           <div className="my-auto text-center" aria-live="polite">
             <h1 className="text-[30px] leading-tight font-semibold">Lost track of {lastName.current ?? 'that plane'}</h1>
@@ -100,7 +108,7 @@ export function Outside({ log, hex }) {
             <h1 className="text-[30px] font-semibold">Nothing coming over you</h1>
             <p className="mt-3 text-[17px] text-soft">Stay a while. The next plane shows up here by itself.</p>
           </div>
-          : <Guide target={target} device={device} status={status} ask={ask} log={log} thenRow={thenRow} />}
+          : <Guide target={target} device={device} status={status} ask={ask} log={log} thenRow={thenRow} alertId={alert?.id} />}
       {'vibrate' in navigator && (
         <div className="mt-auto border-t border-line pt-2">
           <Switch label="Buzz a minute before" hint="The phone vibrates when the plane is about a minute out." checked={buzz} onChange={(v) => setSetting('buzz', v)} />
@@ -111,18 +119,23 @@ export function Outside({ log, hex }) {
   );
 }
 
-function Guide({ target, device, status, ask, log, thenRow }) {
+function Guide({ target: plane, device, status, ask, log, thenRow, alertId }) {
+  // Alerted before it is in sight: where it will come into sight, not where it is behind the hills.
+  const opening = alertId && !plane.turning ? openingCue(plane.window) : null;
+  const target = opening ? { ...plane, from: plane.window.startBearing, nowElev: plane.window.startElevation } : plane;
   const g = guide(device, target.from, target.nowElev);
-  const m = motion(target), when = timing(target);
+  if (opening && g.found) g.action = 'Watch here';
+  const m = opening ? null : motion(target), when = timing(target);
   const spotted = !!log.spotted(target);
   const cue = useStore((s) => s.where?.atHome && landmarkCue(s.settings.landmarks, target.from, target.nowElev));
-  const detail = [g.detail, target.now?.hidden && 'Hidden from here right now'].filter(Boolean).join('. ');
+  const detail = [g.detail, !opening && target.now?.hidden && 'Hidden from here right now'].filter(Boolean).join('. ');
   return (
     <>
       <div>
         <h1 className="text-[26px] leading-tight font-semibold">{target.name}</h1>
         <p className="mt-1 text-[16px] text-soft">{[target.dest && `To ${target.dest}`, target.elevation != null && !target.leaving && `passes ${height(lookFor(target).elevation)}`].filter(Boolean).join(', ')}</p>
       </div>
+      {opening && <p className="text-[17px] leading-snug">{opening}</p>}
       <p className="sr-only" aria-live="polite">{`${target.name}. ${g.action}${m ? `, ${MOTION[m]}` : ''}`}</p>
       <div className={cx('rounded-[18px] bg-tint px-5 py-4', g.found && 'ring-2 ring-amber')}>
         <p className="font-heading text-[44px] leading-[1.05] font-semibold text-amber">
@@ -147,6 +160,12 @@ function Guide({ target, device, status, ask, log, thenRow }) {
         {spotted && <Check aria-hidden="true" className="size-5" />}{spotted ? 'Spotted' : 'Spotted it'}
       </Button>
       {spotted && <p className="-mt-2 text-center text-[14px] text-soft">{log.pending ? 'Waiting to sync with home.' : 'Saved to your logbook.'}</p>}
+      {alertId && isIphone && (
+        <div className="flex flex-col gap-1.5 text-center">
+          <a href={`contrail://find?pass=${encodeURIComponent(alertId)}`} className="flex min-h-11 items-center justify-center rounded-xl border border-line px-4 text-sm">Find in iPhone app</a>
+          <p className="text-[13px] text-soft">Requires the iPhone app connected to this server.</p>
+        </div>
+      )}
       <CompassNote status={status} ask={ask} />
       {thenRow}
     </>

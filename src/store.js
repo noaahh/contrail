@@ -1,6 +1,8 @@
 // The one channel between the drawn sky (scene.js) and the React overlay. The scene pushes
 // snapshots in and fills `actions`; React reads slices with useSyncExternalStore. Kept apart
 // from scene.js so the UI can render before the scene has started.
+import { finite, isObj } from '../core/check.js';
+
 const SETTINGS_KEY = 'plane-gazing:settings';
 const DEFAULTS = {
   landmarks: [],   // names and compass bearings on this device's home skyline
@@ -13,8 +15,6 @@ const DEFAULTS = {
   place: null,      // where this device stands, place.js: null (home) or { kind: 'device' | 'picked', lat, lon }
   eyeHeightM: null, // m above the ground here; null: config.json's
 };
-const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
-const finite = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 const cleanPlace = (p) => {
   if (!isObj(p) || (p.kind !== 'device' && p.kind !== 'picked')) return null;
   if (!finite(p.lat, -90, 90) || !finite(p.lon, -180, 180)) return null;
@@ -88,7 +88,14 @@ let snap = {
   menuSection: null, exampleLocation: false,
   where: null,    // place.js standing().where, plus nearHomeNm: home, across town or away
   picking: false, // choosing where you stand on the map
+  seenAt: null,   // { lat, lon, when, back: mode }: a sighting's place shown on the map, and where to go back to
+  logbookLeft: null, // what was open in the logbook when that was asked for, Collection.jsx
   ambient: null,  // { hex, name } while the view is watching a plane by itself (ambient.js)
+  push: { state: 'checking', permission: null, alerts: null, offline: false, offer: null }, // alerts to this browser, push.js
+  alert: null,    // the tapped alert: { id, state, pass, label }, home-alert.js
+  standIn: null,  // { place, minElev }: where the sky is shown from while looking into that alert, instead of settings.place
+  homeTimeZone: null, // home's, for the times of what happened there
+  station: null,  // home, { lat, lon }: config.json's location; null while not known or still the example
   sun: null, home: null,
   settings: load(SETTINGS_KEY, DEFAULTS),
 };

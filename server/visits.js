@@ -2,6 +2,7 @@
 // /api/aircraft and /api/stream with ?lat=&lon=. Each place gets its own feed and view, opened by
 // server/app.js on the first request and closed once nobody has looked for a while. Places are
 // snapped to a 0.1° grid, so people standing near each other share one.
+import { NM } from '../core/geo.js';
 import { fromHome } from './aircraft.js';
 
 export const MAX_VISITS = 2; // each one polls adsb.lol, which rate-limits per IP
@@ -15,7 +16,7 @@ const coord = (v) => (v == null || !v.trim() ? NaN : Number(v)); // Number('') i
 export function placeOf(params, home, nearNm) {
   const lat = coord(params.get('lat')), lon = coord(params.get('lon'));
   if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return null;
-  if (fromHome(home, lat, lon).dist <= nearNm * 1852) return null;
+  if (fromHome(home, lat, lon).dist <= nearNm * NM) return null;
   return { lat: snap(lat), lon: snap(lon) };
 }
 

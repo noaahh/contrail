@@ -1,32 +1,21 @@
 // The sky itself on the GPU: one full-screen pass for the colours (looked up per pixel from the
 // texture sky-color.js makes, so the model lives in one place, dithered against banding), the sun
 // disc, and the stars as points. A few hundred bytes of shader instead of a 3D engine; it draws
-// only when the view or the sky changed. Returns null without WebGL (sky-view.js then paints a
+// only when the view or the sky changed. Returns null without WebGL (scene.js then paints a
 // plain gradient).
-import { TEX } from './sky-color.js';
+import { TEX } from '../core/sky-color.js';
+import { LOOK, SUN } from '../core/sky-shader.js';
 
 const VS_QUAD = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }';
 
-// Screen pixel -> direction, the inverse of projection.js (gl_FragCoord is from the bottom left).
+// gl_FragCoord is from the bottom left, as is uCenter here.
 const FS_SKY = `precision highp float;
-uniform vec2 uCenter; uniform float uScale, uK; uniform vec3 uF, uR, uU;
-uniform sampler2D uSky; uniform vec3 uSun, uSunColor; uniform float uSunR, uSunOn;
-const float PI = 3.14159265;
+uniform sampler2D uSky;
+${LOOK}${SUN}
 void main() {
-  vec2 q = (gl_FragCoord.xy - uCenter) / uScale / (1.0 + uK);
-  float rho2 = dot(q, q);
-  float cz = (-rho2 * uK + sqrt(1.0 + rho2 * (1.0 - uK * uK))) / (rho2 + 1.0);
-  vec3 d = normalize(q.x * (cz + uK) * uR + q.y * (cz + uK) * uU + cz * uF);
-  float el = degrees(asin(clamp(d.z, -1.0, 1.0)));
-  float az = degrees(atan(d.x, d.y));
-  float v = pow(clamp((el - ${TEX.lo.toFixed(1)}) / ${TEX.span.toFixed(1)}, 0.0, 1.0), ${(1 / TEX.pow).toFixed(6)});
-  vec2 uv = vec2(az / 360.0 + ${(0.5 / TEX.W).toFixed(6)}, (v * ${(TEX.H - 1).toFixed(1)} + 0.5) / ${TEX.H.toFixed(1)});
-  vec3 c = texture2D(uSky, uv).rgb;
-  float a = acos(clamp(dot(d, uSun), -1.0, 1.0));
-  c = mix(c, uSunColor, uSunOn * smoothstep(uSunR * 1.15, uSunR * 0.85, a));
-  c += uSunColor * uSunOn * 0.22 * exp(-a / (uSunR * 3.0));
-  float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
-  gl_FragColor = vec4(c + (n - 0.5) / 255.0, 1.0);
+  vec3 d = look(gl_FragCoord.xy - uCenter);
+  vec3 c = texture2D(uSky, vec2(texCol(azimuth(d)), texRow(elevation(d))) / vec2(${TEX.W.toFixed(1)}, ${TEX.H.toFixed(1)})).rgb;
+  gl_FragColor = vec4(withSun(c, d) + grain(gl_FragCoord.xy), 1.0);
 }`;
 
 // Stars: J2000 unit vectors turned to east, north, up by uStar (astro.js starMatrix), lifted by
@@ -68,6 +57,7 @@ function program(gl, vs, fs) {
     gl.shaderSource(s, src); gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
     gl.attachShader(p, s);
+    gl.deleteShader(s); // goes with the program
   }
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
@@ -151,6 +141,11 @@ export function createSkyGL(canvas) {
       gl.drawArrays(gl.POINTS, 0, starCount);
       for (const a of attrs) gl.disableVertexAttribArray(a);
     },
-    dispose() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
+    // Not the context itself: the canvas stays, and the next scene on it (another place) gets the same one back.
+    dispose() {
+      for (const x of [sky.p, stars.p]) gl.deleteProgram(x);
+      for (const b of [quad, starBuf]) gl.deleteBuffer(b);
+      gl.deleteTexture(tex);
+    },
   };
 }

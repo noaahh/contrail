@@ -3,9 +3,10 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { actions, store } from '../store.js';
 import { SkyConditions } from './SkyConditions.jsx';
 import { readHistory } from '../api.js';
-import { dayName, daySlice, furthestBack, hourStrip, timeline, todayLine } from '../tonight.js';
+import { daySlice, furthestBack, hourStrip, timeline, todayLine } from '../../core/tonight.js';
 import { conditionsSummary } from '../conditions.js';
-import { sunTimes, twilightLine } from '../sun.js';
+import { DAY_MS, dayName, hhmm } from '../../core/time.js';
+import { sunTimes, twilightLine } from '../../core/sun.js';
 import { skyNow } from '../clock.js';
 import { stats, useStore } from './hooks.js';
 import { Eyebrow, cx } from './bits.jsx';
@@ -44,14 +45,13 @@ export function TonightPanel({ log, wide, title = 'Sky timeline', conditions }) 
   return <Panel title={title} wide={wide}><Timeline log={log} conditions={conditions} /></Panel>;
 }
 
-const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 // When it gets dark (or light) at home, from sun.js. Recomputed once a minute at most.
 function useTwilight() {
   const home = useStore((s) => s.home), minute = useStore(() => Math.floor(skyNow() / 60000));
   return useMemo(() => {
     if (!home) return null;
     const now = skyNow(), noon = new Date(now); noon.setHours(12, 0, 0, 0);
-    const today = sunTimes(noon.getTime(), home.lat, home.lon), tomorrow = sunTimes(noon.getTime() + 86400000, home.lat, home.lon);
+    const today = sunTimes(noon.getTime(), home.lat, home.lon), tomorrow = sunTimes(noon.getTime() + DAY_MS, home.lat, home.lon);
     return twilightLine(today, tomorrow, now, hhmm);
   }, [home, minute]); // eslint-disable-line react-hooks/exhaustive-deps
 }

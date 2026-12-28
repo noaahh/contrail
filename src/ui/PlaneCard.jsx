@@ -1,28 +1,28 @@
 import { useState } from 'react';
-import { Check, Compass, Crosshair, History, Star, X } from 'lucide-react';
+import { Check, Compass, Crosshair, History, Navigation, Star, X } from 'lucide-react';
+import { homeAlert } from '../home-alert.js';
 import { actions, store } from '../store.js';
-import { dataLine, planeSentence } from '../words.js';
-import { typeNames } from '../names.js';
-import { useProfile, useStore } from './hooks.js';
+import { familyOf } from '../../core/collection.js';
+import { hhmm, shortDate } from '../../core/time.js';
+import { dataLine, planeSentence } from '../../core/words.js';
+import { typeNames } from '../../core/names.js';
+import { useProfile, useStore, useWhereabouts } from './hooks.js';
 import { Button, Eyebrow, cx } from './bits.jsx';
 
-const dayMonth = new Intl.DateTimeFormat([], { day: 'numeric', month: 'short' });
-const dayMonthYear = new Intl.DateTimeFormat([], { day: 'numeric', month: 'short', year: 'numeric' });
-const clock = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' });
-const day = (t) => (new Date(t).getFullYear() === new Date().getFullYear() ? dayMonth : dayMonthYear).format(t);
 const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 
 // One plane: who it is, where it flies from and to, one sentence about where it is and where it
 // will pass, and what you and it have behind you. The numbers sit behind "More".
 export function PlaneCard({ log, className }) {
   const f = useStore((s) => s.selected), following = useStore((s) => s.followingHex && s.followingHex === s.selectedHex);
-  const [more, setMore] = useState(false);
+  const [more, setMore] = useState(false), preview = useStore((s) => s.alert?.state === 'preview');
+  useWhereabouts();
   const profile = useProfile(f?.hex);
   if (!f) return null;
   const spotted = log.spotted(f);
   const earlier = log.log.filter((e) => e.hex === f.hex && e.id !== spotted?.id);
-  const family = typeNames(f.type, f.aircraft)?.family;
-  const firstOfType = !spotted && family && !log.log.some((e) => typeNames(e.type, e.aircraft)?.family === family);
+  const family = familyOf(f.type, f.aircraft);
+  const firstOfType = !spotted && family && !log.log.some((e) => familyOf(e.type, e.aircraft) === family);
   const r = f.route && f.route !== 'error' ? f.route : null;
   const sub = [!r && f.route === undefined && 'Looking up the route', f.callsign !== f.name && f.callsign, f.registration].filter(Boolean).join(' · ');
   return (
@@ -47,12 +47,14 @@ export function PlaneCard({ log, className }) {
             <Crosshair aria-hidden="true" className="size-4" />{following ? 'Following' : 'Follow it'}
           </Button>
           <Button variant="outline" className={cx('flex-1', spotted && 'border-amber text-amber')} aria-pressed={!!spotted} onClick={() => log.toggle(f)}>
-            <Check aria-hidden="true" className="size-4" />{spotted ? `Spotted at ${clock.format(spotted.at)}` : earlier.length ? 'Spotted it again' : 'Spotted it'}
+            <Check aria-hidden="true" className="size-4" />{spotted ? `Spotted at ${hhmm(spotted.at)}` : earlier.length ? 'Spotted it again' : 'Spotted it'}
           </Button>
         </div>
-        <Button variant="plain" className="-mt-1.5 justify-start px-2 text-soft" onClick={() => store.set({ panel: 'outside' })}>
-          <Compass aria-hidden="true" className="size-4" />Find this plane
-        </Button>
+        {preview
+          ? <Button variant="plain" className="-mt-1.5 justify-start px-2 text-soft" onClick={homeAlert.checkHere}><Navigation aria-hidden="true" className="size-4" />Use my location</Button>
+          : <Button variant="plain" className="-mt-1.5 justify-start px-2 text-soft" onClick={() => store.set({ panel: 'outside' })}>
+            <Compass aria-hidden="true" className="size-4" />Find this plane
+          </Button>}
         {firstOfType && (
           <p className="flex items-center gap-2 text-sm text-amber"><Star aria-hidden="true" className="size-4" />First {typeNames(f.type, f.aircraft).short} in your collection</p>
         )}
@@ -109,7 +111,7 @@ function YouAndIt({ earlier, visits }) {
         <div className="text-sm text-ink">
           <p className="flex items-center gap-2"><Check aria-hidden="true" className="size-4 shrink-0 text-amber" />You spotted it {times(earlier.length)} before</p>
           <ul className="mt-1 flex flex-col gap-0.5 pl-6 text-soft">
-            {shown.map((e) => <li key={e.id}><span className="tabular-nums">{day(e.at)}</span>{legOf(e) && `, ${legOf(e)}`}</li>)}
+            {shown.map((e) => <li key={e.id}><span className="tabular-nums">{shortDate(e.at)}</span>{legOf(e) && `, ${legOf(e)}`}</li>)}
             {earlier.length > shown.length && <li>and {earlier.length - shown.length} more in your log</li>}
           </ul>
         </div>
@@ -118,8 +120,8 @@ function YouAndIt({ earlier, visits }) {
         <p className="flex items-center gap-2 text-sm text-soft">
           <History aria-hidden="true" className="size-4 shrink-0" />
           {visits.count === 0 ? 'No earlier passes over home on record'
-            : visits.count === 1 ? `Passed over home once before, on ${day(visits.last)}`
-            : `Passed over home ${times(visits.count)} since ${day(visits.first)}, last on ${day(visits.last)}`}
+            : visits.count === 1 ? `Passed over home once before, on ${shortDate(visits.last)}`
+            : `Passed over home ${times(visits.count)} since ${shortDate(visits.first)}, last on ${shortDate(visits.last)}`}
         </p>
       )}
     </section>

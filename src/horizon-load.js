@@ -2,19 +2,20 @@
 // same place, eye height and source, else built in a worker (horizon-worker.js) and kept, the last
 // few places at once so going between home and elsewhere does not build them again. It is derived
 // from your location, so it stays in the browser, never in the app's files.
-import { buildHorizon } from './horizon-build.js';
-import { decodeHorizon, encodeHorizon, flatHorizon } from './horizon.js';
+import { buildHorizon } from '../core/horizon-build.js';
+import { decodeHorizon, encodeHorizon, flatHorizon } from '../core/horizon.js';
+import { decodeTile } from './decode-tile.js';
 
 const KEY = 'plane-gazing:horizon', VERSION = 3, KEEP = 4;
 
 // config: GET /api/config. geoid: geoid.js. Resolves { ground (ellipsoidal m at home), horizon,
 // state: 'ready' | 'flat' (no data) | 'none' (no elevation source configured) }.
-export async function loadHorizon(config, geoid, { storage = globalThis.localStorage, signal } = {}) {
+export async function loadHorizon(config, geoid, { storage = globalThis.localStorage, signal, fetchFn, decode } = {}) {
   const { lat, lon, alt, eyeHeightM } = config.location, src = config.elevation;
   const N = geoid.undulation(lat, lon), toEllipsoid = src?.datum === 'ellipsoid' ? 0 : N;
   const fallback = { ground: (alt ?? 0) + N, horizon: flatHorizon(eyeHeightM) };
   if (!src) return { ...fallback, state: 'none' };
-  const id = [VERSION, lat.toFixed(5), lon.toFixed(5), eyeHeightM, alt, src.url, src.maximumLevel].join('|');
+  const id = [VERSION, lat.toFixed(5), lon.toFixed(5), eyeHeightM, alt, src.url, src.maximumLevel, src.datum].join('|');
   let kept = [];
   try {
     const v = JSON.parse(storage?.getItem(KEY) ?? 'null');
@@ -33,13 +34,15 @@ export async function loadHorizon(config, geoid, { storage = globalThis.localSto
   const msg = { lat, lon, eyeHeightM, ground: alt == null ? null : alt + N - toEllipsoid, source: src };
   let r;
   try {
-    r = await inWorker(msg, signal) ?? await onMain(msg);
+    r = (fetchFn || decode ? null : await inWorker(msg, signal)) ?? await onMain(msg, { fetchFn, decode });
   } catch (e) {
     console.warn('horizon unavailable, drawing it flat', e);
     return { ...fallback, state: 'flat' };
   }
-  const entries = [{ id, ground: r.ground, horizon: r.horizon }, ...kept.filter((k) => k?.id !== id)].slice(0, KEEP);
-  try { storage?.setItem(KEY, JSON.stringify(entries)); } catch {}
+  if (!r.failed) {
+    const entries = [{ id, ground: r.ground, horizon: r.horizon }, ...kept.filter((k) => k?.id !== id)].slice(0, KEEP);
+    try { storage?.setItem(KEY, JSON.stringify(entries)); } catch {}
+  }
   return { ground: r.ground + toEllipsoid, horizon: decodeHorizon(r.horizon), state: 'ready' };
 }
 
@@ -61,7 +64,7 @@ function inWorker(msg, signal) {
   });
 }
 
-async function onMain(msg) {
-  const r = await buildHorizon(msg);
-  return { ground: r.ground, horizon: encodeHorizon(r.horizon) };
+async function onMain(msg, { fetchFn, decode = decodeTile } = {}) {
+  const r = await buildHorizon(msg, { decode, ...(fetchFn && { fetchFn }) });
+  return { ground: r.ground, horizon: encodeHorizon(r.horizon), failed: r.failed };
 }

@@ -4,13 +4,14 @@
 // shape of a hand-written config.json entry (server/config.js), which server/airports.js reads.
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { along, bearing, distance, FT, NM } from '../core/geo.js';
+import { DAY_MS } from '../core/time.js';
 
 export const BASE_URL = 'https://davidmegginson.github.io/ourairports-data/';
-export const REFRESH_MS = 30 * 86400000;
+export const REFRESH_MS = 30 * DAY_MS;
 const RETRY_MS = 6 * 3600000; // after a failed refresh, the old copy is used this long before trying again
 // The start of each file's header: a download that doesn't begin with it (an error page) is not kept.
 const FILES = { 'airports.csv': '"id","ident","type"', 'runways.csv': '"id","airport_ref","airport_ident"' };
-const R = 6371000, RAD = Math.PI / 180, FT = 0.3048, NM = 1852;
 // Asphalt, concrete, bitumen, paved and mixes starting with one of them ("ASPH-G", "CONC-TURF").
 const HARD = /^\s*(asp|con|bit|pem|pav|cop|bet|tarmac|macadam|sealed|hard|compos)/i;
 // Ranking: distance times this, so a large airport counts as near as a medium one half as far
@@ -105,20 +106,6 @@ export function createAirportData({ dir, maxAgeMs = REFRESH_MS, baseUrl = BASE_U
 const num = (s) => (s === '' || s == null ? null : Number.isFinite(+s) ? +s : null);
 const round = (v, d) => Math.round(v * 10 ** d) / 10 ** d;
 
-// Flat-earth offsets are fine over a runway's length.
-function distance(a, b) {
-  const x = (b.lon - a.lon) * RAD * R * Math.cos(a.lat * RAD), y = (b.lat - a.lat) * RAD * R;
-  return Math.hypot(x, y);
-}
-function bearing(a, b) {
-  const x = (b.lon - a.lon) * Math.cos(a.lat * RAD), y = b.lat - a.lat;
-  return (Math.atan2(x, y) / RAD + 360) % 360;
-}
-function move(p, hdg, m) {
-  const h = hdg * RAD;
-  return { lat: p.lat + (m * Math.cos(h)) / R / RAD, lon: p.lon + (m * Math.sin(h)) / (R * Math.cos(p.lat * RAD)) / RAD };
-}
-
 // The code config.json and METARs use: ICAO where there is one, else the GPS code or OurAirports' ident.
 const code = (a) => a.icao_code || a.gps_code || a.ident;
 
@@ -136,7 +123,7 @@ export function buildAirport(a, runways) {
       const id = r[`${p}_ident`].trim();
       if (ends.some((e) => e.id === id)) continue; // a duplicate in the data
       const hdg = num(r[`${p}_heading_degT`]) ?? round(bearing(from, to), 1);
-      const t = move(from, hdg, (num(r[`${p}_displaced_threshold_ft`]) ?? 0) * FT);
+      const t = along(from.lat, from.lon, hdg, (num(r[`${p}_displaced_threshold_ft`]) ?? 0) * FT);
       ends.push({ id, lat: round(t.lat, 6), lon: round(t.lon, 6), hdg });
       lengths.set(id, length);
       if (num(r[`${p}_elevation_ft`]) != null) elevs.push(num(r[`${p}_elevation_ft`]));

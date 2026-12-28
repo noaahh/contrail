@@ -14,5 +14,8 @@
     "style": "https://tiles.openfreemap.org/styles/positron",
     "darkStyle": "https://tiles.openfreemap.org/styles/dark"
   },
-  "airports": { "auto": true, "maxDistanceNm": 40, "max": 4 }
+  "airports": { "auto": true, "maxDistanceNm": 40, "max": 4 },
+  "timeZone": null,
+  "apns": null,
+  "webPush": { "contact": "mailto:admin@example.com" }
 }

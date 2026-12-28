@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy", "tifffile", "imagecodecs"]
 # ///
-"""Builds src/assets/egm2008-30min.bin, the geoid grid src/geoid.js reads.
+"""Builds core/assets/egm2008-30min.bin, the geoid grid core/geoid.js reads.
 
 Source: NGA's EGM2008 geoid undulations (public domain), as the 2.5' grid PROJ publishes,
 https://cdn.proj.org/us_nga_egm08_25.tif (sha256 4191d471eefebf24091b56dbc604353cb3b8cf8cc70e448bb9ae56a272bef17a).
@@ -35,6 +35,6 @@ rows, cols = grid.shape
 deltas = np.diff(grid, axis=1, prepend=0)
 assert np.abs(deltas).max() < 32768
 out = np.concatenate([np.array([rows, cols, UNITS, 0]), deltas.ravel()]).astype('<i2')
-dest = Path(__file__).resolve().parent.parent / 'src' / 'assets' / 'egm2008-30min.bin'
+dest = Path(__file__).resolve().parent.parent / 'core' / 'assets' / 'egm2008-30min.bin'
 dest.write_bytes(gzip.compress(out.tobytes(), compresslevel=9, mtime=0))
 print(f'{dest}: {rows}x{cols}, {dest.stat().st_size / 1024:.0f} kB')

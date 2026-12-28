@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { apiUrl } from '../api.js';
-import { timeoutSignal } from '../signal.js';
-import { contrailOutlook, eveningLight } from '../sky-conditions.js';
+import { readUpperAir } from '../api.js';
+import { contrailOutlook, eveningLight } from '../../core/sky-conditions.js';
+import { hhmm } from '../../core/time.js';
 import { skyNow } from '../clock.js';
 import { useStore } from './hooks.js';
 import { Eyebrow, cx } from './bits.jsx';
 
-const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const heightLabel = (m) => `${m / 1000} km`;
 
 // The server's upper air forecast (server/upper-air.js), every half hour while shown. A server
@@ -15,9 +14,8 @@ function useUpperAir() {
   const [data, setData] = useState(null);
   useEffect(() => {
     let alive = true;
-    const load = () => fetch(apiUrl('/api/upper-air', import.meta.env.VITE_API_URL), { signal: timeoutSignal(10000) })
-      .then((r) => (r.ok ? r.json() : { status: r.status === 404 ? 'off' : 'unavailable' }))
-      .catch(() => ({ status: 'unavailable' }))
+    const load = () => readUpperAir()
+      .catch((e) => ({ status: e?.status === 404 ? 'off' : 'unavailable' }))
       .then((d) => alive && setData(d));
     load();
     const id = setInterval(load, 30 * 60000);

@@ -1,28 +1,28 @@
-import { closestApproach, routeProgress, visible } from './predict.js';
-import { viewingWindow, keepPass } from './windows.js';
+import { airportMiddle } from '../core/airports.js';
+import { closestApproach } from '../core/predict.js';
+import { advance, createTracker, PASS_HORIZON_S, PASS_KM, reckon } from '../core/tracker.js';
 import { store, actions, setSetting } from './store.js';
 import { attachLookControls } from './look-controls.js';
-import { loadGeoid, NO_GEOID } from './geoid.js';
-import { angularSpeed, renderInterval } from './cadence.js';
-import { placeLabel, strongSet, wantsDot, wantsLabel, DOT_M, FADE_M, FAR_M } from './labels.js';
-import { addFix, createTrail } from './trail.js';
-import { edgePointer, framePitch, homeHorizonRow, offDefault, pitchForHorizon } from './view.js';
+import { NO_GEOID } from '../core/geoid.js';
+import { loadGeoid } from './geoid-load.js';
+import { angularSpeed, renderInterval } from '../core/cadence.js';
+import { placeLabel, strongSet, wantsDot, wantsLabel, DOT_M, FADE_M, FAR_M } from '../core/labels.js';
+import { edgePointer, framePitch, homeHorizonRow, offDefault, pitchForHorizon } from '../core/view.js';
 import { askCompass, watchCompass } from './orientation.js';
-import { aircraftName, countdown, norm } from './words.js';
+import { countdown, norm } from '../core/words.js';
 import { skyNow } from './clock.js';
-import { sunlitAbove, sunPosition } from './sun.js';
-import { phaseOf } from './theme.js';
+import { SUN_R, sunPosition } from '../core/sun.js';
+import { phaseOf } from '../core/theme.js';
 import { initial as ambientInitial, input as ambientInput, tick as ambientTick, TURN_MS } from './ambient.js';
-import { azOf, createCamera, dirOf, elOf, onScreen, project, pxPerDeg, unproject } from './projection.js';
-import { createFrame } from './geo.js';
-import { flatHorizon, hiddenBy, refractionLift, skylineAt } from './horizon.js';
+import { azOf, createCamera, dirOf, elOf, onScreen, project, pxPerDeg, unproject } from '../core/projection.js';
+import { hiddenBy, refractionLift, skylineAt } from '../core/horizon.js';
 import { loadHorizon } from './horizon-load.js';
-import { limitingMagnitude, moonPosition, parseStars, refract, starMatrix } from './astro.js';
-import { mix, prepare, skyColor, skyTexture, css } from './sky-color.js';
+import { limitingMagnitude, moonPosition, parseStars, refract, starMatrix } from '../core/astro.js';
+import { mix, prepare, skyColor, skyTexture, sunColor, css } from '../core/sky-color.js';
 import { createSkyGL } from './sky-gl.js';
 import * as draw from './sky-draw.js';
 
-const STARS_URL = new URL('./assets/stars.bin', import.meta.url);
+const STARS_URL = new URL('../core/assets/stars.bin', import.meta.url);
 
 // The sky from where you stand, drawn: the sky's colours and stars on the GPU (sky-gl.js), the
 // hills, moon and compass on a 2D canvas redrawn only when the view moves, and the planes on a
@@ -64,45 +64,23 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
   try {
     // Labels are drawn on canvas: the font must be there first (self-hosted, quick).
     await Promise.race([Promise.all([document.fonts?.load('600 14px "Inter Variable"'), document.fonts?.load('500 12px "Inter Variable"')]), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
-    const STALE_MS = 60000; // drop a plane whose last position is older than this
-    const PASS_KM = 8;
-    const PASS_HORIZON_S = 20 * 60;
-    const APPROX_S = 5 * 60; // passes further out than this (by their best moment) are shown as approximate
-    const TURN_DEG_S = 0.5; // a faster track change is a turn: its straight-line prediction won't hold
-    const MAX_PASSES = 12; // the next card, its list and Tonight show no more
-
-    const KT = 0.514444, FT = 0.3048, FPM = 0.00508;
-    const R = 6371000, RAD = Math.PI / 180;
+    const RAD = Math.PI / 180;
     const phone = matchMedia('(pointer: coarse)').matches;
     const still = matchMedia('(prefers-reduced-motion: reduce)');
     let settings = store.get().settings;
     const { radiusNm: RADIUS_NM, blocked: BLOCKED, airports: AIRPORTS } = config;
-    const EYE = config.location.eyeHeightM ?? 1.7;
     const geoid = await loadGeoid().catch((e) => (console.warn('geoid unavailable, heights off by up to 100 m', e), NO_GEOID));
     signal.throwIfAborted();
 
-    // Home, and the observer's frame: east, north, up from the eye, ellipsoidal heights like
-    // ADS-B alt_geom. The ground height comes with the horizon (elevation tiles); until then,
-    // location.alt (or sea level).
-    const HOME = { lat: config.location.lat, lon: config.location.lon, alt: 0 };
-    let ground = (config.location.alt ?? 0) + geoid.undulation(HOME.lat, HOME.lon);
-    let obs, horizon = flatHorizon(EYE), horizonVersion = 0;
-    function setGround(g) {
-      ground = g;
-      HOME.alt = g + EYE;
-      obs = createFrame(HOME.lat, HOME.lon, HOME.alt);
-      for (const p of planes.values()) { p.ms = undefined; for (const t of p.trail.points) obs.toEnu(t.lat, t.lon, t.alt, t.v); }
-    }
-    const planes = new Map();
+    // The aircraft and where they are from here (core/tracker.js). A plane that goes takes its card along.
+    const tracker = createTracker({ location: config.location, blocked: BLOCKED, geoid, onRemove: (hex) => { if (selectedHex === hex) select(undefined); } });
+    const { planes, live, home: HOME } = tracker;
     // bench/run.js: frame times and when the first plane is drawn.
-    const bench = globalThis.__planeGazingBench?.({ planes, horizon: () => horizon, camera: () => camera(), view: () => view, actions, store });
-    setGround(ground);
+    const bench = globalThis.__planeGazingBench?.({ planes, horizon: () => tracker.horizon, camera: () => camera(), view: () => view, actions, store });
     store.set({ horizon: config.elevation ? 'loading' : 'none' });
     loadHorizon(config, geoid, { signal }).then((h) => {
       if (disposed) return;
-      horizon = h.horizon;
-      horizonVersion++;
-      setGround(h.ground);
+      tracker.setHorizon(h.horizon, h.ground);
       store.set({ horizon: h.state });
       bench?.horizon?.(h.state);
       redraw();
@@ -151,7 +129,6 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
       return true;
     }
     updateSky(true);
-    const sunColor = () => { const k = Math.min(1, Math.max(0, (sunAlt + 1) / 12)); return mix([1, 0.62, 0.36], [1, 0.97, 0.9], k); };
 
     // --- the view: where you look ---------------------------------------------------------
     // You stand and look around: drag turns your head (grab the sky), scroll or pinch zooms the
@@ -312,7 +289,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
     // Where a plane is (or will be in ms), as heading and pitch to aim the view at: framed so a low
     // plane does not pull the horizon up the screen (view.js framePitch).
     function aimAt(p, ahead = 0) {
-      const f = reckon(p.fix, Date.now() + ahead), v = obs.toEnu(f.lat, f.lon, f.alt);
+      const f = reckon(p.fix, Date.now() + ahead), v = tracker.toEnu(f.lat, f.lon, f.alt);
       return { heading: azOf(v[0], v[1]), pitch: framePitch(elOf(...v) + refractionLift(Math.hypot(v[0], v[1])), homePitch(), camera()) };
     }
     // Follow is separate from selecting, so you can read several flight cards without the view moving.
@@ -355,98 +332,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
     }
 
     // --- aircraft ---------------------------------------------------------------------------
-    // hex -> { hex, fix, ac, now, enu, az, el, dist, hd, trail, name, dest, strong, dot, ... }
     let nextHex; // the next pass over home, from the last emit()
-
-    function advance(f, dt, result = {}) {
-      const d = f.gs * dt, tr = f.track * RAD;
-      result.lat = f.lat + (d * Math.cos(tr) / R) / RAD;
-      result.lon = f.lon + (d * Math.sin(tr) / (R * Math.cos(f.lat * RAD))) / RAD;
-      result.alt = f.alt + f.vs * dt;
-      result.gs = f.gs; result.track = f.track; result.vs = f.vs; result.t = f.t; result.known = f.known;
-      return result;
-    }
-    const reckon = (f, now = Date.now(), result) => advance(f, Math.min((now - f.t) / 1000, 60), result);
-
-    // a.pos_at: when the position was measured (epoch ms, stamped by server/aircraft.js).
-    // Missing speed or track: the plane is drawn where it is but not moved or predicted (known: false).
-    function toFix(a) {
-      if (a.alt_baro === 'ground') return null;
-      const gs = a.gs, track = a.track ?? a.true_heading;
-      // alt_geom is above the WGS84 ellipsoid. alt_baro is pressure altitude, taken as above sea
-      // level: off by about 8 m per hPa the local QNH differs from 1013, and with temperature.
-      const fix = {
-        lat: a.lat, lon: a.lon,
-        alt: Number.isFinite(a.alt_geom) ? a.alt_geom * FT : a.alt_baro * FT + geoid.undulation(a.lat, a.lon),
-        known: Number.isFinite(gs) && Number.isFinite(track),
-        gs: Number.isFinite(gs) ? gs * KT : 0,
-        track: Number.isFinite(track) ? track : 0,
-        vs: (a.geom_rate ?? a.baro_rate ?? 0) * FPM,
-        t: a.pos_at,
-      };
-      return [fix.lat, fix.lon, fix.alt, fix.vs, fix.t].every(Number.isFinite) ? fix : null;
-    }
-
-    const callsign = (a) => a.flight?.trim() || a.r || a.hex;
-    const level = (a, fix) => typeof a.alt_baro === 'number'
-      ? (a.alt_baro >= 10000 ? `FL${Math.round(a.alt_baro / 100)}` : `${(Math.round(a.alt_baro / 100) * 100).toLocaleString('en')} ft`)
-      : `${(Math.round(fix.alt / FT / 100) * 100).toLocaleString('en')} ft GPS`;
-
-    // New fixes don't snap: the gap between the old prediction and the new fix fades out over
-    // BLEND_MS. Big gaps (stale data, bad fix) snap anyway.
-    const BLEND_MS = 2000;
-    function live(p, ms) {
-      if (p.ms === ms) return p;
-      p.ms = ms;
-      p.now = reckon(p.fix, ms, p.now);
-      const k = p.corr ? 1 - (ms - p.corr.t0) / BLEND_MS : 0;
-      if (k > 0) { p.now.lat += p.corr.lat * k; p.now.lon += p.corr.lon * k; p.now.alt += p.corr.alt * k; }
-      const v = obs.toEnu(p.now.lat, p.now.lon, p.now.alt, p.enu ??= [0, 0, 0]);
-      p.hd = Math.hypot(v[0], v[1]); p.dist = Math.hypot(p.hd, v[2]);
-      p.az = azOf(v[0], v[1]); p.el = elOf(...v) + refractionLift(p.hd);
-      return p;
-    }
-
-    function addPlane(hex) {
-      const p = { hex, trail: createTrail(), strong: false, dot: false, rot: 0, vel: [0, 0, 0] };
-      planes.set(hex, p);
-      return p;
-    }
-    function removePlane(hex) {
-      if (selectedHex === hex) select(undefined); // also stops following
-      planes.delete(hex);
-    }
-
-    // The plain name ("Swiss A220") and destination, again only when what they are made of changed.
-    function nameOf(p) {
-      const a = p.ac, cs = a.flight?.trim(), r = route(cs), m = p.meta?.aircraft;
-      const airline = r && r !== 'error' ? r.airline : null, type = a.t ?? m?.icaoType;
-      const key = `${cs}|${airline}|${type}|${a.model}|${a.r}`;
-      if (key === p.nameKey) return;
-      p.nameKey = key;
-      p.name = aircraftName({ callsign: cs, airline, type, model: a.model ?? (m?.type && `${m.manufacturer ?? ''} ${m.type}`.trim()), desc: a.desc, registration: a.r ?? m?.registration });
-      p.dest = (r && r !== 'error' && r.destination?.city) || null;
-    }
-
-    function updatePlane(p, a, fix) {
-      p.ac = a;
-      nameOf(p);
-      if (p.fix && fix.t <= p.fix.t) return; // same position as last poll: no new trail point
-      const now = Date.now();
-      if (p.fix) {
-        const was = reckon(p.fix, now), is = reckon(fix, now);
-        const corr = { lat: was.lat - is.lat, lon: was.lon - is.lon, alt: was.alt - is.alt, t0: now };
-        p.corr = Math.abs(corr.lat) + Math.abs(corr.lon) < 0.05 ? corr : undefined; // ~5 km
-        const dt = (fix.t - p.fix.t) / 1000;
-        p.turn = p.fix.known && fix.known ? Math.abs(((fix.track - p.fix.track + 540) % 360) - 180) / dt : 0; // deg/s
-      }
-      p.fix = fix;
-      p.vel[0] = fix.gs * Math.sin(fix.track * RAD); p.vel[1] = fix.gs * Math.cos(fix.track * RAD); p.vel[2] = fix.vs;
-      const v = obs.toEnu(fix.lat, fix.lon, fix.alt);
-      addFix(p.trail, fix, { x: v[0], y: v[1], z: v[2], v, lat: fix.lat, lon: fix.lon, alt: fix.alt });
-      p.ms = undefined;
-      live(p, now);
-    }
 
     // --- drawing the sky ----------------------------------------------------------------------
     let lastGlKey = '', lastHillKey = '', compassShift = 0, pxPerS = 0, hits = [];
@@ -481,7 +367,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
       }
       const dark = Math.min(1, Math.max(0, (-sunAlt - 2) / 10));
       if (moon.apparent[1] > -1) draw.drawMoon(hctx, cam, moon, sunDir, dark);
-      draw.drawHills(hctx, cam, horizon, sky, phase);
+      draw.drawHills(hctx, cam, tracker.horizon, sky, phase);
       draw.drawBlocked(hctx, cam, BLOCKED, sky);
       const names = []; for (const ap of airportMarks()) draw.drawAirportMark(hctx, cam, ap, names);
       const { top = 0, bottom = 0 } = store.get().insets;
@@ -490,30 +376,29 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
     // Airports within 60 km, on the hills at their bearing: small, quiet context.
     let apMarks = null, apKey = '';
     function airportMarks() {
-      const list = feed?.airports?.length ? feed.airports : AIRPORTS, key = `${list.map((a) => a.icao).join()}|${horizonVersion}`;
+      const list = feed?.airports?.length ? feed.airports : AIRPORTS, key = `${list.map((a) => a.icao).join()}|${tracker.horizonVersion}`;
       if (key === apKey) return apMarks;
       apKey = key;
       apMarks = list.flatMap((ap) => {
-        const r = ap.runways?.[0];
-        if (!r) return [];
-        const lat = ap.runways.reduce((s, x) => s + x.lat, 0) / ap.runways.length, lon = ap.runways.reduce((s, x) => s + x.lon, 0) / ap.runways.length;
-        const v = obs.toEnu(lat, lon, ground), hd = Math.hypot(v[0], v[1]);
+        const mid = airportMiddle(ap);
+        if (!mid) return [];
+        const v = tracker.toEnu(mid.lat, mid.lon, tracker.ground), hd = Math.hypot(v[0], v[1]);
         if (hd > 60000 || hd < 1500) return [];
         const az = azOf(v[0], v[1]);
-        return [{ az, el: Math.max(skylineAt(horizon, az, hd), elOf(...v)) + 0.2, name: ap.name, hd }];
+        return [{ az, el: Math.max(skylineAt(tracker.horizon, az, hd), elOf(...v)) + 0.2, name: ap.name, hd }];
       }).sort((a, b) => a.hd - b.hd); // the nearest keeps its name where two would collide
       return apMarks;
     }
 
     function drawSky(now) {
-      const cam = camera(), ms = Date.now();
+      const cam = camera(), ms = Date.now(), { horizon } = tracker;
       const camKey = `${W}x${H}@${dpr} ${view.heading.toFixed(3)} ${view.pitch.toFixed(3)} ${view.fov.toFixed(3)} ${cam.top} ${cam.bottom}`;
       const glKey = `${camKey} ${skyVersion}`;
       if (gl && glKey !== lastGlKey) {
         lastGlKey = glKey;
-        gl.draw(cam, glDpr, { sun: sunDir, sunR: 0.27 * RAD, sunColor: sunColor(), sunOn: sunDir[2] > -0.03 ? 1 : 0, starMatrix: stars, lim, starAlpha: lim > 0 ? 1 : 0 });
+        gl.draw(cam, glDpr, { sun: sunDir, sunR: SUN_R, sunColor: sunColor(sunAlt), sunOn: sunDir[2] > -0.03 ? 1 : 0, starMatrix: stars, lim, starAlpha: lim > 0 ? 1 : 0 });
       }
-      drawStatic(cam, `${glKey} ${horizonVersion} ${apKey} ${JSON.stringify(store.get().discRect)}`);
+      drawStatic(cam, `${glKey} ${tracker.horizonVersion} ${apKey} ${JSON.stringify(store.get().discRect)}`);
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
@@ -554,14 +439,14 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
         const selected = p.hex === selectedHex, dot = p.dot && !p.strong;
         if (dot) {
           // Further still, a little smaller and fainter: depth, and a quieter band along the horizon.
-          const high = p.now.alt - ground > 7500, far = clamp((p.dist - DOT_M) / 70000, 0, 1);
+          const high = p.now.alt - tracker.ground > 7500, far = clamp((p.dist - DOT_M) / 70000, 0, 1);
           draw.drawFar(ctx, {
             x: p.sx, y: p.sy, rot: p.rot, k: farK * (1 - 0.2 * far), tone, lights: night, beacon: strobe, hidden: !!p.hidden,
             alpha: (p.hidden ? 0.3 : 1) * (1 - 0.45 * far),
             stub: high && stubImage && !p.hidden ? 15 * farK : 0, stubImage,
           });
         } else {
-          const landing = night && p.now.alt - ground < 2500 && p.fix.vs < -1.5;
+          const landing = night && p.now.alt - tracker.ground < 2500 && p.fix.vs < -1.5;
           draw.drawPlane(ctx, {
             x: p.sx, y: p.sy, size: p.size, rot: p.rot, color: selected ? draw.AMBER : draw.INK, night, landing,
             strobe, hidden: !!p.hidden, alpha: p.hidden ? 0.5 : 1,
@@ -592,7 +477,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
     // Through the plane's past positions, cut at a window that is longer for high cruising traffic.
     const trailPts = [];
     function drawTrail(cam, p, ms, look) {
-      const altAgl = p.now.alt - ground, high = altAgl > 7500, mid = altAgl > 3000;
+      const altAgl = p.now.alt - tracker.ground, high = altAgl > 7500, mid = altAgl > 3000;
       const windowMs = (high ? 100 : mid ? 50 : 25) * 1000;
       const { points, times } = p.trail;
       trailPts.length = 0;
@@ -627,7 +512,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
       const pts = [], f = {}, v = [0, 0, 0];
       for (let i = 0; i < AHEAD_N; i++) {
         advance(p.now, (left * i) / (AHEAD_N - 1), f);
-        const q = project(cam, ...obs.toEnu(f.lat, f.lon, f.alt, v), {});
+        const q = project(cam, ...tracker.toEnu(f.lat, f.lon, f.alt, v), {});
         if (q.ok) pts.push(q);
       }
       if (pts.length < 2) return null;
@@ -694,8 +579,9 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
       raf = 0;
       clearTimeout(frameTimer); frameTimer = 0;
       if (!isActive()) return; // visibilitychange asks again
-      // Phones and low power: 30 fps at most.
-      if ((phone || settings.lowPower) && now - lastFrame < 30) { redraw(); return; }
+      // Low power: 30 fps at most. Phones too, unless someone is moving the view or it is moving itself.
+      const moving = !!anim || orientSettling || now < busyUntil || look.isInteracting() || (mode === 'overview' && mapView?.busy());
+      if ((settings.lowPower || (phone && !moving)) && now - lastFrame < 30) { redraw(); return; }
       lastFrame = now;
       const t0 = performance.now();
       if (updateSky()) lastHillKey = '';
@@ -754,8 +640,8 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
       if (!mapView) {
         mapLoading ??= import('./map-view.js').then(({ createMapView }) => createMapView({
           container: root.querySelector('#map'), canvas, home: HOME, radiusNm: RADIUS_NM, phone, still,
-          planes, live, reckon: (f, at) => reckon(f, at), redraw,
-          get: () => ({ selectedHex, nextHex, view: store.get().view, phase, insets: store.get().insets, airports: feed?.airports?.length ? feed.airports : AIRPORTS, mapStyle: config.map, night }),
+          planes, live, redraw,
+          get: () => ({ selectedHex, nextHex, seenAt: store.get().seenAt, view: store.get().view, phase, insets: store.get().insets, airports: feed?.airports?.length ? feed.airports : AIRPORTS, mapStyle: config.map }),
           onSelect: (hex) => select(hex),
         }));
         mapView = await mapLoading;
@@ -792,35 +678,18 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
     }
     function showMeta(p) {
       meta(p.ac.hex).then((m) => {
-        p.meta = m;
-        nameOf(p);
+        tracker.setMeta(p, m);
         emit();
         if (m.status === 'pending' && selectedHex === p.hex) later(() => selectedHex === p.hex && showMeta(p), 3000);
       });
     }
-    // Origin/destination per callsign, from the server's snapshot (server/app.js): undefined =
-    // pending, null = not on file (or no callsign), 'error' = lookup failed, retried by the server.
-    const routes = new Map();
-    const route = (cs) => (cs ? routes.get(cs) : null);
-    const code = (a) => a.code;
-    const leg = (r) => (r && r !== 'error' && r.origin ? `${code(r.origin)} → ${code(r.destination)}` : null);
-    const latLon = (a) => ({ lat: a.lat, lon: a.lon });
 
-    // Each snapshot from watchAircraft (src/api.js): the server's event stream, or polling.
+    // Each snapshot from watchAircraft (core/api.js): the server's event stream, or polling.
     function poll(next) {
       if (disposed) return;
       feed = next;
       store.set({ feedError: null });
-      const seen = new Set();
-      routes.clear();
-      for (const a of feed.ac) {
-        const fix = toFix(a);
-        if (!fix) continue;
-        seen.add(a.hex);
-        if (a.flight?.trim()) routes.set(a.flight.trim(), a.route);
-        updatePlane(planes.get(a.hex) ?? addPlane(a.hex), a, fix);
-      }
-      for (const hex of [...planes.keys()]) if (!seen.has(hex)) removePlane(hex);
+      tracker.update(feed, Date.now());
       emit();
       redraw();
     }
@@ -839,67 +708,6 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
     }
 
     // --- UI state: snapshots for the React overlay (see store.js) -----------------
-    const here = (p) => closestApproach(HOME, { ...p.now, gs: 0 }); // where it is now, seen from the garden
-    const r1 = (v) => Math.round(v * 10) / 10;
-    const behind = (bearing, elevation, dist) => !!hiddenBy(horizon, [], bearing, elevation, dist);
-
-    function selectedSnapshot() {
-      const p = planes.get(selectedHex);
-      if (!p?.now) return null;
-      const a = p.ac, now = p.now, m = p.meta?.aircraft, r = route(a.flight?.trim());
-      const c = p.fix.known ? closestApproach(HOME, now) : null, h = here(p);
-      const end = (x) => ({ code: code(x), city: x.city });
-      return {
-        hex: a.hex, name: p.name, dest: p.dest, callsign: callsign(a), type: a.t ?? m?.icaoType, registration: a.r ?? m?.registration,
-        squawk: a.squawk, airline: (r && r !== 'error' && r.airline) || null,
-        aircraft: a.model ?? (m?.type ? `${m.manufacturer ?? ''} ${m.type}`.trim() : a.desc),
-        photo: m?.photo, metaStatus: p.meta?.status ?? 'pending', source: a.src, own: !!feed?.sources.find((s) => s.id === a.src)?.own,
-        route: r === 'error' ? 'error' : r && {
-          origin: end(r.origin), destination: end(r.destination),
-          progress: routeProgress(latLon(r.origin), latLon(r.destination), now),
-        },
-        level: level(a, p.fix), altFt: typeof a.alt_baro === 'number' ? a.alt_baro : Math.round(p.fix.alt / FT),
-        gs: a.gs, track: p.fix.known ? p.fix.track : null, vs: a.baro_rate ?? a.geom_rate ?? 0,
-        now: { dist: Math.round(h.dist), bearing: r1(h.bearing), elevation: r1(h.elevation), hidden: hiddenBy(horizon, BLOCKED, p.az, p.el, p.hd) },
-        approaching: c ? c.t > 0 : null,
-        closest: c && c.t > 0 && c.t < PASS_HORIZON_S
-          ? { t: Math.floor(c.t), dist: Math.round(c.dist), bearing: r1(c.bearing), elevation: r1(c.elevation) } : null,
-      };
-    }
-
-    // Can you see a point of the sky from here: above minElev, clear of the blocked sectors and the hills.
-    const see = (bearing, elevation, dist) => visible(bearing, elevation, settings.minElev, BLOCKED, (b, e) => behind(b, e, dist));
-    // The pass's viewing window (windows.js), sampled once per fix and again when the hills, minElev
-    // or the ground height change, kept in epoch ms and given out in seconds from t. null for a
-    // turning plane (its straight track is fiction) and once the window is over.
-    function windowOf(p, t) {
-      if (p.turn > TURN_DEG_S) return null;
-      const key = `${p.fix.t} ${horizonVersion} ${settings.minElev} ${HOME.alt}`;
-      if (p.winKey !== key) {
-        p.winKey = key;
-        const from = Math.max(0, (t - p.fix.t) / 1000);
-        const w = viewingWindow(HOME, p.fix, see, { from, to: from + PASS_HORIZON_S, minElev: settings.minElev });
-        p.win = w && { ...w, start: p.fix.t + w.start * 1000, end: p.fix.t + w.end * 1000, best: p.fix.t + w.best * 1000 };
-      }
-      const w = p.win, s = (ms) => Math.max(0, Math.floor((ms - t) / 1000));
-      return w && w.end > t ? { start: s(w.start), end: s(w.end), best: s(w.best), elevation: r1(w.elevation), bearing: r1(w.bearing) } : null;
-    }
-
-    const passRow = (p, c, n, w) => {
-      const a = p.ac, r = route(a.flight?.trim());
-      return {
-        hex: a.hex, name: p.name, dest: p.dest, callsign: callsign(a), type: a.t ?? null, registration: a.r ?? null,
-        airline: (r && r !== 'error' && r.airline) || null, aircraft: a.model ?? a.desc ?? null, leg: leg(r),
-        t: Math.floor(c.t), dist: Math.round(c.dist), bearing: r1(c.bearing), elevation: r1(c.elevation), alt: Math.round(c.alt),
-        track: p.fix.track, origin: r?.origin && code(r.origin), destination: r?.destination && code(r.destination),
-        originCity: r?.origin?.city, destinationCity: r?.destination?.city,
-        from: r1(n.bearing), nowDist: Math.round(n.dist), nowElev: r1(n.elevation),
-        turning: p.turn > TURN_DEG_S, approx: (w ? w.best : c.t) > APPROX_S || p.turn > TURN_DEG_S,
-        sunlit: sunlitAbove(sunAlt, c.alt - ground),
-        ...(w && { window: w }),
-      };
-    };
-
     function emphasize(passes, all) {
       const strong = strongSet(passes, selectedHex);
       for (const { p, n } of all) {
@@ -911,18 +719,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
     function emit() {
       if (disposed) return;
       const t = Date.now();
-      for (const [hex, p] of planes) if (t - p.fix.t > STALE_MS) removePlane(hex); // feed gone quiet
-      for (const p of planes.values()) live(p, t);
-      const all = [...planes.values()].filter((p) => p.now).map((p) => ({ p, c: closestApproach(HOME, p.now), n: here(p) }));
-      // A pass comes within PASS_KM and can be seen for a while on the way (its window), or at
-      // least at its closest. In order of the best projected view.
-      const passes = all
-        .filter(({ p, c }) => p.fix.known && c.t > -300 && c.t < PASS_HORIZON_S && c.dist < PASS_KM * 1000)
-        .map((x) => ({ ...x, w: windowOf(x.p, t) }))
-        .filter(({ c, w }) => keepPass(c, w, see))
-        .sort((a, b) => (a.w?.best ?? a.c.t) - (b.w?.best ?? b.c.t))
-        .slice(0, MAX_PASSES)
-        .map(({ p, c, n, w }) => passRow(p, c, n, w));
+      const { all, passes } = tracker.look(t, { minElev: store.get().standIn?.minElev ?? settings.minElev, sunAlt });
       const featured = store.get().featuredHex;
       nextHex = passes.some((p) => p.hex === featured) ? featured : passes[0]?.hex;
       if (updateSky()) { lastHillKey = ''; redraw(); }
@@ -941,7 +738,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
         passes, passKm: PASS_KM, airports: feed?.airports ?? [], hasAirports: AIRPORTS.length > 0 || feed?.airports?.length > 0,
         // the radar disc: where everything is, to 1° and 100 m
         sky: all.map(({ p, n }) => ({ hex: p.hex, b: Math.round(n.bearing), d: Math.round(n.dist / 100) * 100 })),
-        selectedHex, selected: selectedSnapshot(),
+        selectedHex, selected: tracker.snapshot(selectedHex),
         status: at ? {
           count: planes.size, radiusNm: RADIUS_NM, age: Math.round((t - at) / 1000),
           receiver: receiver && { ...receiver, age: receiver.at ? Math.round((t - receiver.at) / 1000) : null },

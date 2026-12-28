@@ -72,7 +72,8 @@ export default defineConfig({
       const version = hash.digest('hex').slice(0, 12);
       const sw = readFileSync(new URL('./src/sw.js', import.meta.url), 'utf8')
         .replace('self.__VERSION__', JSON.stringify(version))
-        .replace('self.__SHELL__', JSON.stringify(shell));
+        .replace('self.__SHELL__', JSON.stringify(shell))
+        .replace('self.__NAME__', JSON.stringify(APP_NAME));
       writeFileSync(`${dir}/sw.js`, sw);
     },
   }],

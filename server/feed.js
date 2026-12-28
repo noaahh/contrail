@@ -3,6 +3,7 @@
 // Sources (server/sources/) are listed in config.json. Per aircraft the fresher position wins and,
 // on a tie, the source listed first, so with your receiver first adsb.lol only fills in what your
 // antenna doesn't hear.
+import { NM } from '../core/geo.js';
 import { fromHome } from './aircraft.js';
 
 const STALE_MS = 60000; // positions older than this are dropped
@@ -20,7 +21,7 @@ export function merge(lists, { location, radiusNm }, now = Date.now()) {
     const had = byHex.get(a.hex);
     if (!had || a.pos_at > had.pos_at) byHex.set(a.hex, a);
   }
-  return [...byHex.values()].filter((a) => now - a.pos_at < STALE_MS && fromHome(location, a.lat, a.lon).dist < radiusNm * 1852);
+  return [...byHex.values()].filter((a) => now - a.pos_at < STALE_MS && fromHome(location, a.lat, a.lon).dist < radiusNm * NM);
 }
 
 // area: { location, radiusNm }; sources: see server/sources/index.js; airports: server/airports.js.

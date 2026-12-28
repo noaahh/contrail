@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Drawer } from 'vaul';
 import { BookOpen, History, Menu as MenuIcon } from 'lucide-react';
 import { actions, store } from './store.js';
-import { themeVars } from './theme.js';
+import { themeVars } from '../core/theme.js';
 import { useLog, useOccupied, useStore, useWide } from './ui/hooks.js';
 import { Button, cx } from './ui/bits.jsx';
 import { AmbientNote, ConditionsPill, Fatal, HorizonNote, MapBack, MapCredits, MapNote, NextCard, Pointers, Recentre } from './ui/Sky.jsx';
@@ -10,15 +10,17 @@ import { RadarDisc } from './ui/RadarDisc.jsx';
 import { PlaneCard } from './ui/PlaneCard.jsx';
 import { Menu } from './ui/Menu.jsx';
 import { Timeline, TonightPanel } from './ui/Tonight.jsx';
-import { CollectionPanel } from './ui/Collection.jsx';
+import { CollectionPanel, SeenOnMap } from './ui/Collection.jsx';
 import { Outside } from './ui/Outside.jsx';
 import { PickPlace } from './ui/Place.jsx';
+import { HomeAlert, ViewedFrom } from './ui/HomeAlert.jsx';
+import { homeAlert } from './home-alert.js';
 
 const open = (panel) => () => store.set({ panel: store.get().panel === panel ? null : panel, menuSection: null });
 
 // The window: the sky full bleed, a few quiet controls at the edges, one question at a time.
 export default function App() {
-  const log = useLog(), wide = useWide();
+  const log = useLog(), wide = useWide(), seenAt = useStore((s) => s.seenAt);
   useOccupied();
   const lowPower = useStore((s) => s.settings.lowPower);
   useEffect(() => { document.documentElement.classList.toggle('low-power', lowPower); }, [lowPower]);
@@ -31,13 +33,14 @@ export default function App() {
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', vars['--page']);
   }, [phase]);
   useEffect(() => {
-    const key = (e) => { if (e.key === 'Escape' && !store.get().panel) actions.deselect?.(); };
+    const key = (e) => { if (e.key === 'Escape' && !store.get().panel && !store.get().seenAt) actions.deselect?.(); };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
   }, []);
   return (
     <>
-      {wide ? <Desktop log={log} /> : <Phone log={log} />}
+      {seenAt ? <SeenOnMap at={seenAt} /> : wide ? <Desktop log={log} /> : <Phone log={log} />}
+      <HomeAlert log={log} wide={wide} />
       <Fatal />
     </>
   );
@@ -57,6 +60,7 @@ function Desktop({ log }) {
       <HorizonNote className="absolute bottom-7 left-1/2 -translate-x-1/2" />
       <MapNote className="absolute bottom-7 left-1/2 -translate-x-1/2" />
       <MapCredits className="absolute bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap" />
+      <ViewedFrom className="absolute top-6 left-1/2 -translate-x-1/2" />
       <div className="absolute bottom-6 left-6 flex items-center gap-3">
         {mode === 'home' ? <RadarDisc size={148} /> : <MapBack />}
         <Recentre />
@@ -81,9 +85,13 @@ function Desktop({ log }) {
 const PEEK = 236, SNAPS = [`${PEEK}px`, 0.64, 0.94];
 function Phone({ log }) {
   const mode = useStore((s) => s.mode), panel = useStore((s) => s.panel), selectedHex = useStore((s) => s.selectedHex);
+  const alert = useStore((s) => s.alert?.state), preview = alert === 'preview', sheet = !!alert && !preview && alert !== 'picking' && alert !== 'home'; // the alert's sheet is over this one
   const [snap, setSnap] = useState(SNAPS[0]);
-  useEffect(() => setSnap(selectedHex ? SNAPS[1] : SNAPS[0]), [selectedHex]);
+  useEffect(() => setSnap(selectedHex && !sheet ? SNAPS[1] : SNAPS[0]), [selectedHex, sheet]);
   useEffect(() => { if (panel === 'tonight') { setSnap(SNAPS[2]); store.set({ panel: null }); } }, [panel]);
+  // The next pass and the timeline each open at their top. The plane card has its own scroller, by its key.
+  const scroller = useRef(null), peeking = snap === SNAPS[0];
+  useLayoutEffect(() => { if (!selectedHex) scroller.current?.scrollTo(0, 0); }, [peeking]);
   const full = panel === 'menu' || panel === 'collection' || panel === 'outside';
   // The sky's visible part is above the sheet: with a plane's card open, that plane is framed there.
   useEffect(() => store.set({
@@ -96,22 +104,26 @@ function Phone({ log }) {
         <ConditionsPill className="min-w-0 flex-1 truncate text-center" />
         <Button aria-label="Menu" className="ml-auto size-11 shrink-0 px-0" onClick={open('menu')}><MenuIcon className="size-5" /></Button>
       </div>
-      {snap !== SNAPS[2] && !full && <Pointers compact />}
+      {snap !== SNAPS[2] && !full && !sheet && <Pointers compact />}
+      <ViewedFrom className="absolute inset-x-3" style={{ top: 'calc(64px + env(safe-area-inset-top))' }} />
       <AmbientNote className="absolute inset-x-6 top-[100px] text-center text-[13px]" />
       <HorizonNote className="absolute inset-x-6 top-[100px] text-center text-[13px]" />
       <MapCredits className="absolute right-3 max-w-[calc(100%-24px)] truncate" style={{ top: 'calc(62px + env(safe-area-inset-top))' }} />
       <MapNote className="absolute inset-x-6 top-[96px] text-center text-[13px]" />
-      <div className="absolute inset-x-3.5 flex items-end justify-between gap-2" style={{ bottom: PEEK + 14 }}>
+      {!sheet && <div className="absolute inset-x-3.5 flex items-end justify-between gap-2" style={{ bottom: PEEK + 14 }}>
         <div className="flex items-end gap-2">{mode === 'home' ? <RadarDisc size={92} /> : <MapBack />}<Recentre className="px-3" /></div>
-        <Button variant="amber" className="min-h-12 rounded-[14px] px-4" onClick={open('outside')}>I'm outside</Button>
-      </div>
+        {preview
+          ? <Button variant="amber" className="min-h-12 rounded-[14px] px-4" onClick={homeAlert.checkHere}>Use my location</Button>
+          : <Button variant="amber" className="min-h-12 rounded-[14px] px-4" onClick={open('outside')}>I'm outside</Button>}
+      </div>}
       <Drawer.Root open modal={false} dismissible={false} snapPoints={SNAPS} activeSnapPoint={snap} setActiveSnapPoint={setSnap}>
         <Drawer.Portal>
           <Drawer.Content aria-describedby={undefined}
             className="sheet fixed inset-x-0 bottom-0 z-10 flex h-full flex-col rounded-t-[20px] border-t border-line text-ink outline-none">
             <Drawer.Title className="sr-only">{selectedHex ? 'The selected plane' : 'Next over you and sky timeline'}</Drawer.Title>
             <div aria-hidden="true" className="mx-auto mt-2.5 mb-1 h-1 w-10 shrink-0 rounded-full bg-[rgb(255_255_255/0.4)]" />
-            <div key={selectedHex ?? String(snap)} className="min-h-0 flex-1 overflow-y-auto pb-8" style={{ maxHeight: typeof snap === 'number' ? `calc(${snap * 100}dvh - 18px)` : PEEK - 18 }}>
+            {/* At its lowest a finger moves the sheet: the browser would take the drag for a scroll and cancel it. */}
+            <div key={selectedHex ?? 'sky'} ref={scroller} className={cx('min-h-0 flex-1 overflow-y-auto pb-8', peeking && 'touch-none')} style={{ maxHeight: typeof snap === 'number' ? `calc(${snap * 100}dvh - 18px)` : PEEK - 18 }}>
               {selectedHex
                 ? <PlaneCard log={log} />
                 : <div className="px-2">

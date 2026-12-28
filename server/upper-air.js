@@ -1,4 +1,4 @@
-// Upper air weather for the contrail outlook (src/sky-conditions.js): temperature and humidity
+// Upper air weather for the contrail outlook (core/sky-conditions.js): temperature and humidity
 // at cruise heights for home, from Open-Meteo, keyless. Off unless config.json has "upperAir":
 // true (or { "url": ... } for a self-hosted Open-Meteo), because it sends home's position to
 // someone else. Even then only home, rounded to a 0.25° grid (about 25 km), never where a

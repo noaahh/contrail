@@ -34,6 +34,8 @@ Tap a plane to see its route, earlier sightings and recorded visits. Choose `Fin
 
 `Spotted it` adds a sighting. Tap again to undo that sighting. Marks of the same aircraft within an hour count as one encounter unless the flight changes. The shared logbook groups sightings into sessions with a 45-minute gap. Its route diagram uses cached airport coordinates from automatic airport discovery. Unknown airports keep their codes.
 
+A sighting also remembers where you stood: at home, or somewhere else as coordinates rounded to three decimals, about 100 m. It is kept only when the device knew its own position just then, to 100 m or better. Contrail does not ask for the position when you mark a plane, and a place picked on the map does not count. Sightings without it say `Place unknown`. `Remove place` in the logbook takes it off one sighting for good, on every device. The server keeps the place in its database like the rest of the logbook, and `DELETE /api/sightings/:id/place` does the same.
+
 On first start the server copies earlier marks to the new sightings table and retains the old table. Back up your data directory before upgrading. An older server will only see the old table. Use one server version at a time. Browsers cache the shared logbook locally and retry pending changes when back online.
 
 ## Run it
@@ -63,6 +65,9 @@ Everything lives in `config.json`. Only the location is required.
 | `map` | Map style, or `null` for no streets | OpenFreeMap |
 | `upperAir` | Enable the estimated contrail outlook for home | `false` |
 | `history` | What counts as a pass over you and how long passes are kept | 8 km, kept forever |
+| `timeZone` | Home's time zone, such as `"Europe/Zurich"`, for the quiet hours and clock times of alerts | the server's own |
+| `webPush` | Contact address for alerts to the web app, or `null` for none, see below | a placeholder |
+| `apns` | Push key for alerts to a native iPhone app, see below | none |
 
 With `"upperAir": true`, the server requests pressure-level weather from [Open-Meteo](https://open-meteo.com/) for the home coordinates rounded to a 0.25° grid. It never uses the phone's location for this request. A compatible self-hosted forecast endpoint can be configured with `"upperAir": { "url": "https://weather.example/v1/forecast" }`. The estimate assumes humidity relative to liquid water and typical engine efficiency. Actual trails can differ.
 
@@ -89,6 +94,36 @@ Out of the box the planes come from [adsb.lol](https://adsb.lol). If you run an 
 ]
 ```
 
+## Alerts on the phone
+
+The server can send a push alert before a plane comes over home, in two ways. `push` in `GET /api/config` says which are available, `{ apns, web, vapidPublicKey, alerts }`, and in `alerts` what a new device starts with, which values are allowed and which ones to offer.
+
+- Web push goes to the web app and needs no account. On an iPhone or iPad (iOS 16.4 or later) that is only the app added to the home screen, and everywhere the app has to be opened over HTTPS. The server makes its key pair on first start and keeps it as `vapid.pem` in the data directory, readable by its own user only. Back it up with the database: a new key ends every subscription until the app is opened again.
+- APNs goes to a native iPhone app and is off until the server has a push key from a paid Apple developer account.
+
+```json
+"webPush": { "contact": "mailto:you@example.com" },
+"apns": { "keyFile": "/run/secrets/contrail-apns.p8", "keyId": "ABCDE12345", "teamId": "ABCDE12345", "bundleId": "ch.example.contrail" }
+```
+
+`contact` is a `mailto:` or `https:` address the push services could write to if something goes wrong. They see it with every alert. The default is a placeholder. `"webPush": null` switches web push off. `APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_BUNDLE_ID` set the `apns` values from the environment. Keep that key out of the repository.
+
+An alert goes out about four minutes before the plane comes into view, once per pass and device. There is none for a plane that is turning, that is already in sight or that is already in your logbook. Each device sets its own minimum elevation, lead time, quiet hours, aircraft types and most alerts per hour. A new device starts with 20°, 4 minutes, 22:00 to 07:00 in home's time zone, all types and 2 per hour. While a device wants alerts and is outside its quiet hours, home stays watched as if a browser were open, at the usual polling rate. Alerts travel through the push service of the browser maker (Apple, Google, Mozilla or Microsoft). Web push is encrypted for the browser, APNs alerts can be read by Apple. They name the flight and where to look.
+
+In the web app they are switched on under Pass alerts in the menu. Tapping one opens the app at that pass, by the alert's id. Away from home it first asks whether to show the sky over home or to check from where you are.
+
+| Request | What it does |
+|---|---|
+| `GET /api/passes` | The passes predicted over home, by the same rules as the web app |
+| `PUT /api/devices/:id` | Registers a device or changes its settings |
+| `DELETE /api/devices/:id` | Forgets it |
+| `GET /api/alerts/:id` | The pass an alert was about, for a day, without the device it went to |
+| `PUT /api/devices/:id/activities/:passId` | Hands in the update token of a Live Activity |
+
+Like the rest of the API these have no login. Anyone who can reach the server can register a device and get its alerts, so keep it on your own network or tailnet. Push tokens and subscriptions are stored in the data directory and never sent back or logged. The server only posts to the push services named above.
+
+For these predictions the server works out home's horizon itself, once, from about 25 elevation tiles, the first time it is needed. It keeps it as `horizon.json` in the data directory.
+
 ## NixOS
 
 The flake ships the package and a module:
@@ -102,11 +137,11 @@ services.contrail = {
 };
 ```
 
-It listens on `127.0.0.1:8730` for a reverse proxy. `environmentFile` takes `HOME_LAT` and `HOME_LON` if your location should stay out of the Nix store.
+It listens on `127.0.0.1:8730` for a reverse proxy. `environmentFile` takes `HOME_LAT` and `HOME_LON` if your location should stay out of the Nix store. `apnsKeyFile` takes the path of the push key as a string, and the service gets it as a systemd credential.
 
 ## Develop
 
-`bun run dev` for the dev server, `bun test` for the tests. Every setting is in `config.example.json`.
+`bun run dev` for the dev server, `bun run test` for the tests. `core/` holds what the web app, the server and a phone app share, as plain modules that touch no browser API. `src/` is the web app and `server/` the server. Every setting is in `config.example.json`.
 
 ## Credits
 

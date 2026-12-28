@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
-import { distance, fromHomeText, locate, nextDevicePlace, parseCoords, sceneKey, standing } from './place.js';
+import { distance } from '../core/geo.js';
+import { parseCoords, standing } from '../core/place.js';
+import { fromHomeText } from '../core/words.js';
+import { lastFix, locate, mayLocate, nextDevicePlace, sceneKey } from './place.js';
 
 const config = {
   location: { lat: 47.3779, lon: 8.5403, alt: 420, eyeHeightM: 11 },
@@ -66,10 +69,14 @@ test('coordinates as people paste them', () => {
   for (const bad of ['', 'Zurich', '95, 8', '47, 190', '47.3']) expect(parseCoords(bad)).toBeNull();
 });
 
-const geo = (result) => ({ getCurrentPosition: (ok, fail) => (result.code ? fail(result) : ok({ coords: result })) });
+const geo = (result) => ({ getCurrentPosition: (ok, fail) => (result.code ? fail(result) : ok({ coords: result, timestamp: 5 })) });
 
 test('locate gives the position and how sure it is', async () => {
+  const nav = (state) => ({ permissions: { query: async () => ({ state }) } });
+  expect([lastFix(), await mayLocate(nav('prompt')), await mayLocate(nav('granted')), await mayLocate({})]).toEqual([null, false, true, false]);
   expect(await locate(geo({ latitude: 47.1, longitude: 8.2, accuracy: 12.4 }), { secure: true })).toEqual({ lat: 47.1, lon: 8.2, accuracy: 12 });
+  expect(lastFix()).toEqual({ lat: 47.1, lon: 8.2, accuracy: 12.4, at: 5 });
+  expect(await mayLocate(nav('prompt'))).toBe(true); // it was allowed a moment ago
 });
 
 test('locate says why it cannot', async () => {

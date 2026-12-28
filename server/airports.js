@@ -2,9 +2,10 @@
 // The METAR has no runway in it (that's the ATIS, which has no free API), so runways are read
 // off the traffic itself: a plane low near the field, lined up with a runway and descending is
 // landing on it; past a threshold, lined up and climbing, it's departing from it.
+import { R_EARTH as R } from '../core/geo.js';
 
 const WINDOW_MS = 15 * 60000; // runway use counts over the last 15 minutes
-const R = 6371000, RAD = Math.PI / 180;
+const RAD = Math.PI / 180;
 const diff = (a, b) => ((a - b + 540) % 360) - 180;
 
 // Position relative to a runway threshold: metres along its heading (+ = past the threshold,

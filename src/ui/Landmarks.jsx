@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
+import { NAME_MAX, withLandmark } from '../../core/landmarks.js';
 import { setSetting, store } from '../store.js';
 import { useStore } from './hooks.js';
 import { Button } from './bits.jsx';
@@ -13,8 +14,7 @@ export function Landmarks() {
   const save = (e) => {
     e.preventDefault();
     if (!name.trim() || !bearing) return;
-    const rest = points.filter((p) => p.name !== name.trim() && p.bearing !== Number(bearing));
-    setSetting('landmarks', [...rest, { name: name.trim(), bearing: Number(bearing) }]);
+    setSetting('landmarks', withLandmark(points, name, Number(bearing)));
     setName('');
     setBearing('');
   };
@@ -32,7 +32,7 @@ export function Landmarks() {
       <form className="mt-3 flex items-end gap-2" onSubmit={save}>
         <label className="min-w-0 flex-1">Landmark
           <input required className="mt-1 h-11 w-full rounded-lg bg-tint px-2 text-base" placeholder="the mast"
-            value={name} onChange={(e) => setName(e.target.value)} maxLength={32} />
+            value={name} onChange={(e) => setName(e.target.value)} maxLength={NAME_MAX} />
         </label>
         <label>Bearing °
           <input required className="mt-1 block h-11 w-20 rounded-lg bg-tint px-2 text-base" type="number" inputMode="numeric"
