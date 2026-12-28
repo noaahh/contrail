@@ -2,11 +2,12 @@
 // readsb's aircraft.json and stats.json, so the server cannot tell it from the real thing except by the
 // `simulated` in them. All numbers are assumptions, chosen to look like a small antenna on a roof. It
 // says nothing about how yours will do.
-import { createFrame } from '../core/geo.js';
+import { createFrame, FT } from '../core/geo.js';
 import { NO_GEOID } from '../core/geoid.js';
 import { flatHorizon, hiddenBy } from '../core/horizon.js';
 import { sightOf } from '../core/reception.js';
 import { reckon, toFix } from '../core/tracker.js';
+import { bytesToHex, encodeSlot } from './frames.js';
 import { rng } from './traffic.js';
 
 const LEVEL_10KM = -9;    // dBFS of a plane 10 km away; 6 dB less for twice the distance
@@ -33,9 +34,10 @@ function fixAt(a, now, geoid) {
 const KEEP = ['flight', 'r', 't', 'desc', 'squawk', 'alt_baro', 'alt_geom', 'gs', 'track', 'baro_rate', 'geom_rate'];
 const pick = (a, keys) => Object.fromEntries(keys.filter((k) => a[k] != null).map((k) => [k, a[k]]));
 
-// location, blocked: as in config.json. tick() once a second with what is up there.
-export function createAntenna({ location, blocked = [], geoid = NO_GEOID, seed = 1 }) {
-  const random = rng(seed), heard = new Map(), minute = []; // minute: [at, messages] a tick
+// location, blocked: as in config.json. tick() once a second with what is up there and returns
+// the frames heard in that second: [{ t, level, bytes, hex }] sorted by time.
+export function createAntenna({ location, blocked = [], geoid = NO_GEOID, seed = 1, onFrames }) {
+  const random = rng(seed), frameRandom = rng((seed ^ 0x9e3779b9) >>> 0), heard = new Map(), minute = []; // minute: [at, messages] a tick
   let horizon, frame, total = 0;
   // ground: ellipsoidal metres, as server/horizon.js works it out.
   function stand(h, ground) { horizon = h; frame = createFrame(location.lat, location.lon, ground + location.eyeHeightM); }
@@ -51,8 +53,10 @@ export function createAntenna({ location, blocked = [], geoid = NO_GEOID, seed =
 
   function tick(planes, now) {
     let n = 0;
+    const frames = [];
     for (const a of planes) {
-      const f = fixAt(a, now, geoid), level = f && levelOf(f);
+      const fix = toFix(a, geoid), f = fix && reckon(fix, now);
+      const level = f && Number.isFinite(f.alt) ? levelOf(f) : null;
       if (level == null) continue;
       const mute = isMute(a.hex);
       let p = heard.get(a.hex);
@@ -63,12 +67,24 @@ export function createAntenna({ location, blocked = [], geoid = NO_GEOID, seed =
         p.a = a; p.mute = mute; p.messages++; p.at = now; n++;
         p.levels.push(l); if (p.levels.length > 8) p.levels.shift(); // readsb averages the last few as well
         if (!mute && i < POSITIONS) { p.posAt = now; p.lat = f.lat; p.lon = f.lon; }
+        // Spread frames within the second; even and odd positions sit in opposite halves (~0.5 s apart).
+        const offset = !mute && i === 0 ? Math.floor(frameRandom() * 450)
+          : !mute && i === 1 ? 500 + Math.floor(frameRandom() * 450)
+            : Math.floor(frameRandom() * 1000);
+        const t = now + offset;
+        const pos = !mute && i < POSITIONS ? (reckon(fix, t) ?? f) : f;
+        const alt_baro = Number.isFinite(a.alt_baro) ? a.alt_baro : Math.round(pos.alt / FT / 25) * 25;
+        const bytes = encodeSlot({ ...a, lat: pos.lat, lon: pos.lon, alt_baro }, i, mute);
+        frames.push({ t, level: l, bytes, hex: bytesToHex(bytes) });
       }
     }
+    frames.sort((a, b) => a.t - b.t);
     total += n;
     minute.push([now, n]);
     while (minute[0][0] <= now - 60000) minute.shift();
     for (const [hex, p] of heard) if (now - p.at > FORGET_MS) heard.delete(hex);
+    onFrames?.(frames);
+    return frames;
   }
 
   const power = (levels) => 10 * Math.log10(levels.reduce((s, l) => s + 10 ** (l / 10), 0) / levels.length);
