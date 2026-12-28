@@ -1,5 +1,6 @@
 import { direction } from '@core/words.js';
-import { at, from, hhmm, inTime, look, moving, overhead, type Fit, type Where } from './words';
+import { hhmm } from '@core/time.js';
+import { at, from, inTime, look, moving, overhead, type Fit, type Where } from './words';
 
 // What the app says about one plane and about the feed: every override in the design's table
 // "Time and data rules" is decided here, once, for Sky, Upcoming, a selection and Find.

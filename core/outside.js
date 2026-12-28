@@ -1,7 +1,8 @@
 // Outside mode, the parts that are plain data: which plane to show, which way it moves across the
 // sky and when to look. Outside.jsx draws them.
 import { wrap180 } from './view.js';
-import { direction, height } from './words.js';
+import { mmss } from './time.js';
+import { direction, height, OVERHEAD } from './words.js';
 
 const RAD = Math.PI / 180;
 
@@ -55,7 +56,7 @@ export function motion(t) {
 // halfway up the sky." Null once it is in sight: then where it is counts. High up there is no telling a direction.
 export function openingCue(w) {
   if (!(w?.start > 0)) return null;
-  const when = clock(w.start, w.start > 300), look = w.startElevation >= 70 ? '' : `${direction(w.startBearing)}, `;
+  const when = clock(w.start, w.start > 300), look = w.startElevation >= OVERHEAD ? '' : `${direction(w.startBearing)}, `;
   return `${when === 'now' ? 'Now' : `In ${when}`}, look ${look}${height(w.startElevation)}.`;
 }
 export const MOTION = { left: 'moving to your left', right: 'moving to your right', towards: 'coming towards you', away: 'flying away from you' };
@@ -66,7 +67,7 @@ export function clock(s, approx = false) {
   if (s < 5) return 'now';
   if (approx) return s < 90 ? 'about a minute' : `about ${Math.round(s / 60)} min`;
   if (s >= 600) return `about ${Math.round(s / 60)} min`;
-  return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  return mmss(s);
 }
 
 // When to look, as { label, value, note }: value is null when there is no time to give. With

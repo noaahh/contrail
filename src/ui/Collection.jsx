@@ -3,13 +3,13 @@ import { ArrowLeft, ChevronDown, Star } from 'lucide-react';
 import { actions, store } from '../store.js';
 import { readPlaces } from '../api.js';
 import { collection, destinations, fit, journal, legCodes, weekLine } from '../../core/collection.js';
+import { shortDate } from '../../core/time.js';
 import { placesWords, placeWords } from '../../core/seen-place.js';
 import { stats, useStore } from './hooks.js';
 import { Button, Eyebrow } from './bits.jsx';
 import { MapCredits } from './Sky.jsx';
 import { Panel } from './Panel.jsx';
 
-const date = new Intl.DateTimeFormat([], { day: 'numeric', month: 'short' });
 const SESSIONS = 6, MORE = 10; // journal sessions shown at first, and added per press
 
 // Airport positions for the route codes, from our own server's /api/places ({ [code]: { name,
@@ -75,14 +75,14 @@ export function CollectionPanel({ log, wide }) {
           <ul className="grid grid-cols-2 gap-2.5">{c.types.map((t) => (
             <li key={t.family} className="flex flex-col gap-1 rounded-xl bg-tint p-3">
               <span className="text-[15px] font-semibold text-ink">{t.family}</span>
-              <span className="text-xs text-soft">{t.n} spotted · first on {date.format(t.first)}{t.rare ? ' · rare here' : ''}</span>
+              <span className="text-xs text-soft">{t.n} spotted · first on {shortDate(t.first)}{t.rare ? ' · rare here' : ''}</span>
             </li>
           ))}</ul>
         </>}
         {c.firsts.length > 0 && <>
           <Eyebrow>Latest firsts</Eyebrow>
           <ul className="flex flex-col gap-1.5">{c.firsts.map((t) => (
-            <li key={t.family} className="flex items-center gap-2 text-sm"><Star aria-hidden="true" className="size-4 shrink-0 text-amber" />Your first {t.family}, {date.format(t.first)}</li>
+            <li key={t.family} className="flex items-center gap-2 text-sm"><Star aria-hidden="true" className="size-4 shrink-0 text-amber" />Your first {t.family}, {shortDate(t.first)}</li>
           ))}</ul>
         </>}
         {c.rare.length > 0 && <>

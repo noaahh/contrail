@@ -1,6 +1,7 @@
-import { direction, height } from '@core/words.js';
+import { hhmm } from '@core/time.js';
+import { cap, direction } from '@core/words.js';
 import { strip, verified, type Feed, type Hills, type Plane } from '../passes/cue';
-import { cap, hhmm, inTime, moving, overhead, type Where } from '../passes/words';
+import { inTime, moving, overhead, stands, type Where } from '../passes/words';
 import { bearingWords } from '../passes/status';
 import { roughly, SPAN_MS, type Mark } from './strip';
 
@@ -27,7 +28,7 @@ export function around({ passes, others, unclear }: Sky, { now, hills, fast }: {
 export const marksOf = (timed: Timed[]): Mark[] => timed.map((t) => ({ id: t.plane.id, at: t.at, live: t.live, rough: t.rough }));
 
 // "South west · halfway up"
-const from = (w: Where) => (overhead(w) ? 'Almost straight overhead' : `${cap(direction(w.bearing))} · ${String(height(w.elevation, true)).replace(/^(low|high)$/, '$1 in the sky')}`);
+const from = (w: Where) => (overhead(w) ? 'Almost straight overhead' : `${cap(direction(w.bearing))} · ${stands(w)}`);
 // "North · moving left"; how high it stands when it does not move across.
 const liveLine = (p: Plane) => { const m = moving(p.motion)?.toLowerCase(); return m && !overhead(p.now) ? `${bearingWords(p.now.bearing)} · ${m}` : from(p.now); };
 export const lineOf = (t: Timed) => (t.live ? liveLine(t.plane) : from(t.plane.opening!));

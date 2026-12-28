@@ -2,8 +2,9 @@ import { journal } from '@core/collection.js';
 import { placeWords } from '@core/seen-place.js';
 import { sunPosition } from '@core/sun.js';
 import { phaseOf } from '@core/theme.js';
+import { dayName, hhmm } from '@core/time.js';
 import type { Phase } from '../engine/heavens';
-import { cities, hhmm } from '../passes/words';
+import { cities } from '../passes/words';
 import { catalogue, fullName, keysOf, type Kind, type Pick } from './catalogue';
 import type { Sighting } from './logbook';
 import type { Point } from './place';
@@ -14,15 +15,6 @@ export type Seen = { id: string; at: number; name: string; time: string; from: E
 type End = { code: string; city: string | null } | null;
 export type Watch = { key: string; day: string; when: string; data: Seen[] };
 
-const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-export const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-// "Today", "Yesterday", "Saturday, 20 June", with the year when it is another one. By this phone's days.
-export function dayName(ms: number, now: number): string {
-  const d = new Date(ms), n = new Date(now), days = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86400000);
-  if (days === 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  return `${WEEK[d.getDay()]}, ${d.getDate()} ${MONTH[d.getMonth()]}${d.getFullYear() === n.getFullYear() ? '' : ` ${d.getFullYear()}`}`;
-}
 const span = (a: number, b: number) => (hhmm(a) === hhmm(b) ? hhmm(a) : `${hhmm(a)} to ${hhmm(b)}`);
 
 export function sessionsOf(log: Sighting[], waiting: Set<string>, home: Point, now: number): Watch[] {

@@ -1,11 +1,10 @@
 import { typeNames } from '@core/names.js';
-import { height } from '@core/words.js';
+import { dayName, hhmm } from '@core/time.js';
 import type { Feed, Plane } from '../passes/cue';
 import { FEED_GONE_MS, FEED_LATE_MS } from '../passes/cue';
 import { bearingWords } from '../passes/status';
-import { end, hhmm, inDoubt, overhead } from '../passes/words';
+import { end, inDoubt, overhead, stands } from '../passes/words';
 import type { LogState } from './logbook';
-import { dayName } from './sessions';
 
 // What Flight data says about one flight, section by section. The screen only lays it out.
 
@@ -24,7 +23,7 @@ export type SkyView = { label: string; title: string; from: string; bearing: str
 export function skyOf(p: Plane, fresh: Fresh, { from, sure, steady = true }: { from: From; sure: boolean; steady?: boolean }): SkyView {
   const w = p.now, up = Math.round(w.elevation) + 0, deg = Math.round(w.bearing) % 360, over = overhead(w), low = w.elevation < 0, km = (w.dist / 1000).toFixed(1);
   const why = low ? 'Below the horizon' : p.hidden === 'hill' ? 'Behind the hills' : p.hidden === 'blocked' ? 'Blocked from home' : null;
-  const side = bearingWords(w.bearing), title = over ? why ?? 'Almost overhead' : `${side} · ${why ? why[0].toLowerCase() + why.slice(1) : String(height(w.elevation, true)).replace(/^(low|high)$/, '$1 in the sky')}`;
+  const side = bearingWords(w.bearing), title = over ? why ?? 'Almost overhead' : `${side} · ${why ? why[0].toLowerCase() + why.slice(1) : stands(w)}`;
   const place = { home: 'home', here: 'where you stand', picked: 'the picked point' }[from];
   return {
     label: sure ? 'In your sky' : 'Estimated position', title, km, angle: `${up}°`.replace('-', '−'), ray: !low && steady,

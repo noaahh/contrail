@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { chooseHome, newWhere, onFix, type Fix } from '../lib/place';
 import type { Plane } from '../passes/cue';
-import { hhmm } from '../passes/words';
+import { hhmm } from '@core/time.js';
 import { createSurfaces } from './surfaces';
 import { activityOf, mayStart, nextFrom, nextOf, timelineOf, UNCONFIGURED, widgetId, type ActivityProps, type Snapshot, type WidgetProps } from './words';
 

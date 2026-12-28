@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { View } from 'react-native';
 import { spottedIn } from '@core/sightings.js';
 import type { Alert } from '../lib/alert';
-import { hhmm } from '../passes/words';
+import { hhmm } from '@core/time.js';
 import { useEngine, useLog, useSession } from '../state/session';
 import { Btn, half, Pair, T } from '../ui/kit';
 

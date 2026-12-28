@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { cueOf, emptyCue, feedState, strip, whileQuick, type Cue, type Feed, type Plane } from './cue';
-import { hhmm, inTime, routeLine } from './words';
+import { hhmm } from '@core/time.js';
+import { inTime, routeLine } from './words';
 
 const T = new Date(2026, 5, 10, 20, 38).getTime();
 const live: Feed = { state: 'live', at: T - 2000 };

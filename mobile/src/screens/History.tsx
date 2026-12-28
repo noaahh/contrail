@@ -6,7 +6,7 @@ import type { Phase } from '../engine/heavens';
 import { step } from '../lib/around';
 import { furthest, inSpan, LIMIT, midnight, rowsOf, slice, titleOfDay, zone, zoneNote, type Row } from '../lib/history';
 import { AFTER_MS, groupsOf, SPAN_MS, spanOf, STEP_MS } from '../lib/strip';
-import { cap } from '../passes/words';
+import { cap } from '@core/words.js';
 import { useLog, useSession } from '../state/session';
 import { SheetList } from '../ui/BottomSheet';
 import { Btn, Icon, T, useReduced } from '../ui/kit';

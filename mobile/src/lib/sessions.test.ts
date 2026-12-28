@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { Sighting } from './logbook';
-import { dayName, only, sessionsOf } from './sessions';
+import { dayName } from '@core/time.js';
+import { only, sessionsOf } from './sessions';
 
 const HOME = { lat: 46.5, lon: 7.5 }, at = (h: number, m: number, day = 20) => new Date(2026, 5, day, h, m).getTime();
 const seen = (id: string, t: number, o: Partial<Sighting> = {}): Sighting => ({ id, hex: `a0000${id}`, at: t, callsign: 'SWR962', registration: 'HB-JCA', type: 'BCS3', aircraft: null, airline: 'Swiss', origin: 'GVA', destination: 'BER', originCity: 'Geneva', destinationCity: 'Berlin', leg: 'GVA → BER', ...o });

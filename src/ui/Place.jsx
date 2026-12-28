@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Crosshair, MapPin, Navigation } from 'lucide-react';
+import { cap } from '../../core/words.js';
 import { homeAlert } from '../home-alert.js';
 import { actions, setSetting, store } from '../store.js';
 import { GOOD_ACCURACY_M, fromHomeText, locate, parseCoords } from '../place.js';
@@ -84,7 +85,6 @@ function summary(kind, where) {
   if (!where.away) return `${cap(fromHomeText(where.dist))}. ${how} The planes come from home's watch, which reaches this far.`;
   return `${cap(fromHomeText(where.dist))}. ${how} The server watches the sky here while you look. Passes over home are kept as always, nothing is recorded here.`;
 }
-const cap = (t) => t[0].toUpperCase() + t.slice(1);
 
 function Choice({ on, children, ...rest }) {
   return (

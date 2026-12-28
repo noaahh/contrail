@@ -3,8 +3,9 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { actions, store } from '../store.js';
 import { SkyConditions } from './SkyConditions.jsx';
 import { readHistory } from '../api.js';
-import { dayName, daySlice, furthestBack, hourStrip, timeline, todayLine } from '../../core/tonight.js';
+import { daySlice, furthestBack, hourStrip, timeline, todayLine } from '../../core/tonight.js';
 import { conditionsSummary } from '../conditions.js';
+import { dayName, hhmm } from '../../core/time.js';
 import { sunTimes, twilightLine } from '../../core/sun.js';
 import { skyNow } from '../clock.js';
 import { stats, useStore } from './hooks.js';
@@ -44,7 +45,6 @@ export function TonightPanel({ log, wide, title = 'Sky timeline', conditions }) 
   return <Panel title={title} wide={wide}><Timeline log={log} conditions={conditions} /></Panel>;
 }
 
-const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 // When it gets dark (or light) at home, from sun.js. Recomputed once a minute at most.
 function useTwilight() {
   const home = useStore((s) => s.home), minute = useStore(() => Math.floor(skyNow() / 60000));

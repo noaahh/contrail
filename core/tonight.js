@@ -3,22 +3,14 @@
 // history a day at a time and tell each recorded pass back, from what the server kept.
 import { aircraftName, countdown, direction, height, km, norm, passWhere, lookFor } from './words.js';
 import { compatibleFlight } from './sightings.js';
+import { DAY_MS, dayName, daysAgo, hhmm, midnight } from './time.js';
 import { isRare } from './collection.js';
 
-const HOUR = 3600000, DAY = 24 * HOUR, FT = 0.3048;
+const HOUR = 3600000, FT = 0.3048;
 export const RECENT_MS = 12 * HOUR; // today's page reaches back at least this far, across midnight
 export const SIGHT_MS = 10 * 60000; // a logbook entry this close to a pass is a sighting of that pass
 
-const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const number = new Intl.NumberFormat('en');
-const midnight = (ms, back = 0) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - back); return d.getTime(); };
-const daysAgo = (ms, now) => Math.round((midnight(now) - midnight(ms)) / DAY); // DST days are 23 or 25 hours
-
-// "Today", "Yesterday", "Tuesday 8 December".
-export function dayName(ms, now) {
-  const n = daysAgo(ms, now);
-  return n === 0 ? 'Today' : n === 1 ? 'Yesterday' : new Date(ms).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
-}
 
 // The stretch of history one page shows, for readHistory(limit, start, end) with end exclusive.
 // back 0 is today, reaching back at least RECENT_MS so last night stays in view after midnight,

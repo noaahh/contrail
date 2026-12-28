@@ -1,7 +1,8 @@
 import { knownAway, lostFix, type Point, type Where } from '../lib/place';
 import { strip, type Feed, type Hills, type Plane } from './cue';
-import { cap, hhmm, moving } from './words';
-import { direction, km } from '@core/words.js';
+import { moving, overhead } from './words';
+import { hhmm } from '@core/time.js';
+import { cap, direction, km } from '@core/words.js';
 import { wrap180 } from '@core/view.js';
 
 // The one status strip under the bearing, from the feed (cue.ts strip) and from where you stand,
@@ -31,7 +32,7 @@ export function statusOf({ where: w, home, access, chosenHome, feed, network, bu
 // "Ahead · moving left", for a plane out on a walk: from where the view points.
 export function ahead(p: Plane, heading: number): string {
   const d = wrap180(p.now.bearing - heading), m = moving(p.motion)?.toLowerCase();
-  const side = p.now.elevation > 70 ? 'Almost straight overhead' : Math.abs(d) < 30 ? 'Ahead' : Math.abs(d) > 135 ? 'Behind you' : d < 0 ? 'To your left' : 'To your right';
+  const side = overhead(p.now) ? 'Almost straight overhead' : Math.abs(d) < 30 ? 'Ahead' : Math.abs(d) > 135 ? 'Behind you' : d < 0 ? 'To your left' : 'To your right';
   return m ? `${side} · ${m}` : side;
 }
 

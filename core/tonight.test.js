@@ -1,6 +1,7 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { dayName, daySlice, furthestBack, hourStrip, mostlyFrom, passStory, sightingOf, skyXY, timeline } from './tonight.js';
+import { dayName } from './time.js';
+import { daySlice, furthestBack, hourStrip, mostlyFrom, passStory, sightingOf, skyXY, timeline } from './tonight.js';
 
 const MIN = 60000, HOUR = 60 * MIN, NOW = new Date(2026, 11, 11, 1, 30).getTime(); // just after midnight
 const midnight = new Date(2026, 11, 11).getTime();

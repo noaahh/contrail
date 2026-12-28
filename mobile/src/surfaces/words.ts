@@ -1,15 +1,14 @@
-import { height } from '@core/words.js';
+import { hhmm, midnight, WEEK } from '@core/time.js';
+import { cap, compass, height, sector } from '@core/words.js';
 import { distance } from '@core/geo.js';
-import { cities, cap, compass, hhmm, NEAR_MS, overhead, sector } from '../passes/words';
+import { at as standsAt, cities, NEAR_MS, overhead } from '../passes/words';
 import { cueOf, verified, type Feed, type Hills, type Plane } from '../passes/cue';
 import { lostFix, pointing, walking, type Point, type Where } from '../lib/place';
 import type { HomePass } from '../lib/alert';
-import { direction } from '@core/words.js';
 
 // What the Live Activity and the widgets show: words and absolute times, decided here and handed
 // over whole. Neither ever gets coordinates, and neither claims more than "estimated".
 type Aim = { at: number; bearing: number; elevation: number };
-const where = (w: Aim) => (overhead(w) ? 'Almost straight overhead' : `${cap(direction(w.bearing))} · ${height(w.elevation, true)}`);
 const short = (w: Aim) => (overhead(w) ? 'Overhead' : compass(w.bearing));
 
 // --- Live Activity -----------------------------------------------------------------------------
@@ -25,7 +24,7 @@ export function activityOf({ plane: p, now, feed, hills, where: w, home, spotted
   const c = cueOf(p, { now, feed, hills }), o = p.opening;
   if (!o || o.at <= now || (c.kind !== 'forecast' && c.kind !== 'hidden')) return 'end';
   const here = w.place.kind === 'here';
-  return { home: !here, name: p.name, where: where(o), short: short(o), from: now, at: Math.round(o.at), time: hhmm(o.at), note: here ? `From your position at ${hhmm(now)}` : '' };
+  return { home: !here, name: p.name, where: standsAt(o), short: short(o), from: now, at: Math.round(o.at), time: hhmm(o.at), note: here ? `From your position at ${hhmm(now)}` : '' };
 }
 // Only for someone standing still, close to the time, with a plane that is flying straight.
 export const mayStart = (a: ActivityProps | 'keep' | 'end', w: Where, now: number): a is ActivityProps => typeof a === 'object' && a.at - now <= NEAR_MS && !walking(w) && !w.fast.on;
@@ -39,10 +38,9 @@ export type NextPass = HomePass & { aim: Aim; route: string | null };
 export type Snapshot = { at: number; state: 'live' | 'offline' | 'elsewhere'; next: NextPass | null };
 export type WidgetProps = { kind: 'pass' | 'words'; title: string; line: string; time: string; where: string; short: string; route: string; asOf: string; inline: string; rect: string; url: string };
 export type Entry = { at: number; props: WidgetProps };
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], STALE_MS = 30 * 60000, HOME = 'contrail://';
-const midnight = (ms: number, days = 0) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime(); };
+const STALE_MS = 30 * 60000, HOME = 'contrail://';
 // With the day once it is not the same one any more.
-const clock = (ms: number, seen: number) => `${midnight(ms) === midnight(seen) ? '' : `${DAYS[new Date(ms).getDay()]} `}${hhmm(ms)}`;
+const clock = (ms: number, seen: number) => `${midnight(ms) === midnight(seen) ? '' : `${WEEK[new Date(ms).getDay()].slice(0, 3)} `}${hhmm(ms)}`;
 export const widgetId = (p: { hex: string; callsign: string | null }) => `w-${p.hex.replace(/[^\w]/g, '_')}-${(p.callsign ?? '').replace(/[^\w]/g, '')}`;
 
 const words = (title: string, line = '', url = HOME): WidgetProps => ({ kind: 'words', title, line, time: '', where: '', short: '', route: '', asOf: '', inline: title, rect: title, url });
@@ -50,7 +48,7 @@ export const UNCONFIGURED = words('Connect Contrail');
 
 // What the widget says from now on by itself, until the app speaks to it again.
 export function timelineOf(s: Snapshot): Entry[] {
-  const t = s.at, later = midnight(t, 1);
+  const t = s.at, later = midnight(t, -1);
   const last = (from: number): Entry[] => [
     { at: from, props: words('Open Contrail', `Updated ${clock(t, from)}`) },
     ...(from < later ? [{ at: later, props: words('Open Contrail', `Updated ${clock(t, later)}`) }] : []),
@@ -59,7 +57,7 @@ export function timelineOf(s: Snapshot): Entry[] {
   if (s.state === 'elsewhere') return [{ at: t, props: words('Check home sky') }];
   const n = s.next;
   if (!n) return [{ at: t, props: words('No passes forecast', `As of ${hhmm(t)}`) }, { at: t + STALE_MS, props: words('Open to refresh', `As of ${clock(t, t + STALE_MS)}`) }];
-  const url = `${HOME}find?pass=${encodeURIComponent(widgetId(n))}`, far = n.aim.at - t > NEAR_MS, time = clock(n.aim.at, t), w = where(n.aim), about = far ? `Around ${time}` : time;
+  const url = `${HOME}find?pass=${encodeURIComponent(widgetId(n))}`, far = n.aim.at - t > NEAR_MS, time = clock(n.aim.at, t), w = standsAt(n.aim), about = far ? `Around ${time}` : time;
   const tight = overhead(n.aim) ? 'overhead' : `${compass(n.aim.bearing)} · ${height(n.aim.elevation, true)}`;
   const pass: WidgetProps = { kind: 'pass', title: 'Next at home', line: n.name, time: about, where: w, short: cap(tight), route: n.route ?? '', asOf: `As of ${hhmm(t)}`, inline: `Home · Est. ${time} · ${short(n.aim)}`, rect: `Home · ${time} · ${short(n.aim)}`, url };
   // Read after midnight it still names the right day.

@@ -1,11 +1,11 @@
 import { timeline } from '@core/tonight.js';
-import { direction } from '@core/words.js';
-import { cap, cities, hhmm } from '../passes/words';
-import { dayName, MONTH } from './sessions';
+import { DAY_MS, dayName, hhmm, MONTH } from '@core/time.js';
+import { cap, direction } from '@core/words.js';
+import { cities } from '../passes/words';
 import type { Sighting } from './logbook';
 
 // What the server recorded over home, a day of home's own clock at a time, wherever the phone is.
-const DAY = 86400000, DAYS = 30;
+const DAYS = 30;
 export const LIMIT = 500; // the most the server sends at once
 
 export type Zone = { hhmm: (ms: number) => string; parts: (ms: number) => number[] }; // y, m, d, h, min, s
@@ -25,13 +25,13 @@ export function midnight(z: Zone, now: number, back = 0): number {
   return t;
 }
 export const slice = (z: Zone, now: number, back: number) => ({ since: midnight(z, now, back), until: back ? midnight(z, now, back - 1) : undefined });
-export const furthest = (z: Zone, now: number, since: number | null | undefined) => (since ? Math.max(0, Math.min(DAYS, Math.round((midnight(z, now) - midnight(z, since)) / DAY))) : 1);
+export const furthest = (z: Zone, now: number, since: number | null | undefined) => (since ? Math.max(0, Math.min(DAYS, Math.round((midnight(z, now) - midnight(z, since)) / DAY_MS))) : 1);
 // Named by home's calendar, at noon so that no clock change moves it.
-export const nameOfDay = (z: Zone, now: number, back: number) => { const local = (ms: number) => { const [y, m, d] = z.parts(ms); return new Date(y, m - 1, d, 12).getTime(); }; return dayName(local(midnight(z, now, back) + DAY / 2), local(now)); };
+export const nameOfDay = (z: Zone, now: number, back: number) => { const local = (ms: number) => { const [y, m, d] = z.parts(ms); return new Date(y, m - 1, d, 12).getTime(); }; return dayName(local(midnight(z, now, back) + DAY_MS / 2), local(now)); };
 
 // "Today, 18 June"
 export function titleOfDay(z: Zone, now: number, back: number): string {
-  const [, m, d] = z.parts(midnight(z, now, back) + DAY / 2), name = nameOfDay(z, now, back);
+  const [, m, d] = z.parts(midnight(z, now, back) + DAY_MS / 2), name = nameOfDay(z, now, back);
   return back < 2 ? `${name}, ${d} ${MONTH[m - 1]}` : name;
 }
 // What was there in one part of the day, in the order it came: newest first.

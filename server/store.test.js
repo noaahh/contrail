@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { dayOf, openStore } from './store.js';
+import { dayOf } from '../core/time.js';
+import { openStore } from './store.js';
 import { MIGRATIONS } from './db.js';
 
 const DAY = 86400000;

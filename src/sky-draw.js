@@ -7,11 +7,11 @@ import { bandAt, NONE } from '../core/horizon.js';
 import { css, mix, skyColor } from '../core/sky-color.js';
 import { nearField } from '../core/near-field.js';
 import { AMBER } from '../core/theme.js';
+import { POINTS } from '../core/words.js';
 
 const RAD = Math.PI / 180;
 export { AMBER };
 export const INK = '#f3f5f9', CARD = 'rgba(10, 14, 24, 0.8)';
-const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const tmp = {};
 
 // The azimuth range worth drawing for the horizon: the view's width at the horizon, plus margin.

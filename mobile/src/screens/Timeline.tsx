@@ -11,7 +11,7 @@ import { zone, zoneNote } from '../lib/history';
 import { pointing, quick } from '../lib/place';
 import { dayLight, groupsOf, SPAN_MS, sunsetAt } from '../lib/strip';
 import { cueOf, verified, type Plane } from '../passes/cue';
-import { hhmm } from '../passes/words';
+import { hhmm } from '@core/time.js';
 import { useEngine, useLocation, useSession } from '../state/session';
 import { SheetList } from '../ui/BottomSheet';
 import { Btn, half, Pair, T, useReduced } from '../ui/kit';

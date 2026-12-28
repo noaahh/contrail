@@ -4,10 +4,8 @@
 import { openDb } from './db.js';
 import { QUIET_MS } from './passes.js';
 import { ENCOUNTER_MS, sameEncounter, sightingOf } from '../core/sightings.js';
+import { DAY_MS, dayOf } from '../core/time.js';
 
-const pad = (n) => String(n).padStart(2, '0');
-export const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-const DAY_MS = 86400000;
 
 export function openStore(dataDir) {
   const db = openDb(dataDir);

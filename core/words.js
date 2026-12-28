@@ -1,18 +1,24 @@
 // Plain words for what is in the sky: names, directions, how high to look, when. Numbers stay
 // available elsewhere (the flight data line); these are what a person standing outside would say.
 import { airlineName, typeNames } from './names.js';
+import { mmss } from './time.js';
 
 const DIRS = ['north', 'north east', 'east', 'south east', 'south', 'south west', 'west', 'north west'];
 export const norm = (deg) => ((deg % 360) + 360) % 360;
-export const direction = (deg) => DIRS[Math.round(norm(deg) / 45) % 8];
+export const sector = (deg) => Math.round(norm(deg) / 45) % 8; // 0 is north, clockwise
+export const direction = (deg) => DIRS[sector(deg)];
+export const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+export const compass = (deg) => POINTS[sector(deg)];
+export const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
-// How high to look, from the elevation angle in degrees.
+// How high to look, from the elevation angle in degrees. From OVERHEAD up a direction is no help.
+export const OVERHEAD = 70;
 const HEIGHTS = [
   [5, 'just above the horizon', 'on the horizon'],
   [15, 'low on the horizon', 'low'],
   [30, 'low in the sky', 'low'],
   [50, 'about halfway up the sky', 'halfway up'],
-  [70, 'high in the sky', 'high'],
+  [OVERHEAD, 'high in the sky', 'high'],
   [Infinity, 'almost straight overhead', 'overhead'],
 ];
 export const height = (elev, short = false) => HEIGHTS.find(([max]) => elev < max)[short ? 2 : 1];
@@ -23,7 +29,7 @@ export const km = (m) => (m < 950 ? `${Math.max(100, Math.round(m / 100) * 100)}
 export function countdown(s, approx = false) {
   if (s < 30) return 'now';
   if (approx || s >= 600) return `about ${Math.round(s / 60)} min`;
-  return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  return mmss(s);
 }
 // The same with its preposition, for inside a sentence: "now", "in 1:38", "in about 12 min".
 // Never "in now".
@@ -42,6 +48,9 @@ export function aircraftName(a) {
   return a.callsign?.trim() || a.registration || 'Unknown aircraft';
 }
 
+// "Madrid to Zurich", "To Zurich", "From Madrid", or null.
+export const routeWords = (from, to) => (from && to ? `${from} to ${to}` : to ? `To ${to}` : from ? `From ${from}` : null);
+
 // What the plane is doing, from its route and vertical rate. vs: ft/min, altFt: pressure altitude.
 export function phase({ vs = 0, altFt, progress, origin, destination }) {
   if (vs > 300 && altFt < 15000 && origin && (progress ?? 0) < 0.2) return `Climbing out of ${origin}`;
@@ -56,7 +65,7 @@ export function phase({ vs = 0, altFt, progress, origin, destination }) {
 // "15 km east of you and low on the horizon". Within a kilometre it is "right above you" only
 // when it really is high up; a low plane that close is "close by".
 export function whereNow({ dist, bearing, elevation }) {
-  if (dist < 1000) return elevation >= 70 ? 'right above you' : `close by, ${height(elevation)}`;
+  if (dist < 1000) return elevation >= OVERHEAD ? 'right above you' : `close by, ${height(elevation)}`;
   return `${km(dist)} ${direction(bearing)} of you and ${height(elevation)}`;
 }
 
@@ -84,11 +93,11 @@ export function nextTitle(p) {
 }
 export function nextSentence(p) {
   const from = p.from == null ? '' : `From the ${direction(p.from)}, `;
-  const how = from ? height(p.elevation) : height(p.elevation)[0].toUpperCase() + height(p.elevation).slice(1);
+  const how = from ? height(p.elevation) : cap(height(p.elevation));
   return `${from}${how}.${p.dest ? ` ${p.dest} bound.` : ''}${p.sunlit ? ' Still in sunlight up there.' : ''}`;
 }
 // One line of the list under it: where in your sky.
-export const passWhere = (p) => `${direction(p.bearing)[0].toUpperCase()}${direction(p.bearing).slice(1)}, ${height(p.elevation, true)}`;
+export const passWhere = (p) => `${cap(direction(p.bearing))}, ${height(p.elevation, true)}`;
 
 // The data behind the words, in one line: "FL114 · 293 kt · climbing 2,400 fpm · track 235°"
 const number = new Intl.NumberFormat('en');

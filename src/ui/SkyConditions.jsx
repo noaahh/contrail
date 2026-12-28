@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { readUpperAir } from '../api.js';
 import { contrailOutlook, eveningLight } from '../../core/sky-conditions.js';
+import { hhmm } from '../../core/time.js';
 import { skyNow } from '../clock.js';
 import { useStore } from './hooks.js';
 import { Eyebrow, cx } from './bits.jsx';
 
-const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const heightLabel = (m) => `${m / 1000} km`;
 
 // The server's upper air forecast (server/upper-air.js), every half hour while shown. A server

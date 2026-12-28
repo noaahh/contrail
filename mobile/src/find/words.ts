@@ -1,7 +1,8 @@
 import { direction, height } from '@core/words.js';
 import { landmarkCue } from '@core/landmarks.js';
 import type { Cue as Said, Plane } from '../passes/cue';
-import { at, hhmm, inTime, moving, overhead, type Where } from '../passes/words';
+import { hhmm } from '@core/time.js';
+import { at, inTime, moving, overhead, type Where } from '../passes/words';
 import type { Cue } from './guidance';
 import type { Landmark } from '../state/settings';
 

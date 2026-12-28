@@ -2,11 +2,9 @@
 // you (the server's pass history, /api/stats), and the story of it: a journal of watching
 // sessions and the places the planes flew between. All plain data in, plain data out.
 import { airlineName, placeName, typeNames } from './names.js';
-import { aircraftName } from './words.js';
+import { DAY_MS, dayOf, hhmm, shortDate, WEEK } from './time.js';
+import { aircraftName, routeWords } from './words.js';
 
-const DAY = 86400000;
-const pad = (n) => String(n).padStart(2, '0');
-const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }; // as server/store.js
 
 // What a type counts as: its family. A type core/names.js does not know has only its model's name,
 // which is spelled in many ways: its code holds it together.
@@ -46,7 +44,7 @@ export const isRare = (type, stats) => !!type && isRareFamily(familyOf(type), st
 // Families that pass over you and are not among `has` (a Set or Map by family), the most frequent
 // first: { family, name, n, often }.
 export function missing(stats, has, now, most) {
-  const days = stats?.totals?.since ? (now - stats.totals.since) / DAY : 0;
+  const days = stats?.totals?.since ? (now - stats.totals.since) / DAY_MS : 0;
   return [...overhead(stats)].filter(([f]) => !has.has(f))
     .sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).slice(0, most)
     .map(([family, { n, seen }]) => ({ family, name: familyName(family, seen), n, often: often(n, days) }));
@@ -98,10 +96,10 @@ export function collection(log, stats, now = Date.now()) {
 // "Your sky this week" line: passes over the last 7 days, the busiest hour, the rarest visitor.
 export function weekLine(stats, now = Date.now()) {
   if (!stats?.totals?.passes) return null;
-  const since = dayOf(now - 6 * DAY);
+  const since = dayOf(now - 6 * DAY_MS);
   const week = (stats.perDay ?? []).filter((d) => d.day >= since).reduce((s, d) => s + d.n, 0);
   const busiest = [...(stats.busiestHours ?? [])].sort((a, b) => b.n - a.n)[0];
-  const rare = (stats.rarestTypes ?? []).find((t) => isRare(t.type, stats) && now - t.last < 7 * DAY);
+  const rare = (stats.rarestTypes ?? []).find((t) => isRare(t.type, stats) && now - t.last < 7 * DAY_MS);
   const parts = [`${week} plane${week === 1 ? '' : 's'} passed over you this week`];
   if (busiest) parts[0] += `, busiest around ${String(busiest.hour).padStart(2, '0')}:00`;
   const line = `${parts[0]}.`;
@@ -113,9 +111,6 @@ const article = (name) => `${/^[AEIOU]/i.test(name) && !/^U[A-Z]/.test(name) ? '
 // --- the journal and the places ---
 
 const SESSION_GAP = 45 * 60000; // sightings further apart than this start a new watching session
-const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-const weekday = new Intl.DateTimeFormat([], { weekday: 'long' });
-const dayMonth = new Intl.DateTimeFormat([], { day: 'numeric', month: 'short' });
 const CODE = /^[A-Z0-9]{3,4}$/;
 
 // 'ZRH → LHR' -> { from: 'ZRH', to: 'LHR' }. A side without a code is null, a leg with neither is null.
@@ -157,7 +152,7 @@ export function journal(log, { stats = null, places = {}, gap = SESSION_GAP } = 
     cur.sightings.unshift({
       key: `${e.hex} ${e.at}`, id: e.id, place: e.place ?? null, placePending: !!e.placePending, hex: e.hex, at: e.at, when: hhmm(e.at), to: l?.to ?? null,
       who: aircraftName({ ...e, model: e.aircraft }),
-      route: from && to ? `${from} to ${to}` : to ? `To ${to}` : from ? `From ${from}` : null,
+      route: routeWords(from, to),
       detail: [typeNames(e.type, e.aircraft)?.full, e.registration, e.callsign].filter(Boolean).join(' · '),
       first: f && firstOf.get(f) === e ? family : null,
       rare: isRareFamily(f, stats) ? family : null,
@@ -165,8 +160,8 @@ export function journal(log, { stats = null, places = {}, gap = SESSION_GAP } = 
   }
   return sessions.map((s) => ({
     key: String(s.start), start: s.start, end: s.end,
-    title: `${weekday.format(s.start)} ${partOfDay(s.start)}`,
-    when: `${dayMonth.format(s.start)}, ${hhmm(s.start)}${s.end - s.start >= 60000 ? ` to ${hhmm(s.end)}` : ''}`,
+    title: `${WEEK[new Date(s.start).getDay()]} ${partOfDay(s.start)}`,
+    when: `${shortDate(s.start)}, ${hhmm(s.start)}${s.end - s.start >= 60000 ? ` to ${hhmm(s.end)}` : ''}`,
     recap: recap(s, places),
     sightings: s.sightings,
   }));

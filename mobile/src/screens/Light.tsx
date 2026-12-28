@@ -5,7 +5,7 @@ import { bars, stillLit, type Light as Evening } from '../lib/around';
 import { zone, zoneNote } from '../lib/history';
 import { label } from '../lib/place';
 import { airportWords } from '../map/overlay';
-import { hhmm } from '../passes/words';
+import { hhmm } from '@core/time.js';
 import { useEngine, useLocation, useSession } from '../state/session';
 import { SheetList } from '../ui/BottomSheet';
 import { Line, T, TextBtn } from '../ui/kit';

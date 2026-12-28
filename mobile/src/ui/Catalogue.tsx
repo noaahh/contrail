@@ -1,16 +1,15 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { Entry, Missing, Pick } from '../lib/catalogue';
-import { MONTH } from '../lib/sessions';
+import { shortDate } from '@core/time.js';
 import { Icon, Line, T } from './kit';
 import { AMBER, useTheme } from './theme';
 import { useMeasures } from './TimeRow';
 
 // The logbook as a catalogue: a tile for each type, with empty places for those that pass over home
 // and are not in it yet; airlines and airports as lists.
-const day = (ms: number) => { const d = new Date(ms); return `${d.getDate()} ${MONTH[d.getMonth()].slice(0, 3)}${d.getFullYear() === new Date().getFullYear() ? '' : ` ${d.getFullYear()}`}`; };
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 // What the sightings of one entry add up to.
-export const summary = (e: Entry) => [many(e.n, 'sighting'), e.planes < e.n && `${e.planes} different planes`, e.n > 1 ? `${day(e.first)} to ${day(e.last)}` : day(e.first), e.among.slice(0, 4).join(', ')].filter(Boolean).join(' · ');
+export const summary = (e: Entry) => [many(e.n, 'sighting'), e.planes < e.n && `${e.planes} different planes`, e.n > 1 ? `${shortDate(e.first)} to ${shortDate(e.last)}` : shortDate(e.first), e.among.slice(0, 4).join(', ')].filter(Boolean).join(' · ');
 const said = (e: Entry) => [e.over, e.name, summary(e), e.rare && 'Rare here'].filter(Boolean).join(', ');
 
 export function Tiles({ types, missing, onOpen }: { types: Entry[]; missing: Missing[]; onOpen: (p: Pick) => void }) {
@@ -26,7 +25,7 @@ export function Tiles({ types, missing, onOpen }: { types: Entry[]; missing: Mis
             <T t="row">{e.name}</T>
             {e.among.length > 0 && <T t="caption" soft style={{ marginTop: 2 }}>{e.among.slice(0, 3).join(', ')}</T>}
             <View style={{ flex: 1 }} />
-            <T t="caption" soft={!e.rare} amber={e.rare} style={{ marginTop: 8 }}>{e.rare ? `Rare here · ${day(e.first)}` : `First ${day(e.first)}`}</T>
+            <T t="caption" soft={!e.rare} amber={e.rare} style={{ marginTop: 8 }}>{e.rare ? `Rare here · ${shortDate(e.first)}` : `First ${shortDate(e.first)}`}</T>
           </Pressable>
         ))}
       </View>
