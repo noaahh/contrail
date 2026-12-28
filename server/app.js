@@ -23,8 +23,10 @@ import { createDevices } from './devices.js';
 import { createOverhead } from './overhead.js';
 import { createHomeHorizon } from './horizon.js';
 import { createStation } from './station.js';
+import { createTracks } from './tracks.js';
 import { spanOf } from '../core/health.js';
 import { ARCHIVE_MAX } from '../core/archive.js';
+import { TRACKS_MAX } from '../core/tracks.js';
 import { createAlerts, TICK_MS } from './alerts.js';
 import { alertView } from './alert-copy.js';
 import { createApns } from './apns.js';
@@ -129,11 +131,12 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
   // A phone waiting for alerts counts as looking too, outside its quiet hours (server/alerts.js).
   const from = sources ?? createSources(config), horizon = createHomeHorizon(config, { fetch });
   const station = createStation({ dir: store ? null : config.dataDir, simulated: config.simulated, config, sources: from, horizon, compare: (now) => feed.compare(now) });
+  const tracks = createTracks({ dir: store ? null : config.dataDir, simulated: config.simulated });
   const feed = createFeed({
     area: config, sources: from, airports, onPull: station.pulled,
     coverage: db.loadCoverage(),
     isWatched: () => homeView.isWatched() || visits.list().some((a) => a.view.isWatched()) || alerts.watching(),
-    observers: [(aircraft, source, now) => recorder.observe(aircraft, source, now), daily],
+    observers: [(aircraft, source, now) => recorder.observe(aircraft, source, now), daily, tracks.observe],
   });
   const homeView = createView({ feed, enrich, heartbeatMs, minPushMs });
 
@@ -201,6 +204,12 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
   }
   const json = (req, headers, value) => send(req, headers, JSON.stringify(value));
   const int = (v, def, max) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) && n >= 0 ? Math.min(n, max) : def; };
+  // A time that has passed, in epoch ms; anything else is a mistake and must not become "everything".
+  function past(v) {
+    const t = typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v;
+    if (!Number.isSafeInteger(t) || t <= 0 || t > Date.now()) throw Object.assign(new Error('before: expects a time in the past, in epoch ms'), { status: 400 });
+    return t;
+  }
   const HEX = /^[0-9a-f~]{1,10}$/i;
 
   async function body(req) {
@@ -242,6 +251,21 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
       const now = Date.now(), span = spanOf(url.searchParams.get('span')), from = now - span.ms;
       return json(req, headers, { now, from, step: span.step, sources: feed.sources(now), ...station.health({ from, to: now, step: span.step }) });
     }],
+    // The ways planes took (server/tracks.js): those under way at some time from ?since= to ?until=, of one
+    // source (?src=) or aircraft (?hex=), the latest first.
+    ['GET', /^\/api\/tracks$/, (req, headers, _, url) => {
+      const q = url.searchParams;
+      return json(req, headers, { now: Date.now(), ...tracks.list({ since: int(q.get('since'), 0, 8.64e15), until: int(q.get('until'), 8.64e15, 8.64e15),
+        src: q.get('src'), hex: q.get('hex'), limit: int(q.get('limit'), TRACKS_MAX, TRACKS_MAX) }) });
+    }],
+    ['GET', /^\/api\/tracks\/usage$/, (req, headers, _, url) => {
+      const now = Date.now(), before = url.searchParams.get('before');
+      return json(req, headers, { now, ...tracks.usage({ now, before: before == null ? null : past(before) }) });
+    }],
+    // Fewer points, or none, for the tracks that ended before a time that has to be given. A long job
+    // answers { more: true } after a while: ask again.
+    ['POST', /^\/api\/tracks\/compact$/, async (req, headers) => json(req, headers, await tracks.compact(past((await body(req))?.before)))],
+    ['DELETE', /^\/api\/tracks$/, async (req, headers, _, url) => json(req, headers, await tracks.remove(past(url.searchParams.get('before'))))],
     ['GET', /^\/api\/stream$/, (req, headers, _, url) => {
       const view = viewFor(url);
       if (!view) return busy(headers);
@@ -355,6 +379,7 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
   function start() {
     running = true;
     station.start();
+    tracks.start();
     feed.start();
     for (const a of visits.list()) a.feed.start();
     lookup.start();
@@ -384,10 +409,11 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
     await lookup.stop();
     await alerts.stop();
     station.stop();
+    tracks.stop();
     if (!store) db.close();
   }
 
-  return { feed, station, lookup, recorder, overhead, alerts, store: db, stream: homeView.stream, visits, handle, start, stop, current: homeView.current };
+  return { feed, station, tracks, lookup, recorder, overhead, alerts, store: db, stream: homeView.stream, visits, handle, start, stop, current: homeView.current };
 }
 
 export const corsFromEnv = (env = process.env) => (env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);

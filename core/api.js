@@ -106,6 +106,12 @@ export function createApi(origin = '') {
     readCompare: () => getJson('/api/compare'),
     readReception: (days) => getJson(`/api/reception?days=${days}`),
     readHealth: (span) => getJson(`/api/health?span=${span}`),
+    // The ways planes took, { since, until, src, hex, limit }, all optional; how much there is of them (before:
+    // and of those older than that); and making room. The last two answer { tracks, more }: ask again while more.
+    readTracks: (q = {}) => getJson(`/api/tracks?${new URLSearchParams(Object.entries(q).filter(([, v]) => v != null))}`, { signal: timeoutSignal(30000) }),
+    readTrackUsage: (before) => getJson(`/api/tracks/usage${before ? `?before=${before}` : ''}`),
+    compactTracks: (before) => send('POST', '/api/tracks/compact', { before }),
+    deleteTracks: (before) => send('DELETE', `/api/tracks?before=${before}`),
     readPasses: () => getJson('/api/passes'), // upcoming passes over home
     readUpperAir: () => getJson('/api/upper-air'), // contrail forecast
     readPlaces: (codes) => getJson(`/api/places?codes=${(Array.isArray(codes) ? codes : String(codes).split(',')).map(encodeURIComponent).join(',')}`), // airport positions
