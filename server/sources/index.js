@@ -2,7 +2,7 @@
 // a poll interval and pull(), which resolves to { aircraft: normalized list, stats?: { msgRate },
 // reception?: server/aircraft.js reception() }. `can` says what it offers beyond the aircraft, so
 // nothing further on has to know its kind: reception (how each aircraft is heard), stats (the
-// message rate), frames (the raw messages, no source has them yet). docs/station.md has the idea.
+// message rate), frames (the raw Mode S messages over Beast TCP). docs/station.md has the idea.
 // The feed (server/feed.js) owns the scheduling, staleness and merging.
 import { adsbApi } from './adsb-api.js';
 import { readsb } from './readsb.js';

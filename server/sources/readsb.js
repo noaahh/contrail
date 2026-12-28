@@ -4,6 +4,7 @@
 // The message rate and the decoder's load come from stats.json next to it, unless `stats` is false or names another file.
 import { readFile } from 'node:fs/promises';
 import { getJson, honest, normalize, reception } from '../aircraft.js';
+import { createFrames } from '../beast.js';
 
 const STATS_MS = 10000;
 
@@ -32,10 +33,12 @@ const read = (where) => (/^https?:\/\//.test(where) ? getJson(where) : readFile(
 
 export function readsb(def) {
   const where = aircraftLocation(def), statsWhere = statsLocation(def);
+  const frames = def.frames ? createFrames({ url: def.frames }) : null;
   let stats = NOTHING, statsAt = -Infinity, statsError = null;
   return {
     id: def.id, kind: 'readsb', own: def.own, simulated: !!def.simulated, intervalMs: def.intervalMs, whenIdle: def.whenIdle,
-    can: { frames: false, reception: def.own, stats: !!statsWhere },
+    can: { frames: !!frames, reception: def.own, stats: !!statsWhere },
+    frames,
     async pull(now = Date.now()) {
       const list = honest(await read(where), def), aircraft = normalize(list, def.id);
       if (statsWhere && now - statsAt >= STATS_MS) {

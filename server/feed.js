@@ -33,7 +33,7 @@ export function merge(lists, { location, radiusNm }, now = Date.now()) {
 // sources with whenIdle 'pause' only poll while it says yes.
 export function createFeed({ area, sources, airports, observers = [], onPull = () => {}, coverage = {}, isWatched = () => true }) {
   const state = new Map(sources.map((s) => [s.id, {
-    list: [], reception: [], at: 0, error: null, msgRate: null, backoffMs: 0, until: 0,
+    list: [], reception: [], known: new Set(), at: 0, error: null, msgRate: null, backoffMs: 0, until: 0,
     coverage: s.own ? Array.from({ length: SECTORS }, (_, i) => coverage[s.id]?.[i] ?? 0) : null,
   }]));
   const listeners = new Set();
@@ -45,7 +45,10 @@ export function createFeed({ area, sources, airports, observers = [], onPull = (
     try {
       const { aircraft, stats, reception = [] } = await source.pull();
       if (st.error) console.warn(`feed ${source.id}: back`);
-      Object.assign(st, { list: aircraft, reception, at: Date.now(), error: null, backoffMs: 0, until: 0 });
+      const known = new Set();
+      for (const a of aircraft) known.add(a.hex);
+      for (const r of reception) known.add(r.hex);
+      Object.assign(st, { list: aircraft, reception, known, at: Date.now(), error: null, backoffMs: 0, until: 0 });
       if (stats) st.msgRate = stats.msgRate ?? null;
       tell({ aircraft, reception, stats });
       airports?.observe(aircraft);
@@ -119,6 +122,8 @@ export function createFeed({ area, sources, airports, observers = [], onPull = (
     },
     onChange: (fn) => (listeners.add(fn), () => listeners.delete(fn)), // after every pull
     refresh: () => Promise.all(sources.map(pull)), // every source once, now (tests)
+    // ICAO addresses that `sourceId`'s aircraft.json currently knows about (for verifying DF0/4/5/16/20/21).
+    known: (sourceId) => state.get(sourceId)?.known ?? new Set(),
     snapshot(now = Date.now()) {
       return {
         now,

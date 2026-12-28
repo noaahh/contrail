@@ -24,6 +24,7 @@ import { createOverhead } from './overhead.js';
 import { createHomeHorizon } from './horizon.js';
 import { createStation } from './station.js';
 import { createTracks } from './tracks.js';
+import { createFramesStream } from './frames.js';
 import { spanOf } from '../core/health.js';
 import { ARCHIVE_MAX } from '../core/archive.js';
 import { TRACKS_MAX } from '../core/tracks.js';
@@ -39,7 +40,7 @@ const REAP_MS = 30000;
 // corsOrigins: web app origins allowed to use the API when it is hosted elsewhere (VITE_API_URL).
 // store, sources, visitSource (def, area) => source, fetch, heartbeatMs, minPushMs, apnsOptions,
 // webPushOptions (createWebPush's, and allowEndpoint of createDevices): for tests.
-export function createApp(config, { corsOrigins = [], store, sources, visitSource = adsbApi, fetch, heartbeatMs, minPushMs, apnsOptions, webPushOptions } = {}) {
+export function createApp(config, { corsOrigins = [], store, sources, visitSource = adsbApi, fetch, heartbeatMs, minPushMs, framesFlushMs, apnsOptions, webPushOptions } = {}) {
   const db = store ?? openStore(config.dataDir, { simulated: config.simulated });
   const places = createPlaces({ dir: config.dataDir });
   const allowed = new Set(corsOrigins);
@@ -139,6 +140,7 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
     observers: [(aircraft, source, now) => recorder.observe(aircraft, source, now), daily, tracks.observe],
   });
   const homeView = createView({ feed, enrich, heartbeatMs, minPushMs });
+  const frames = createFramesStream({ sources: from, known: feed.known, flushMs: framesFlushMs, heartbeatMs });
 
   // --- what is coming over home, and the alerts for it ---
   const devices = createDevices(db.db, { ...webPushOptions, timeZone: config.timeZone });
@@ -272,6 +274,8 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
       view.watched();
       return view.stream.connect(req, headers);
     }],
+    // Live stream of raw Mode S frames from a receiver's Beast feed. Does not count as looking.
+    ['GET', /^\/api\/frames$/, (req, headers, _, url) => frames.connect(req, headers, url)],
     ['GET', /^\/api\/flight\/([^/]+)$/, async (req, headers, [, hex]) => {
       if (!HEX.test(hex)) return new Response(null, { status: 404, headers });
       hex = hex.toLowerCase();
@@ -400,6 +404,8 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
   async function stop() {
     running = false;
     feed.stop();
+    frames.close();
+    for (const s of from) s.frames?.close?.();
     homeView.close();
     visits.close();
     for (const id of timers) clearInterval(id);
@@ -413,7 +419,7 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
     if (!store) db.close();
   }
 
-  return { feed, station, tracks, lookup, recorder, overhead, alerts, store: db, stream: homeView.stream, visits, handle, start, stop, current: homeView.current };
+  return { feed, station, tracks, lookup, recorder, overhead, alerts, store: db, stream: homeView.stream, frames, visits, handle, start, stop, current: homeView.current };
 }
 
 export const corsFromEnv = (env = process.env) => (env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);

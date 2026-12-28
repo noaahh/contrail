@@ -94,3 +94,10 @@ test('a readsb that is not yours says nothing about how you hear', async () => {
   assert.deepEqual(src.can, { frames: false, reception: false, stats: false });
   assert.equal((await src.pull()).reception, undefined);
 });
+
+test('readsb with frames sets can.frames and exposes a Beast client', () => {
+  const [src] = createSources(validateConfig({ location: HOME, sources: [{ kind: 'readsb', url: base, frames: 'tcp://127.0.0.1:30005' }] }));
+  assert.equal(src.can.frames, true);
+  assert.equal(typeof src.frames?.subscribe, 'function');
+  src.frames.close();
+});

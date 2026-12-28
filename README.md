@@ -101,14 +101,16 @@ Out of the box the planes come from [adsb.lol](https://adsb.lol). If you run an 
 
 ```json
 "sources": [
-  { "id": "garden", "kind": "readsb", "url": "http://raspberrypi.local:8080" },
+  { "id": "garden", "kind": "readsb", "url": "http://raspberrypi.local:8080", "frames": "tcp://raspberrypi.local:30005" },
   { "id": "adsb.lol", "kind": "adsb-api" }
 ]
 ```
 
+Adding the optional `frames` Beast TCP address exposes raw Mode S frames on `GET /api/frames` (only while a client is listening).
+
 ### Without a receiver
 
-`bun bench/receiver.js` is one that does not exist: it answers like a Raspberry Pi running readsb, with made-up planes and a made-up antenna that the hills around home get in the way of. Next to it, a second Contrail can run on it:
+`bun bench/receiver.js` is one that does not exist: it answers like a Raspberry Pi running readsb, with made-up planes and a made-up antenna that the hills around home get in the way of, serving both HTTP and Beast frames on the next port. Next to it, a second Contrail can run on it:
 
 ```sh
 bun bench/receiver.js

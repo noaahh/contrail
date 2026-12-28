@@ -72,6 +72,13 @@ export class ConfigError extends Error {}
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const httpUrl = (v) => typeof v === 'string' && /^https?:\/\/\S+$/.test(v);
+function tcpUrl(v) {
+  if (typeof v !== 'string' || !/^tcp:\/\/\S+$/.test(v)) return false;
+  try {
+    const u = new URL(v), p = Number(u.port);
+    return u.protocol === 'tcp:' && !!u.hostname && Number.isInteger(p) && p >= 1 && p <= 65535 && (u.pathname === '' || u.pathname === '/');
+  } catch { return false; }
+}
 
 // The 3D world's map keys from before the sky view. Still accepted, so an old config.json keeps
 // working; ignored with one line in the log (a terrarium map.terrain becomes `elevation`).
@@ -248,7 +255,11 @@ function validateSources(list, fail) {
       else if (s.url != null && !httpUrl(s.url)) fail(`${path}.url`, 'must be an http(s) URL');
       else if (s.path != null && (typeof s.path !== 'string' || !s.path)) fail(`${path}.path`, 'must be a file path');
       if (s.stats != null && typeof s.stats !== 'boolean' && typeof s.stats !== 'string') fail(`${path}.stats`, 'must be true, false, or the URL or path of stats.json');
-    } else if (!httpUrl(out.url)) fail(`${path}.url`, 'must be an http(s) URL');
+      if (s.frames != null && !tcpUrl(s.frames)) fail(`${path}.frames`, 'must be a tcp://host:port address');
+    } else {
+      if (!httpUrl(out.url)) fail(`${path}.url`, 'must be an http(s) URL');
+      if (s.frames != null) fail(`${path}.frames`, 'is only for readsb sources');
+    }
     if (!(Number.isInteger(out.intervalMs) && out.intervalMs >= 500)) fail(`${path}.intervalMs`, 'must be a whole number of milliseconds, at least 500');
     if (typeof out.own !== 'boolean') fail(`${path}.own`, 'must be true or false');
     if (out.simulated != null && typeof out.simulated !== 'boolean') fail(`${path}.simulated`, 'must be true or false');
@@ -307,10 +318,18 @@ function applyEnv(raw, env) {
 
 // SIMULATE: the address of bench/receiver.js. Everything as configured, except that all planes come from
 // there, nothing is looked up or sent to phones, and what is kept goes to a directory of its own.
+function simulateFrames(url) {
+  try {
+    const u = new URL(url), port = Number(u.port || (u.protocol === 'https:' ? 443 : 80));
+    if (u.hostname && Number.isInteger(port) && port >= 1 && port < 65535) return `tcp://${u.hostname}:${port + 1}`;
+  } catch {}
+  return undefined;
+}
 function simulate(raw, url) {
   const { apns, ...rest } = raw;
+  const frames = simulateFrames(url);
   return { ...rest, lookup: { ...raw.lookup, url: null }, webPush: null, dataDir: join(raw.dataDir ?? DEFAULTS.dataDir, 'simulated'), sources: [
-    { id: 'simulated', kind: 'readsb', url, simulated: true },
+    { id: 'simulated', kind: 'readsb', url, ...(frames && { frames }), simulated: true },
     { id: 'simulated network', kind: 'adsb-api', url: `${url.replace(/\/+$/, '')}/v2`, simulated: true },
   ] };
 }

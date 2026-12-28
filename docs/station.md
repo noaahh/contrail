@@ -27,7 +27,7 @@ Level 3 always comes from `readsb`, or from the fake in its place. We do not bui
 Each source says what it offers, and the web app asks for that and never for a kind of source:
 
 ```js
-{ id: 'garden', kind: 'readsb', own: true, can: { frames: false, reception: true, stats: true } }
+{ id: 'garden', kind: 'readsb', own: true, can: { frames: true, reception: true, stats: true } }
 ```
 
 A view whose ability no source has says what it needs. It does not show an empty chart.
@@ -52,7 +52,7 @@ Public APIs derived from `readsb` may carry such fields too, but they describe s
 
 - Done: how each plane is heard is kept, with planes that send no position, apart from the list the sky, passes and alerts read.
 - Done: the lists from before the merge can be read, so sources can be compared.
-- `sources` in the config gets an optional `frames` address (`tcp://raspberrypi.local:30005`) for `kind: "readsb"`.
+- Done: `sources` in the config takes an optional `frames` address (`tcp://raspberrypi.local:30005`) for `kind: "readsb"`, which sets `can.frames` and enables `/api/frames`.
 - Done: coverage was one all-time maximum for each of 12 directions. Next to it there is now a grid by direction, height above the horizon and distance, counted per day (`core/reception.js`, `server/station.js`).
 
 One count is one plane at one look, every 15 seconds. Three numbers are kept per cell: heard, known to another source, and both. Only both out of known says how well the antenna does, since a cell without planes would look deaf otherwise.
@@ -75,16 +75,16 @@ One count is one plane at one look, every 15 seconds. Three numbers are kept per
 | `GET /api/tracks?since=&until=&src=&hex=&limit=` | Built. The ways planes took, the latest first, at most 10,000. `data` is packed, see `core/tracks.js` |
 | `GET /api/tracks/usage?before=` | Built. How much they take, by age, and what is older than `before` |
 | `POST /api/tracks/compact` `{ before }`, `DELETE /api/tracks?before=` | Built. Fewer points, or none, for tracks that ended before a time that has to be given. `more: true` means ask again |
-| `GET /api/frames?hex=` | Live stream of the frames of one plane. Without `hex` a sample, never all of them |
+| `GET /api/frames?hex=&src=` | Built. Live SSE stream of raw Mode S frames for one plane, or a sample without `hex`, never all of them |
 | `GET /api/history?limit=20000&since=` | Built. The passes. The Archive filters, groups and exports them in the page |
 
 ## The fake receiver
 
-`bench/receiver.js`, over HTTP so far. It has three exchangeable parts.
+`bench/receiver.js`, over HTTP and Beast TCP. It has three exchangeable parts.
 
 1. `bench/planes.js` says what is up there. Made-up traffic (`bench/traffic.js`) is the default, since the same seed gives the same sky. A recording (`bench/record.js`) runs in a loop. The live sky comes from a running Contrail's own `/api/aircraft`, without the planes its own receiver heard, or the fake would feed on itself. Asking there counts as looking, so that server keeps polling adsb.lol at its usual pace.
 2. `bench/antenna.js` decides what is heard: level falling with distance, nothing from behind the skyline Contrail has already worked out, some messages lost at random, and some aircraft that send no position.
-3. The outputs are `aircraft.json` and `stats.json` over HTTP, and later Beast frames over TCP. It also answers like a public API that has the same planes a few seconds late and misses a few, so sources can be compared without asking adsb.lol.
+3. The outputs are `aircraft.json` and `stats.json` over HTTP, and Beast binary frames over TCP on the next port (`--beast`). It also answers like a public API that has the same planes a few seconds late and misses a few, so sources can be compared without asking adsb.lol.
 
 `SIMULATE=http://localhost:8099 PORT=5174 bun start` runs a second Contrail on it, with home from the usual config.
 
@@ -150,7 +150,7 @@ The other sizes are guesses, assuming 80 planes in range on average and 1,000 me
 1. Archive, done. It needs neither hardware nor the fake, and works on passes that are already recorded.
 2. Backbone, done: what a source can do, how a plane is heard, the lists before the merge, `/api/sources`. Nothing visible changed.
 3. Fake receiver over HTTP, then Compare, Reception and Health, done.
-4. Frames: encoder, decoder, Beast over TCP, the check against the real `readsb`, then Signal.
+4. Frames: encoder, decoder, Beast over TCP, `/api/frames` and the check against the real `readsb` (`bench/check-readsb.js`), done; Signal page next.
 5. Hardware. Change the address, start on a fresh `station.sqlite`, and compare the first days with adsb.lol.
 
 Each step is useful if the next one never comes.

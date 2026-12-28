@@ -186,7 +186,31 @@ test('ADSB_LOCAL and ADSB_UPSTREAM still work when the config lists no sources',
 });
 
 test('the browser never sees the sources', () => {
-  assert.equal('sources' in publicConfig(validateConfig({ sources: [{ kind: 'readsb', url: 'http://user:pw@pi.local' }] })), false);
+  const c = validateConfig({ sources: [{ kind: 'readsb', url: 'http://user:pw@pi.local', frames: 'tcp://pi.local:30005' }] });
+  const pub = publicConfig(c);
+  assert.equal('sources' in pub, false);
+  assert.equal(JSON.stringify(pub).includes('30005'), false);
+});
+
+test('sources.frames: optional tcp://host:port for readsb only, and SIMULATE derives port+1', () => {
+  const c = validateConfig({ sources: [{ kind: 'readsb', url: 'http://pi.local:8080', frames: 'tcp://pi.local:30005' }] });
+  assert.equal(c.sources[0].frames, 'tcp://pi.local:30005');
+  const msg = errorOf(() => validateConfig({ sources: [
+    { kind: 'readsb', url: 'http://pi.local:8080', frames: 'http://pi.local:30005' },
+    { kind: 'readsb', url: 'http://pi.local:8080', frames: 'tcp://pi.local' },
+    { kind: 'readsb', url: 'http://pi.local:8080', frames: 'tcp://pi.local:99999' },
+    { kind: 'adsb-api', frames: 'tcp://pi.local:30005' },
+  ] }));
+  for (const part of [
+    'sources[0].frames must be a tcp://host:port',
+    'sources[1].frames must be a tcp://host:port',
+    'sources[2].frames must be a tcp://host:port',
+    'sources[3].frames is only for readsb',
+  ]) assert.ok(msg.includes(part), `${part} missing from:\n${msg}`);
+
+  const sim = loadConfig({ PLANE_GAZING_CONFIG: file('sim-frames.json', {}), SIMULATE: 'http://localhost:8099' });
+  assert.equal(sim.sources[0].frames, 'tcp://localhost:8100');
+  assert.equal(sim.sources[1].frames, undefined);
 });
 
 test('history, lookups and source idle policy: defaults and checks', () => {
