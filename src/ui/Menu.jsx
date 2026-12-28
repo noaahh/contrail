@@ -6,7 +6,7 @@ import { conditionsSummary } from '../conditions.js';
 import { MIN_ELEVS } from '../../core/choices.js';
 import { placeName } from '../../core/names.js';
 import { compassPossible } from '../orientation.js';
-import { touch, useStore } from './hooks.js';
+import { touch, useSkyFirst, useStore } from './hooks.js';
 import { Button, Eyebrow, Switch, cx } from './bits.jsx';
 import { Alerts } from './Alerts.jsx';
 import { Panel } from './Panel.jsx';
@@ -18,16 +18,17 @@ export function Menu({ wide }) {
   const section = useStore((s) => s.menuSection);
   const body = useRef(null);
   useEffect(() => { if (section) body.current?.querySelector(`#menu-${section}`)?.scrollIntoView({ block: 'start' }); }, [section]);
+  const sky = useSkyFirst(); // a desk is not taken outside
   const preview = useStore((s) => s.alert?.state === 'preview'); // a sky from elsewhere: no way outside to it
   return (
     <Panel title="Menu" wide={wide}>
       <div ref={body} className="flex flex-col gap-8 pt-2">
-        {!preview && <Button variant="outline" className="justify-start" onClick={() => store.set({ panel: 'outside', menuSection: null })}>
+        {sky && !preview && <Button variant="outline" className="justify-start" onClick={() => store.set({ panel: 'outside', menuSection: null })}>
           <Footprints aria-hidden="true" className="size-4 text-amber" />Go outside and find planes
         </Button>}
         <Status />
         <Section id="alerts" title="Pass alerts"><Alerts /></Section>
-        <Section id="place" title="Where you stand"><WhereYouStand /><Landmarks /></Section>
+        <Section id="place" title="Where you stand"><WhereYouStand />{sky && <Landmarks />}</Section>
         <Settings />
         <Weather />
         <OwnReceiver />
@@ -53,14 +54,14 @@ function Status() {
     s ? `${s.count || 'No'} aircraft within ${s.radiusNm} nm, updated ${s.age < 3 ? 'just now' : `${s.age} s ago`}.` : feedError ? `The aircraft feed is not answering (${feedError}). Trying again.` : 'Waiting for the first aircraft.',
     horizon === 'flat' && 'The hills around you could not be loaded, so the horizon is drawn flat. It tries again on the next visit.',
     horizon === 'none' && 'No elevation source is configured, so the horizon is drawn flat.',
-    example && 'You are looking at the sky over the example location. Choose where you stand below, and set home in config.json (see the README).',
+    example && 'This is the example location, not your home. Choose where you stand below, and set home in config.json (see the README).',
   ].filter(Boolean);
   return <Section id="status" title="Right now">{lines.map((l) => <p key={l} className="mt-1 text-sm text-soft first:mt-0">{l}</p>)}</Section>;
 }
 
 function Settings() {
   const s = useStore((x) => x.settings);
-  const [compassNote, setCompassNote] = useState(null);
+  const sky = useSkyFirst(), [compassNote, setCompassNote] = useState(null);
   const turnCompass = async (on) => {
     setCompassNote(null);
     const ok = await actions.setOrientation?.(on);
@@ -69,7 +70,7 @@ function Settings() {
   return (
     <Section id="settings" title="Settings">
       <div className="flex flex-col gap-1">
-        <Switch label="Watch the next plane when idle" hint="Left alone, the view turns slowly to the next plane over you." checked={s.ambient} onChange={(v) => setSetting('ambient', v)} />
+        {sky && <Switch label="Watch the next plane when idle" hint="Left alone, the view turns slowly to the next plane over you." checked={s.ambient} onChange={(v) => setSetting('ambient', v)} />}
         <label className="flex min-h-11 items-center justify-between gap-4 py-2">
           <span><span className="block text-[15px]">Count passes from</span><span className="block text-[13px] text-soft">Lower ones hide behind trees and roofs.</span></span>
           <select value={s.minElev} onChange={(e) => setSetting('minElev', +e.target.value)}
@@ -78,9 +79,9 @@ function Settings() {
           </select>
         </label>
         <Switch label="Low power" hint="Fewer frames and pixels, for an older phone or a long evening." checked={s.lowPower} onChange={(v) => setSetting('lowPower', v)} />
-        {touch && <Switch label="Look around with the phone" hint="Point the phone at the sky and the view follows." checked={s.orient} onChange={turnCompass} />}
+        {sky && touch && <Switch label="Look around with the phone" hint="Point the phone at the sky and the view follows." checked={s.orient} onChange={turnCompass} />}
         {compassNote && <p className="text-[13px] text-amber">{compassNote}</p>}
-        {touch && s.orient && (
+        {sky && touch && s.orient && (
           <label className="flex min-h-11 items-center justify-between gap-4 py-2">
             <span><span className="block text-[15px]">Compass correction</span><span className="block text-[13px] text-soft">If planes sit to one side of where you point.</span></span>
             <span className="flex items-center gap-2">

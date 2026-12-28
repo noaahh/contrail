@@ -91,6 +91,11 @@ export function blockedAt(blocked, az) {
   return best;
 }
 
+// The skyline once round, one value (deg) per degree from north: hills and blocked sectors, the highest
+// within each degree.
+export const skylineRound = (h, blocked) => Array.from({ length: 360 }, (_, az) =>
+  Math.round(Math.max(blockedAt(blocked, az), ...[0, 0.25, 0.5, 0.75].map((d) => skylineAt(h, az + d))) * 100) / 100);
+
 // Is something at azimuth az, elevation el (deg), dist (m) away behind the hills or a blocked sector?
 // 'hill', 'blocked' or null.
 export function hiddenBy(h, blocked, az, el, dist) {

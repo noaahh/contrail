@@ -4,7 +4,7 @@ import { samePass } from '../../core/alert.js';
 import { homeAlert } from '../home-alert.js';
 import { clock, openingCue } from '../../core/outside.js';
 import { direction, height } from '../../core/words.js';
-import { useStore } from './hooks.js';
+import { useSkyFirst, useStore } from './hooks.js';
 import { Button, cx } from './bits.jsx';
 
 const Main = (props) => <Button variant="amber" className="min-h-[52px] rounded-[14px] text-base font-semibold" {...props} />;
@@ -13,7 +13,7 @@ const Other = (props) => <Button variant="plain" className="min-h-[52px] rounded
 // A tapped alert, until it is known where to look: a sheet at the bottom of a phone, a card on a
 // wide window. What each state means: home-alert.js.
 export function HomeAlert({ log, wide }) {
-  const alert = useStore((s) => s.alert), panel = useStore((s) => s.panel), zone = useStore((s) => s.homeTimeZone) ?? undefined;
+  const alert = useStore((s) => s.alert), panel = useStore((s) => s.panel), zone = useStore((s) => s.homeTimeZone) ?? undefined, sky = useSkyFirst(), back = sky ? 'Back to sky' : 'Back to the map';
   const row = useStore((s) => s.alert?.state === 'here' && s.passes.find((p) => samePass(s.alert.pass, p)));
   useStore((s) => s.status?.age); // "in about 4 min" goes on counting
   if (!alert || panel || ['home', 'preview', 'picking'].includes(alert.state)) return null;
@@ -23,20 +23,20 @@ export function HomeAlert({ log, wide }) {
   const spotted = state === 'ended' && pass && log.spotted(pass, pass.bestAt);
   const view = {
     checking: { title: 'Over home', lines: [pass?.name, 'Checking this pass…'] },
-    offline: { title: pass?.name ?? 'Over home', lines: ['Can’t check this pass. Connect to your tailnet.'], other: ['Back to sky', homeAlert.done], main: ['Retry', homeAlert.retry] },
+    offline: { title: pass?.name ?? 'Over home', lines: ['Can’t check this pass. Connect to your tailnet.'], other: [back, homeAlert.done], main: ['Retry', homeAlert.retry] },
     ended: {
       title: 'That pass over home has ended.', lines: [pass && `${pass.name} · ${at}`],
-      main: pass && [spotted ? 'Spotted' : 'Spotted it', () => log.toggle(pass, pass.bestAt)], other: ['Back to sky', homeAlert.done],
+      main: pass && [spotted ? 'Spotted' : 'Spotted it', () => log.toggle(pass, pass.bestAt)], other: [back, homeAlert.done],
     },
-    ask: { title: 'Over home', lines: [`${pass?.name} · ${soon}`, 'This alert is for home. The plane may not be visible here.'], other: ['Show home sky', homeAlert.showHome], main: ['Check here', homeAlert.checkHere] },
-    locating: { title: 'Over home', lines: ['Finding where you are…'], other: ['Back to sky', homeAlert.done] },
+    ask: { title: 'Over home', lines: [`${pass?.name} · ${soon}`, 'This alert is for home. The plane may not be visible here.'], other: [sky ? 'Show home sky' : 'Look from home', homeAlert.showHome], main: ['Check here', homeAlert.checkHere] },
+    locating: { title: 'Over home', lines: ['Finding where you are…'], other: [back, homeAlert.done] },
     nowhere: { title: 'Your location is unavailable', lines: ['Choose where you are to look for this plane.'], other: ['On the map', homeAlert.pickOnMap], main: ['I’m at home', homeAlert.home] },
-    looking: { title: pass?.name, lines: ['Checking the sky…'], other: ['Back to sky', homeAlert.done] },
+    looking: { title: pass?.name, lines: ['Checking the sky…'], other: [back, homeAlert.done] },
     here: {
       title: pass?.name, lines: [row?.window && (openingCue(row.window) ?? `Look ${direction(row.from)}, ${height(row.nowElev)}. Out of sight in ${clock(row.window.end)}.`)],
-      other: ['Back to sky', homeAlert.done], main: ['Find plane', homeAlert.find],
+      other: [back, homeAlert.done], main: sky && ['Find plane', homeAlert.find],
     },
-    absent: { title: 'This plane isn’t in your sky.', lines: [pass?.name], other: ['Back to sky', homeAlert.done], main: ['Sky timeline', () => homeAlert.done('tonight')] },
+    absent: { title: 'This plane isn’t in your sky.', lines: [pass?.name], other: [back, homeAlert.done], main: ['Sky timeline', () => homeAlert.done('tonight')] },
   }[state];
   return createPortal(
     <section role="dialog" aria-labelledby="alert-title" data-interactive
@@ -57,12 +57,12 @@ export function HomeAlert({ log, wide }) {
 
 // Over the sky while it is shown from somewhere else because of an alert.
 export function ViewedFrom({ className, style }) {
-  const label = useStore((s) => (s.alert?.state === 'preview' ? s.alert.label : null)), elsewhere = useStore((s) => !!s.settings.place);
+  const label = useStore((s) => (s.alert?.state === 'preview' ? s.alert.label : null)), elsewhere = useStore((s) => !!s.settings.place), sky = useSkyFirst();
   if (!label) return null;
   return (
     <div data-interactive style={style} className={cx('glass flex items-center justify-between gap-3 rounded-2xl py-1.5 pr-1.5 pl-4', className)}>
       <span className="text-sm font-semibold whitespace-nowrap">{label}</span>
-      <Button variant="plain" className="whitespace-nowrap text-amber" onClick={() => homeAlert.done()}>{elsewhere ? 'Return to Here' : 'Back to sky'}</Button>
+      <Button variant="plain" className="whitespace-nowrap text-amber" onClick={() => homeAlert.done()}>{elsewhere ? 'Return to Here' : sky ? 'Back to sky' : 'Back to the map'}</Button>
     </div>
   );
 }

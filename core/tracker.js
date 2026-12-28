@@ -8,6 +8,7 @@ import { azOf, elOf } from './projection.js';
 import { createFrame, FT, R_EARTH as R } from './geo.js';
 import { NO_GEOID } from './geoid.js';
 import { flatHorizon, hiddenBy, refractionLift } from './horizon.js';
+import { wayAcross } from './in-sight.js';
 import { aircraftName } from './words.js';
 import { sunlitAbove } from './sun.js';
 
@@ -205,11 +206,24 @@ export function createTracker({ location, blocked = [], geoid = NO_GEOID, onRemo
     };
   };
 
+  // Can you see a point of the sky from here: above minElev, clear of the blocked sectors and the hills.
+  const seeFrom = (minElev) => (bearing, elevation, dist) => visible(bearing, elevation, minElev, blocked, (b, e) => !!hiddenBy(horizon, [], b, e, dist));
+
+  // When one plane is well up in your sky on its way on, a pass or not: { window (as in a row, or null),
+  // way: where it stands in the sky from now until it is gone again, `t` in s from t }. null while its
+  // way on is not known.
+  const WAY_S = 300;
+  function ahead(hex, t, minElev) {
+    const p = planes.get(hex);
+    if (!p?.now || !p.fix.known || p.turn > TURN_DEG_S) return null;
+    const window = windowOf(p, t, minElev, seeFrom(minElev));
+    return { window, way: wayAcross(home, p.now, 0, Math.max(WAY_S, window?.end ?? 0)) };
+  }
+
   // The sky at t: every plane as { p, c: its closest approach, n: where it is now }, and the passes
   // over home as rows. minElev: deg, lower does not count as seen. sunAlt: deg, for `sunlit`.
   function look(t, { minElev, sunAlt }) {
-    // Can you see a point of the sky from here: above minElev, clear of the blocked sectors and the hills.
-    const see = (bearing, elevation, dist) => visible(bearing, elevation, minElev, blocked, (b, e) => !!hiddenBy(horizon, [], b, e, dist));
+    const see = seeFrom(minElev);
     prune(t);
     for (const p of planes.values()) live(p, t);
     const all = [...planes.values()].filter((p) => p.now).map((p) => ({ p, c: closestApproach(home, p.now), n: here(p) }));
@@ -253,7 +267,7 @@ export function createTracker({ location, blocked = [], geoid = NO_GEOID, onRemo
   }
 
   return {
-    planes, home, live, update, prune, look, snapshot,
+    planes, home, live, update, prune, look, ahead, snapshot,
     get ground() { return ground; },
     get horizon() { return horizon; },
     get horizonVersion() { return horizonVersion; },

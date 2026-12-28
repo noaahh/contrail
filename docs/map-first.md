@@ -1,6 +1,6 @@
 # The map first
 
-Concept, not built. The web app opens on the map, and the sky stops being a place of its own on the desktop. It follows from what the two apps are for: the phone answers "where do I look", standing outside. The desk answers "what is going on around me, and what will I get to see".
+Steps 1 and 2 are built. The web app opens on the map, and the desktop has no sky any more: it was decided to take it out at once instead of living with both first. It follows from what the two apps are for: the phone answers "where do I look", standing outside. The desk answers "what is going on around me, and what will I get to see".
 
 ## Why the map
 
@@ -19,7 +19,7 @@ At the example location a plane at 1500 m comes into sight between 8 and 95 km a
 From the same calculation:
 
 - A plane in sight from home is drawn solid, one behind a hill hollow. When it comes out from behind the hill, it fills.
-- The chosen plane's way ahead is marked where it is well up in your sky, with the times: in sight from 2:10 to 4:40. The prediction exists already.
+- The chosen plane's way ahead is marked where it is well in sight, above the height passes count from, with the times. It uses the same prediction as the passes.
 - The same lines are what an antenna at that height could hear at best. With a receiver, what it does hear can be held against them.
 
 ## The screen
@@ -43,23 +43,27 @@ It goes as a destination on the desktop and stays on phones. The web app on a ph
 
 So the map does not save code: the sky's drawing stays for as long as phones in the browser do. What it saves is having two main views on the desktop to design for.
 
-With the sky go, on the desktop only: the radar disc, the pointers at the edge, Reset view, the view that watches a plane by itself, Find this plane and pointing. The stars, the moon and the light are lost there too. That is a real loss, and the reason to take it out last.
+With the sky went, on the desktop only: the radar disc, the pointers at the edge, Reset view, the view that watches a plane by itself, Find this plane, landmarks and pointing. The stars, the moon and the light are lost there too, and that is a real loss.
 
-## What it takes
+What decides is `src/sky-first.js`: a narrow window or a phone on its side gets the sky, anything else the map. The sky is a view of its own in `src/sky-view.js`, with the same interface as the map, and a desktop never loads it. To have it back, change that one rule.
 
-- The height lines come from the horizon the browser already has: a rule in `core/`, worked out once per home, and drawn under the planes.
-- The scene in `src/scene.js` holds the planes, the sky and the map together. The planes have to come out of it, so that the map can run without starting a sky.
-- `Flown` needs something new on the server. Of a pass only the closest point is kept today, not the way it took. Counting planes per square of ground and day, as Reception does for the sky, is enough and stays small.
-- The feed ends 40 nautical miles from home by default. With an antenna that hears further, the map should show all of it.
+## Where planes have been
+
+Of a pass only the closest point is kept today, and a plane's trail is only in memory. With a receiver the ways planes took are the most interesting thing it collects, so they should be stored, for every plane and not only those that come over.
+
+- One track per flight and source, so that what your antenna heard can be drawn apart from what adsb.lol knew.
+- Only the points that matter: a new one when it turns, climbs or changes speed, and one a minute otherwise. A straight stretch needs two.
+- In a file of its own next to `station.sqlite`, with a time after which it is deleted.
+
+Out of it come the way of a pass in the Archive, `Flown` as real lines or as a density, and how far your antenna follows planes in each direction. It does not need the receiver to begin: the sources there are now fill it the same way.
 
 ## Order
 
-1. The map opens first, with the height lines, solid and hollow planes, and the chosen plane's time in sight. The sky stays in the navigation.
-2. The horizon strip.
-3. Live with it. If the sky is not opened any more, take it out of the desktop navigation.
-4. `Heard`, then `Flown`.
-
-Step 1 can be undone by changing which view opens. Nothing is removed before step 3.
+1. Done: the map opens first, with the height lines, filled and hollow planes, and the chosen plane's time in sight.
+2. Done: the horizon strip, and no sky on the desktop.
+3. Signal, see [station.md](station.md).
+4. Store the tracks, then `Flown` from them.
+5. `Heard`: your antenna's reception on the ground. The feed ends 40 nautical miles from home by default. With an antenna that hears further, the map should show all of it.
 
 ## Not doing
 
@@ -67,5 +71,5 @@ Traffic of the whole world, playback of other days, airline schedules, filters f
 
 ## Open
 
-- Whether the lines should start at the ridge or at a height above it that is worth going outside for, such as 10°. The ridge is the honest line, 10° the useful one. The lines at 10° are nearly circles where the hills are low.
-- Whether the lines are read without an explanation. A label on the line and one sentence on first sight should do, to be seen in use.
+- The lines start at the ridge, which is the honest line. Whether 10° above it would be more useful is to be seen in use. At 10° they are nearly circles where the hills are low.
+- Whether the lines are understood with the one sentence above the horizon strip.

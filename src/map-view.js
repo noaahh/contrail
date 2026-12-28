@@ -4,31 +4,40 @@
 // the scene's 2D canvas on top, the same way whether the basemap loaded or not: offline, or when
 // tiles or WebGL fail, the map is that overlay on a plain background with a note.
 // Loaded the first time the map is opened, MapLibre after that, so the sky does not pay for it.
+// On a desk it also knows your horizon: lines for how far out a plane at one height is in sight from where
+// you stand (core/in-sight.js), planes behind a hill drawn hollow, and the chosen plane's way on, with the
+// part where you can see it well.
 import { airportMiddle, endsInUse, runwayStrips } from '../core/airports.js';
 import { along, NM } from '../core/geo.js';
-import { fromScreen, metresPerPx, rings, ringLabel, toScreen, zoomAbout, zoomFor } from '../core/mercator.js';
+import { lineHeights, linePoints, sightLines } from '../core/in-sight.js';
+import { placeLabel } from '../core/labels.js';
+import { advance } from '../core/tracker.js';
+import { countdown } from '../core/words.js';
+import { fromScreen, metresPerPx, rings, ringLabel, toScreen, worldX, worldY, zoomAbout, zoomFor } from '../core/mercator.js';
 import { MAP_GROUND } from '../core/theme.js';
-import { AMBER, BODY as PLANE, INK, SMALL_FONT, drawLabel } from './sky-draw.js';
+import { AMBER, BODY as PLANE, INK, SMALL_FONT, drawLabel, labelSize } from './sky-draw.js';
+import { skyFirst } from './sky-first.js';
 import { store } from './store.js';
 
 const RAD = Math.PI / 180;
 
-// ctx: { container, canvas, home, radiusNm, phone, still, planes, live, size, redraw, get, onSelect }
+// c: what the scene shares with its views, see scene.js.
 export function createMapView(c) {
-  const { container, canvas, home, phone, still, planes } = c;
+  const { canvas, phone, still, tracker } = c, { planes, home, live } = tracker, container = c.root.querySelector('#map');
+  const insets = () => store.get().insets;
   const ctx = canvas.getContext('2d');
   let W = 0, H = 0;
   const homeZoom = () => {
-    const { top = 0, bottom = 0 } = c.get().insets;
+    const { top = 0, bottom = 0 } = insets();
     return zoomFor(Math.min(30000, c.radiusNm * NM), Math.max(120, Math.min(W, H - top - bottom) / 2 - 24), home.lat);
   };
   // The camera: centre and zoom (MapLibre's 512 px units). Starts on you.
   const cam = { lat: home.lat, lon: home.lon, zoom: 9 };
-  let started = false, seen = null, before = null, followHex = null, fly = null, off = false, pxPerSec = 0, hits = [];
+  let started = false, moved = false, fitted = '', seen = null, before = null, followHex = null, fly = null, off = false, pxPerSec = 0, hits = [];
   let map = null, maplibre = null, style = null, basemap = 'none'; // 'none' | 'loading' | 'ok' | 'failed'
 
   function view() {
-    const { top = 0, bottom = 0 } = c.get().insets;
+    const { top = 0, bottom = 0 } = insets();
     // The centre of the uncovered area is where "centred" is: shift the true centre by half the insets.
     return { lat: cam.lat, lon: cam.lon, zoom: cam.zoom, width: W, height: H, shift: (top - bottom) / 2 };
   }
@@ -41,7 +50,7 @@ export function createMapView(c) {
 
   // --- the basemap -----------------------------------------------------------------------------
   const styleFor = () => {
-    const { mapStyle, phase } = c.get();
+    const { mapStyle } = c, { phase } = c.light();
     if (!mapStyle?.style) return null;
     return (phase === 'dusk' || phase === 'night') && mapStyle.darkStyle ? mapStyle.darkStyle : mapStyle.style;
   };
@@ -113,8 +122,12 @@ export function createMapView(c) {
   function draw(now) {
     const dpr = canvas.width / Math.max(1, canvas.clientWidth);
     W = canvas.clientWidth; H = canvas.clientHeight;
-    if (!started) { started = true; cam.zoom = homeZoom(); show(c.get().seenAt); startBasemap(); }
-    show(c.get().seenAt);
+    if (!started) { started = true; cam.zoom = homeZoom(); startBasemap(); }
+    showSeen(store.get().seenAt);
+    // Until someone moves the map, it keeps home in the middle at the same reach, whatever the window does.
+    const free = `${W} ${H} ${insets().top} ${insets().bottom}`;
+    if (free !== fitted && !moved && !fly && !seen) cam.zoom = homeZoom();
+    fitted = free;
     restyle();
     const ms = Date.now();
     if (fly) {
@@ -125,11 +138,11 @@ export function createMapView(c) {
       if (t >= 1) fly = null;
     } else if (followHex) {
       const p = planes.get(followHex);
-      if (p?.now) { c.live(p, ms); cam.lat = p.now.lat; cam.lon = p.now.lon; } else followHex = null;
+      if (p?.now) { live(p, ms); cam.lat = p.now.lat; cam.lon = p.now.lon; } else followHex = null;
     }
     jump();
     setOff();
-    const { selectedHex, nextHex, phase, airports, view: look } = c.get(), dark = phase === 'dusk' || phase === 'night';
+    const selectedHex = c.selected(), nextHex = c.next(), { phase } = c.light(), desk = !skyFirst(), look = !desk && store.get().view, pointed = desk ? store.get().pointed : null, dark = phase === 'dusk' || phase === 'night';
     hits = [];
     pxPerSec = 0;
     const v = view();
@@ -138,6 +151,8 @@ export function createMapView(c) {
     if (basemap !== 'ok') { ctx.fillStyle = MAP_GROUND[phase] ?? MAP_GROUND.night; ctx.fillRect(0, 0, W, H); }
     if (seen) return drawSeen(v);
     const soft = dark ? 'rgba(243,245,249,0.4)' : 'rgba(27,34,48,0.4)';
+
+    if (desk) drawLines(v, dark);
 
     // Range rings around you, labelled on the north side.
     const me = at(v, home.lat, home.lon), mpp = metresPerPx(cam.lat, cam.zoom);
@@ -152,7 +167,7 @@ export function createMapView(c) {
     ctx.restore();
 
     // Airports: runways as bars, the ones in use with their approach or departure line.
-    for (const ap of airports ?? []) drawAirport(v, ap, dark);
+    for (const ap of c.airports()) drawAirport(v, ap, dark);
 
     // Where you look: a soft wedge from you.
     if (look) {
@@ -177,12 +192,14 @@ export function createMapView(c) {
       ctx.restore();
     }
 
+    const ends = desk && sel?.now ? drawWayOn(v, sel, ms, dark) : [];
+
     // Planes: icons turned to their track, moved between updates by dead reckoning.
     let fastest = 0;
     const size = phone ? 22 : 24, shown = [];
     for (const p of planes.values()) {
       if (!p.now) continue;
-      c.live(p, ms);
+      live(p, ms);
       const q = at(v, p.now.lat, p.now.lon);
       if (q.x < -30 || q.y < -30 || q.x > W + 30 || q.y > H + 30) continue;
       q.p = p;
@@ -195,21 +212,27 @@ export function createMapView(c) {
       ctx.save();
       ctx.translate(q.x, q.y);
       ctx.rotate((p.fix.known ? p.fix.track : 0) * RAD);
-      const k = (selected ? size * 1.25 : size) / 24;
+      const k = (selected || p.hex === pointed ? size * 1.25 : size) / 24, ink = selected || next ? AMBER : dark ? INK : '#1b2230', halo = dark ? 'rgba(5,8,16,0.85)' : 'rgba(255,255,255,0.9)';
       ctx.scale(k, k); ctx.translate(-11.5, -12);
-      ctx.fillStyle = selected || next ? AMBER : dark ? INK : '#1b2230';
-      ctx.strokeStyle = dark ? 'rgba(5,8,16,0.85)' : 'rgba(255,255,255,0.9)';
-      ctx.lineWidth = 1.6 / k;
-      ctx.stroke(PLANE); ctx.fill(PLANE);
+      if (desk && p.hidden) { // only its outline
+        ctx.lineWidth = 3.4 / k; ctx.strokeStyle = halo; ctx.stroke(PLANE);
+        ctx.fillStyle = halo; ctx.globalAlpha = 0.45; ctx.fill(PLANE); ctx.globalAlpha = 1;
+        ctx.lineWidth = 1.3 / k; ctx.strokeStyle = ink === AMBER && !dark ? '#a8650a' : ink; // an amber line is lost on the light map
+        ctx.stroke(PLANE);
+      } else {
+        ctx.fillStyle = ink; ctx.strokeStyle = halo; ctx.lineWidth = 1.6 / k;
+        ctx.stroke(PLANE); ctx.fill(PLANE);
+      }
       ctx.restore();
       hits.push({ hex: p.hex, x: q.x, y: q.y, r: phone ? 26 : 18 });
     }
     // Labels, airline and type in plain words: the selected and next first, then by distance from
     // the centre, none on top of another.
-    const placed = [];
+    const placed = [...ends];
+    if (shown.length) c.bench?.aircraft?.();
     shown.sort((a, b) => rank(b) - rank(a) || Math.hypot(a.x - W / 2, a.y - H / 2) - Math.hypot(b.x - W / 2, b.y - H / 2));
-    function rank(q) { return q.p.hex === selectedHex ? 2 : q.p.hex === nextHex ? 1 : 0; }
-    const maxLabels = (phone ? 0.4 : 1) * (cam.zoom > 10 ? 60 : cam.zoom > 9 ? 30 : 16), bottom = H - (c.get().insets.bottom ?? 0);
+    function rank(q) { return q.p.hex === selectedHex ? 3 : q.p.hex === pointed ? 2 : q.p.hex === nextHex ? 1 : 0; }
+    const maxLabels = (phone ? 0.4 : 1) * (cam.zoom > 10 ? 60 : cam.zoom > 9 ? 30 : 16), bottom = H - (insets().bottom ?? 0);
     for (const q of shown) {
       if (placed.length >= maxLabels) break;
       const p = q.p, strong = rank(q) > 0;
@@ -222,10 +245,95 @@ export function createMapView(c) {
     }
   }
 
+  // --- your horizon on the ground ------------------------------------------------------------
+  // The lines in map units (mercator.js at zoom 0), again only when the hills or your eye change.
+  let lines = null, linesKey = null;
+  function linesNow() {
+    if (tracker.horizon.flat) return null; // without hills they would only be circles
+    const key = `${tracker.horizonVersion} ${home.alt}`;
+    if (key === linesKey) return lines;
+    linesKey = key;
+    const eye = home.alt - c.geoid.undulation(home.lat, home.lon), heights = lineHeights(eye);
+    return (lines = sightLines(tracker.horizon, { blocked: c.blocked, eye, heights }).map((line, i) => ({
+      height: heights[i], points: linePoints(home, line).map((p) => [worldX(p.lon, 0), worldY(p.lat, 0)]),
+    })));
+  }
+  function drawLines(v, dark) {
+    const all = linesNow();
+    if (!all) return;
+    const k = 2 ** v.zoom, x0 = W / 2 - worldX(v.lon, v.zoom), y0 = H / 2 + v.shift - worldY(v.lat, v.zoom);
+    const taken = [...store.get().occupied], text = [];
+    ctx.save();
+    ctx.lineJoin = 'round';
+    all.forEach(({ height, points }, n) => {
+      const line = new Path2D(), xy = points.map(([x, y]) => [x * k + x0, y * k + y0]);
+      xy.forEach(([x, y], i) => (i ? line.lineTo(x, y) : line.moveTo(x, y)));
+      line.closePath();
+      // Outside a line that height is behind the hills: each one further out a little darker.
+      const out = new Path2D(line);
+      out.rect(0, 0, W, H);
+      ctx.fillStyle = dark ? 'rgba(2,5,14,0.2)' : `rgba(27,42,74,${0.08 + 0.025 * n})`;
+      ctx.fill(out, 'evenodd');
+      ctx.strokeStyle = dark ? 'rgba(140,175,235,0.6)' : 'rgba(43,77,143,0.65)'; ctx.lineWidth = 1.5;
+      ctx.stroke(line);
+      // Its height, where there is room on it: at two places well apart.
+      let first = null;
+      for (let i = 0; i < 72; i++) {
+        const at = (Math.round(i * points.length * 0.382) + n * 90) % points.length, [x, y] = xy[at];
+        if (x < 40 || y < 30 || x > W - 40 || y > H - (insets().bottom ?? 0) - 20) continue;
+        const apart = Math.abs(at - (first ?? 0));
+        if (first != null && Math.min(apart, points.length - apart) < points.length / 4) continue;
+        const box = { x: x - 30, y: y - 12, w: 60, h: 24 };
+        if (taken.some((b) => box.x < b.x + b.w && box.x + box.w > b.x && box.y < b.y + b.h && box.y + box.h > b.y)) continue;
+        taken.push(box); text.push([`${height} m`, x, y]);
+        if (first != null) break;
+        first = at;
+      }
+    });
+    ctx.font = SMALL_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 4; ctx.strokeStyle = dark ? 'rgba(10,15,28,0.9)' : 'rgba(255,255,255,0.92)'; ctx.fillStyle = dark ? '#b9cdf2' : '#2b4d8f';
+    for (const [t, x, y] of text) { ctx.strokeText(t, x, y); ctx.fillText(t, x, y); }
+    ctx.restore();
+  }
+
+  // The chosen plane straight on (tracker.js ahead): dashed, and thick where you can see it well, with when
+  // that begins and ends. Returns the labels' boxes.
+  function drawWayOn(v, p, ms, dark) {
+    const a = store.get().ahead;
+    if (!a) return [];
+    const since = (ms - a.at) / 1000, end = a.way.at(-1).t - since, f = {};
+    const spot = (t) => { advance(p.now, t, f); return at(v, f.lat, f.lon); };
+    const path = (from, to) => { const n = 24, q = new Path2D(); for (let i = 0; i <= n; i++) { const s = spot(from + ((to - from) * i) / n); if (i) q.lineTo(s.x, s.y); else q.moveTo(s.x, s.y); } return q; };
+    if (end <= 0) return [];
+    ctx.save();
+    ctx.strokeStyle = dark ? 'rgba(243,245,249,0.75)' : 'rgba(27,34,48,0.75)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 5]);
+    ctx.stroke(path(0, end));
+    ctx.setLineDash([]);
+    const boxes = [];
+    const from = a.window && Math.max(0, a.window.start - since), to = a.window && a.window.end - since;
+    if (a.window && to > 0) {
+      ctx.lineCap = 'round'; ctx.lineWidth = 7; ctx.strokeStyle = dark ? 'rgba(5,8,16,0.6)' : 'rgba(255,255,255,0.85)';
+      const seen = path(from, to);
+      ctx.stroke(seen); ctx.lineWidth = 4; ctx.strokeStyle = dark ? AMBER : '#e09a2b'; ctx.stroke(seen);
+      ctx.fillStyle = ctx.strokeStyle;
+      const bounds = { x0: 4, y0: 4, x1: W - 4, y1: H - (insets().bottom ?? 0) - 4 };
+      const mark = (t, words) => {
+        const q = spot(t);
+        ctx.beginPath(); ctx.arc(q.x, q.y, 5, 0, 2 * Math.PI); ctx.fill();
+        const box = placeLabel({ x: q.x, y: q.y, r: 10 }, labelSize(ctx, [words], false), [...store.get().occupied, ...boxes], bounds);
+        if (box) boxes.push(drawLabel(ctx, box.x + box.w / 2, box.y, [words], { strong: false, accent: true }));
+      };
+      if (from > 0) mark(from, from < 30 ? 'well in sight soon' : `well in sight in ${countdown(from)}`);
+      mark(to, to < 30 ? 'ends soon' : `ends in ${countdown(to)}`);
+    }
+    ctx.restore();
+    return boxes;
+  }
+
   // Where a plane was seen from (a place in the logbook): the map goes there, and back to where it
   // was once that is over. Nothing live is drawn meanwhile: it has nothing to do with that day.
   const ROUNDED_M = 100, AROUND_M = 700;
-  function show(at) {
+  function showSeen(at) {
     if (at === seen) return;
     fly = followHex = null;
     if (at) {
@@ -280,6 +388,7 @@ export function createMapView(c) {
 
   // --- input ---------------------------------------------------------------------------------
   function flyTo(to, ms = 700) {
+    moved = true;
     if (still.matches) { Object.assign(cam, to); c.redraw(); return; }
     fly = { from: { ...cam }, to: { ...cam, ...to }, t0: performance.now(), ms };
     c.redraw();
@@ -292,28 +401,33 @@ export function createMapView(c) {
       if (map) { map.resize(); jump(); credits(); }
       if (basemap === 'failed') note(navigator.onLine ? 'The streets did not load: the planes are still live.' : 'Offline: no streets, just the planes.');
     },
-    takeOver() { fly = null; followHex = null; },
-    pan(dx, dy) {
+    takeOver() { fly = followHex = null; },
+    drag(dx, dy) {
+      moved = true;
       const v = view(), p = fromScreen(v, W / 2 - dx, H / 2 - dy);
       cam.lat = p.lat; cam.lon = p.lon;
       c.redraw();
     },
-    zoom(factor, point) {
-      fly = null;
+    step(right, up) { fly = null; api.drag(-right * 80, up * 80); },
+    zoom(factor, point) { // > 1 zooms out
+      fly = null; moved = true;
       const v = { ...view(), lat: cam.lat, lon: cam.lon };
       const pt = point ?? { x: W / 2, y: H / 2 + v.shift };
-      const z = zoomAbout(v, factor, pt.x, pt.y - v.shift);
+      const z = zoomAbout(v, 1 / factor, pt.x, pt.y - v.shift);
       if (followHex) { cam.zoom = z.zoom; } else Object.assign(cam, { lat: z.lat, lon: z.lon, zoom: z.zoom });
       c.redraw();
     },
-    tap(x, y) {
+    // The plane at a point: its name, else the nearest icon within reach.
+    at(x, y) {
       if (seen) return;
-      for (const h of hits) if (h.box && x >= h.box.x && x <= h.box.x + h.box.w && y >= h.box.y && y <= h.box.y + h.box.h) return c.onSelect(h.hex);
-      let best = null, d0 = Infinity;
+      const named = hits.find((h) => h.box && x >= h.box.x && x <= h.box.x + h.box.w && y >= h.box.y && y <= h.box.y + h.box.h);
+      if (named) return named.hex;
+      let best, d0 = Infinity;
       for (const h of hits) { if (h.box) continue; const d = Math.hypot(x - h.x, y - h.y); if (d <= h.r && d < d0) { best = h.hex; d0 = d; } }
-      c.onSelect(best ?? undefined);
+      return best;
     },
-    recentre() { followHex = null; flyTo({ lat: home.lat, lon: home.lon, zoom: homeZoom() }); },
+    tap(x, y) { if (!seen) c.onSelect(api.at(x, y)); },
+    recentre() { followHex = null; flyTo({ lat: home.lat, lon: home.lon, zoom: homeZoom() }); moved = false; },
     follow(hex) { followHex = hex; fly = null; const p = planes.get(hex); if (p?.now) flyTo({ lat: p.now.lat, lon: p.now.lon }, 600); },
     unfollow() { followHex = null; },
     lookAt(hex) { followHex = null; const p = planes.get(hex); if (p?.now) flyTo({ lat: p.now.lat, lon: p.now.lon }); },
@@ -321,9 +435,11 @@ export function createMapView(c) {
       const p = planes.get(hex);
       if (!p?.now) return false;
       const q = at(view(), p.now.lat, p.now.lon);
-      return q.x > 30 && q.y > 30 && q.x < W - 30 && q.y < H - 30;
+      const { top = 0, bottom = 0, right = 0 } = insets();
+      return q.x > 30 && q.y > top + 30 && q.x < W - right - 30 && q.y < H - bottom - 30;
     },
     centre: () => ({ lat: cam.lat, lon: cam.lon }), // where the pin is while choosing a place
+    moving: () => !!fly,
     busy: () => !!fly,
     pxPerS: () => pxPerSec,
     dispose() { map?.remove(); map = null; store.set({ mapNote: null, mapCredits: [], mapOff: false }); },

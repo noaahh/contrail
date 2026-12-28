@@ -2,7 +2,7 @@
 // where in the sky your own receivers heard planes, a day at a time. In a database of its own,
 // station.sqlite: it grows quickly and could be lost, unlike the passes and the logbook.
 import { createFrame } from '../core/geo.js';
-import { hiddenBy, skylineAt, blockedAt } from '../core/horizon.js';
+import { hiddenBy, skylineRound } from '../core/horizon.js';
 import { MINUTE } from '../core/health.js';
 import { cellOf, levelCell, LOOK_MS, sightOf } from '../core/reception.js';
 import { DAY_MS, dayOf } from '../core/time.js';
@@ -133,7 +133,7 @@ export function createStation({ dir, simulated = false, config, sources, horizon
       }]));
       return {
         since: db.get('SELECT min(day) AS day FROM cells').day, horizon: horizon.state(), by,
-        skyline: hills && Array.from({ length: 360 }, (_, az) => Math.round(Math.max(blockedAt(config.blocked, az), ...[0, 0.25, 0.5, 0.75].map((d) => skylineAt(hills, az + d))) * 100) / 100),
+        skyline: hills && skylineRound(hills, config.blocked),
       };
     },
   };

@@ -177,7 +177,7 @@ function Typical({ planes, sources, now, gone }) {
           </section>
         );
       })}
-      <p className="text-[13px] leading-relaxed text-soft">Choose a plane to see what each source says about it. It stays chosen in the sky and on the map.</p>
+      <p className="text-[13px] leading-relaxed text-soft">Choose a plane to see what each source says about it. It stays chosen on the map.</p>
     </div>
   );
 }
@@ -208,7 +208,7 @@ function Inspect({ plane: p, sources, now, trail }) {
           return values.some(Boolean) && <tr key={name}><th scope="row" className="py-[3px] text-left font-normal text-soft">{name}</th>{values.map((v, i) => <td key={has[i].id} className="pl-2 text-right whitespace-nowrap">{v ?? DASH}</td>)}</tr>;
         })}</tbody>
       </table>
-      {inSky && <Button variant="amber" onClick={() => { openSky(); actions.setMode?.('home'); actions.lookAt?.(p.hex); }}>Show it in the sky</Button>}
+      {inSky && <Button variant="amber" onClick={() => { openSky(); actions.setMode?.('overview'); actions.lookAt?.(p.hex); }}>Show it on the map</Button>}
     </div>
   );
 }

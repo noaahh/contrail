@@ -23,12 +23,12 @@ function useRecommendation(log) {
 
 // What the sky looks like right now, for the empty and error states of the next card.
 function skyState(s) {
-  if (!s.ready) return { title: 'Looking at the sky', line: 'Loading the view from where you stand.' };
+  if (!s.ready) return { title: 'Looking for planes', line: 'Loading the view from where you stand.' };
   if (!s.status) return s.feedError
     ? { title: "Can't reach the planes right now", line: 'The aircraft feed is not answering. Trying again.' }
     : { title: 'Listening for planes', line: 'The first positions usually arrive within seconds.' };
   if (!s.status.count) return { title: 'A quiet sky', line: `No aircraft within ${s.status.radiusNm} nm right now.` };
-  if (!s.passes.length) return { title: 'Nothing heading over you', line: `${s.status.count} planes in the area. Drag to look around.` };
+  if (!s.passes.length) return { title: 'Nothing heading over you', line: `${s.status.count} planes in the area.${s.mode === 'home' ? ' Drag to look around.' : ''}` };
   return null;
 }
 const stateKey = (s) => { const x = skyState(s); return x && `${x.title}|${x.line}`; };
@@ -150,10 +150,10 @@ export function Recentre({ className }) {
 
 // The map's quiet notes: why there are no streets, and whose streets they are (the licence asks
 // for the credit on screen).
-export function MapNote({ className }) {
+export function MapNote({ className, style }) {
   const note = useStore((s) => s.mode === 'overview' && s.mapNote);
   if (!note) return null;
-  return <p role="status" className={cx('glass pointer-events-none rounded-full px-4 py-2 text-sm text-soft', className)}>{note}</p>;
+  return <p role="status" style={style} className={cx('glass pointer-events-none rounded-full px-4 py-2 text-sm text-soft', className)}>{note}</p>;
 }
 export function MapCredits({ className, style }) {
   const credits = useStore((s) => (s.mode === 'overview' ? s.mapCredits : null));

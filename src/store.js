@@ -14,6 +14,7 @@ const DEFAULTS = {
   buzz: false,      // Outside: vibrate a minute before the closest approach
   place: null,      // where this device stands, place.js: null (home) or { kind: 'device' | 'picked', lat, lon }
   eyeHeightM: null, // m above the ground here; null: config.json's
+  strip: true,      // the horizon under the map, on a desk
 };
 const cleanPlace = (p) => {
   if (!isObj(p) || (p.kind !== 'device' && p.kind !== 'picked')) return null;
@@ -44,6 +45,7 @@ export function parseSettings(raw, fallback = DEFAULTS) {
     headingOffset: finite(v.headingOffset, -180, 180) ? v.headingOffset : fallback.headingOffset,
     buzz: typeof v.buzz === 'boolean' ? v.buzz : fallback.buzz,
     place: cleanPlace(v.place),
+    strip: typeof v.strip === 'boolean' ? v.strip : fallback.strip,
     eyeHeightM: finite(v.eyeHeightM, 0, 500) ? v.eyeHeightM : fallback.eyeHeightM,
   };
 }
@@ -78,6 +80,10 @@ let snap = {
   featuredHex: null, // the single pass the phone is showing
   followingHex: null, airports: [], hasAirports: false,
   horizon: 'loading', // 'loading' | 'ready' | 'flat' (no elevation data, drawn flat) | 'none' (switched off)
+  skyline: null,  // deg for each degree round, the hills once they are there (core/horizon.js skylineRound)
+  around: [],     // on a desk, every plane in your sky: [{ hex, name, az, el, hidden }], degrees
+  ahead: null,    // on a desk, the chosen plane's way on (tracker.js ahead), with `at` (epoch ms) its times count from
+  pointed: null,  // hex: the plane under the mouse, on the map or in the horizon strip
   view: null,     // { heading, pitch, fov (horizontal), off }: degrees, for the radar disc and the recentre control
   pointers: [],   // edge pointers to a relevant plane out of view
   insets: { top: 0, bottom: 0 }, // CSS px of the screen taken by the overlay above and below the sky; rest: bottom with the phone's sheet down

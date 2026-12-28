@@ -95,7 +95,7 @@ function Choice({ on, children, ...rest }) {
 // Choosing a place on the map: a pin in the middle of what is visible, the map moves under it.
 export function PickPlace() {
   const picking = useStore((s) => s.picking), mode = useStore((s) => s.mode), insets = useStore((s) => s.insets);
-  // Back to the sky some other way ("Back to your view"): no longer choosing.
+  // On a phone, back to the sky some other way ("Back to your view"): no longer choosing.
   const forAlert = () => store.get().alert?.state === 'picking'; // only to look into an alert from there
   useEffect(() => { if (picking && mode !== 'overview') { store.set({ picking: false }); if (forAlert()) homeAlert.notPicked(); } }, [picking, mode]);
   if (!picking || mode !== 'overview') return null;
@@ -103,7 +103,7 @@ export function PickPlace() {
     const c = actions.mapCentre?.();
     store.set({ picking: false });
     if (forAlert()) { actions.setMode?.('home'); return c ? homeAlert.picked(c) : homeAlert.notPicked(); }
-    if (c) setSetting('place', { kind: 'picked', ...roundPoint(c) }); // the scene starts again there, in the sky
+    if (c) setSetting('place', { kind: 'picked', ...roundPoint(c) }); // the scene starts again there
     else actions.setMode?.('home');
   };
   const cancel = () => { store.set({ picking: false }); if (forAlert()) homeAlert.notPicked(); actions.setMode?.('home'); };
@@ -112,7 +112,7 @@ export function PickPlace() {
       <div aria-hidden="true" className="absolute inset-x-0 flex items-center justify-center" style={{ top: insets.top ?? 0, bottom: insets.bottom ?? 0 }}>
         <Crosshair className="size-9 text-amber drop-shadow-[0_1px_3px_rgb(0_0_0/0.6)]" strokeWidth={1.5} />
       </div>
-      <div data-interactive className="glass safe-top absolute top-3 left-1/2 flex w-[min(92vw,420px)] -translate-x-1/2 flex-col gap-2 rounded-2xl p-3.5 md:top-6">
+      <div data-interactive style={{ paddingTop: 'calc(14px + env(safe-area-inset-top))' }} className="glass absolute top-3 left-1/2 flex w-[min(92vw,420px)] -translate-x-1/2 flex-col gap-2 rounded-2xl p-3.5 md:top-6">
         <p className="text-sm">Move the map until the cross is where you stand.</p>
         <div className="flex justify-end gap-2">
           <Button variant="plain" onClick={cancel}>Cancel</Button>

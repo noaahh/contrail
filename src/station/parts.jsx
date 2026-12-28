@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { cx } from '../ui/bits.jsx';
 
 // Asks again `ms` after each answer, while the tab is in front. { data, error, at }: the last good answer
@@ -25,16 +25,6 @@ export function useServerNow({ data, at }) {
   const [, tick] = useState(0);
   useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(id); }, []);
   return data ? data.now + Math.max(0, Date.now() - at) : null;
-}
-
-export function useWidth() {
-  const ref = useRef(null), [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const ro = new ResizeObserver(([e]) => setWidth(Math.round(e.contentRect.width)));
-    ro.observe(ref.current);
-    return () => ro.disconnect();
-  }, []);
-  return [ref, width];
 }
 
 // A source by its colour, always next to its name: your antenna amber, everybody else's blue.

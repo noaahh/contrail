@@ -1,6 +1,6 @@
 // Benchmark driver: opens the app served by bench/serve.js in headless Chromium over CDP and records
-// drawing, scripting, React and memory numbers for a few fixed scenarios: the sky idle and turning,
-// and the map idle.
+// drawing, scripting, React and memory numbers for a few fixed scenarios: what opens first (the sky on a
+// phone, the map otherwise) idle and dragged, and the phone's map idle.
 //   bun bench/run.js [--url http://localhost:5190] [--query ?at=23:00] [--settings '{"ambient":false}'] [--counts 50,150,250] [--window 30] [--long]
 //                    [--phone] [--shots DIR] [--out results.json] [--label NAME]
 // CHROME points at a chrome-headless-shell binary. SwiftShader renders on the CPU, so GPU time is not
@@ -182,7 +182,7 @@ async function main() {
     run.heap1MinMB = +(await heap()).toFixed(1);
     run.counts = await evaluate('window.__bench.count()');
     if (SCENARIOS.includes('rotate') && !phone) {
-      run.scenarios.push(await measure('home rotating', async () => {
+      run.scenarios.push(await measure('home dragged', async () => {
         const x = 640, y = 450;
         await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
         const end = performance.now() + WINDOW_S * 1000;
@@ -196,12 +196,12 @@ async function main() {
         await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
       }));
     }
-    if (SCENARIOS.includes('map')) {
-      await click('Map', 'Open the map');
+    if (SCENARIOS.includes('map') && phone) {
+      await click('Open the map');
       await sleep(10000);
-      await shot(`${phone ? 'phone-' : ''}map-${count}`);
-      run.scenarios.push(await measure(phone ? 'phone map idle' : 'map idle', () => sleep(WINDOW_S * 1000)));
-      await click('From home', 'Back to your view');
+      await shot(`phone-map-${count}`);
+      run.scenarios.push(await measure('phone map idle', () => sleep(WINDOW_S * 1000)));
+      await click('Back to your view');
       await sleep(3000);
     }
     if (args.long) {

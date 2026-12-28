@@ -7,7 +7,7 @@ const PASS = { id: 'p1', hex: '4b1805', callsign: 'SWR8', name: 'Swiss A220', st
 const row = (more = {}) => ({ hex: '4b1805', callsign: 'SWR8', window: { start: 240, best: 300, end: 360 }, ...more });
 
 // The app around it. fix: what the device would say; allowed: whether it may without a question.
-function setup({ fix = null, allowed = false, reply = PASS, kept = null, place = null } = {}) {
+function setup({ fix = null, allowed = false, reply = PASS, kept = null, place = null, outside = undefined } = {}) {
   let s = { ready: true, station: HOME, passes: [], alert: null, standIn: null, panel: 'menu', settings: { place } };
   const subs = new Set(), w = { now: NOW, picked: [], asked: 0, reply, fix };
   const store = { get: () => s, set: (n) => { s = { ...s, ...n }; subs.forEach((f) => f()); }, subscribe: (f) => { subs.add(f); return () => subs.delete(f); } };
@@ -18,7 +18,7 @@ function setup({ fix = null, allowed = false, reply = PASS, kept = null, place =
   w.store = store;
   w.sky = (...passes) => store.set({ ready: true, passes });
   w.flow = createHomeAlert({
-    store, now: () => w.now, lookMs: 30, locateMs: 30,
+    store, outside, now: () => w.now, lookMs: 30, locateMs: 30,
     actions: { select: (hex) => { w.picked.push(hex); }, setMode() {} },
     readAlert: async () => { if (w.reply instanceof Error) throw w.reply; return w.reply; },
     kept: async () => ({ pass: kept, minElev: 20 }), lastFix: () => last, mayLocate: async () => allowed,
@@ -41,6 +41,14 @@ test('verified at home: straight to Outside, on the sky at home, the setting unt
   assert.deepEqual(w.picked, ['4b1805'], 'selected once');
   w.flow.done();
   assert.deepEqual([w.store.get().alert, w.store.get().standIn, w.store.get().panel], [null, null, null]);
+});
+
+test('verified at home, at a desk: the plane chosen on the map, no way outside over it', async () => {
+  const w = setup({ fix: HOME, allowed: true, outside: () => false });
+  await w.flow.open('p1');
+  await w.rest();
+  w.sky(row());
+  assert.deepEqual([w.state(), w.store.get().panel, w.picked], ['home', null, ['4b1805']]);
 });
 
 test('away or unknown: asks, without bringing up a question by itself', async () => {

@@ -67,7 +67,7 @@ export const metres = (m) => (m < 1 ? 'under 1 m' : m < 995 ? `${Math.round(m)} 
 // Why the sky has this position and not the other: one sentence.
 export function whyFrom(plane, now) {
   const placed = Object.entries(plane.by).filter(([, c]) => c.posAt != null).sort((a, b) => b[1].posAt - a[1].posAt);
-  if (!placed.length) return 'Nobody knows where it is: it sends no position, so it is not in the sky or on the map.';
+  if (!placed.length) return 'Nobody knows where it is: it sends no position, so it is not on the map.';
   if (plane.from == null) return 'It is too far away to be drawn.';
   const other = placed.find(([id]) => id !== plane.from);
   if (!other) return `Only ${plane.from} knows where it is.`;

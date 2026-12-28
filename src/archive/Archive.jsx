@@ -8,11 +8,11 @@ import { typeNames } from '../../core/names.js';
 import { dayOf, hhmm, midnight, shortDate, WEEK } from '../../core/time.js';
 import { timeline } from '../../core/tonight.js';
 import { compass, km, number } from '../../core/words.js';
-import { stats, useLog, useStore } from '../ui/hooks.js';
+import { stats, useLog, useStore, useWidth } from '../ui/hooks.js';
 import { cx } from '../ui/bits.jsx';
 import { Page } from '../ui/Page.jsx';
 import { PassSnapshot } from '../ui/PassSnapshot.jsx';
-import { Asking, Choice, Heading, Nothing, usePoll, useWidth } from '../station/parts.jsx';
+import { Asking, Choice, Heading, Nothing, usePoll } from '../station/parts.jsx';
 
 const ROWS = 200; // shown at first, and added with each press
 const day = (t) => shortDate(t);
@@ -57,7 +57,7 @@ export default function Archive() {
 
 function Snapshot({ row, log, onClose, now }) {
   const live = useStore((s) => s.sky.some((p) => p.hex === row.hex));
-  return <PassSnapshot row={row} log={log.log} now={now} live={live} onClose={onClose} onShow={() => { openSky(); actions.setMode?.('home'); actions.select?.(row.hex, { look: true }); store.set({ panel: null }); }} />;
+  return <PassSnapshot row={row} log={log.log} now={now} live={live} onClose={onClose} onShow={() => { openSky(); actions.setMode?.('overview'); actions.select?.(row.hex, { look: true }); store.set({ panel: null }); }} />;
 }
 
 function Export({ passes }) {

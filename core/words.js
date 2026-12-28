@@ -87,6 +87,13 @@ export function planeSentence(s) {
   return first;
 }
 
+// When a chosen plane can be seen well, under that sentence. window: the tracker's, null without one.
+export function sightSentence(window, hidden) {
+  if (!window) return hidden === 'hill' ? 'Your hills hide it.' : hidden ? 'Out of sight from here.' : null;
+  if (window.start >= 30) return `Well in sight ${inTime(window.start)}, for ${countdown(Math.max(30, window.end - window.start))}.`;
+  return window.end < 30 ? 'Well in sight only a moment longer.' : `Well in sight for another ${countdown(window.end)}.`;
+}
+
 // The "Next over you" card. p: a row of store.passes.
 export const lookFor = (p) => p.window ? { ...p, t: p.window.best, bearing: p.window.bearing, elevation: p.window.elevation } : p;
 

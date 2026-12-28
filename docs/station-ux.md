@@ -2,7 +2,7 @@
 
 What was built differs from this in four ways, decided when it met real numbers:
 
-- The sky keeps the whole window. The navigation sits in its corner, above the next pass, and there is no rail.
+- The map keeps the whole window, and the sky is only on phones, see [map-first.md](map-first.md). The navigation sits in its corner, above the next pass, and there is no rail.
 - Compare is a dense table of every plane, with the chosen one beside it.
 - Reception shows the share of known planes that were heard, not a bare count, and puts the planes of this moment on top.
 - Signal has to show all four steps at once on a laptop. It is not built yet.

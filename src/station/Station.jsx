@@ -9,7 +9,7 @@ import { Health } from './Health.jsx';
 
 const PAGES = { compare: Compare, reception: Reception, health: Health };
 
-// Choose a plane here and it is the chosen one in the sky as well. One that sends no position is not in
+// Choose a plane here and it is the chosen one on the map as well. One that sends no position is not in
 // the sky, so it is only kept here (store `traced`).
 export function choose(hex) {
   const inSky = hex && store.get().sky.some((p) => p.hex === hex);

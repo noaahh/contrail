@@ -1,9 +1,11 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { readCompare, readReception } from '../api.js';
-import { AZ_CELL, DIST_CELL, EL_EDGES, elShare, FEW, LEVEL_CELL, LEVEL_MIN, levelColumns, LOOK_MS, RANGES, SECTOR, shareOf, sumCells } from '../../core/reception.js';
+import { AZ_CELL, DIST_CELL, EL_EDGES, FEW, LEVEL_CELL, LEVEL_MIN, levelColumns, LOOK_MS, RANGES, SECTOR, shareOf, sumCells } from '../../core/reception.js';
 import { shortDate } from '../../core/time.js';
-import { compass, number, POINTS } from '../../core/words.js';
-import { Asking, Choice, Heading, NoReceiver, Pick, usePoll, useWidth } from './parts.jsx';
+import { compass, number } from '../../core/words.js';
+import { Asking, Choice, Heading, NoReceiver, Pick, usePoll } from './parts.jsx';
+import { useWidth } from '../ui/hooks.js';
+import { PlotAxes, plotOf, ridgePath } from '../ui/horizon-plot.jsx';
 import { choose } from './Station.jsx';
 
 const DAYS = [{ key: 1, name: 'Today' }, { key: 7, name: '7 days' }, { key: 30, name: '30 days' }, { key: 0, name: 'All' }];
@@ -43,19 +45,18 @@ export function Reception() {
   );
 }
 
-// The horizon unrolled, north to north, as you would see it turning round once. The rows get taller in
-// degrees further up, since most planes stand low.
+// The unrolled horizon (horizon-plot.jsx) with what the antenna hears in each part of it.
 const H = 300, L = 34, FOOT = 22;
 function Horizon({ cells, skyline, horizon, measure, range, sector, setSector, planes, id }) {
   const [ref, width] = useWidth(), [at, setAt] = useState(null);
   const sums = useMemo(() => sumCells(cells, range), [cells, range]);
-  const W = Math.max(0, width - L), x = (az) => L + (az / 360) * W, y = (el) => H * (1 - elShare(el));
+  const plot = plotOf({ left: L, width, height: H }), { w: W, x, y } = plot;
   const c = at && sums.get(`${at.az}|${at.el}`);
   const move = (e) => {
     const r = e.currentTarget.getBoundingClientRect(), px = e.clientX - r.left - L, py = 1 - (e.clientY - r.top) / H, n = EL_EDGES.length - 1;
     setAt(px >= 0 && px < W && py > 0 && py < 1 ? { az: Math.floor((px / W) * 360 / AZ_CELL), el: Math.floor(py * n) } : null);
   };
-  const ridge = skyline && `M${x(0)} ${y(skyline[0]).toFixed(1)}${skyline.map((el, i) => `L${x(i + 0.5).toFixed(1)} ${y(el).toFixed(1)}`).join('')}L${x(360)} ${y(skyline[0]).toFixed(1)}`;
+  const ridge = skyline && ridgePath(plot, skyline);
   const live = (planes ?? []).filter((p) => p.el != null && (range == null || (p.dist < RANGES[range].to && p.dist >= (RANGES[range - 1]?.to ?? 0))));
   const share = shareOf(c);
   return (
@@ -80,8 +81,7 @@ function Horizon({ cells, skyline, horizon, measure, range, sector, setSector, p
               onClick={(e) => { e.stopPropagation(); choose(p.hex); }}><title>{`${p.callsign ?? p.hex.toUpperCase()}, ${heard ? 'you hear it' : 'you do not hear it'}`}</title></circle>;
           })}
           {at && <rect x={x(at.az * AZ_CELL)} y={H * (1 - (at.el + 1) / (EL_EDGES.length - 1))} width={W * AZ_CELL / 360} height={H / (EL_EDGES.length - 1)} fill="none" stroke="var(--ink)" pointerEvents="none" />}
-          {[0, 2, 5, 10, 20, 45, 90].map((el) => <text key={el} x={L - 6} y={y(el)} dy={el === 90 ? '0.8em' : '0.35em'} textAnchor="end" fontSize="11" fill="var(--soft)">{el}°</text>)}
-          {[...POINTS, 'N'].map((p, i) => <text key={i} x={x(i * 45)} y={H + 16} textAnchor={i === 0 ? 'start' : i === 8 ? 'end' : 'middle'} fontSize="11" fill="var(--soft)">{p}</text>)}
+          <PlotAxes plot={plot} heights={[0, 2, 5, 10, 20, 45, 90]} />
         </svg>
       )}
       {at && (

@@ -5,7 +5,8 @@ import { age } from '../../core/compare.js';
 import { nowState, SPANS, STATES, steps, stretches } from '../../core/health.js';
 import { DAY_MS, hhmm, shortDate } from '../../core/time.js';
 import { number } from '../../core/words.js';
-import { Asking, Choice, colorOf, Heading, Mark, usePoll, useServerNow, useWidth } from './parts.jsx';
+import { Asking, Choice, colorOf, Heading, Mark, usePoll, useServerNow } from './parts.jsx';
+import { useWidth } from '../ui/hooks.js';
 
 const L = 44, R = 8;
 // Every state has a look of its own beside its colour: whole, half, notched, thin, nothing.

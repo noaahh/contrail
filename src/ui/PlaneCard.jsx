@@ -4,9 +4,9 @@ import { homeAlert } from '../home-alert.js';
 import { actions, store } from '../store.js';
 import { familyOf } from '../../core/collection.js';
 import { hhmm, shortDate } from '../../core/time.js';
-import { dataLine, planeSentence } from '../../core/words.js';
+import { dataLine, planeSentence, sightSentence } from '../../core/words.js';
 import { typeNames } from '../../core/names.js';
-import { useProfile, useStore, useWhereabouts } from './hooks.js';
+import { useProfile, useSkyFirst, useStore, useWhereabouts } from './hooks.js';
 import { Button, Eyebrow, cx } from './bits.jsx';
 
 const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
@@ -16,6 +16,7 @@ const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 export function PlaneCard({ log, className }) {
   const f = useStore((s) => s.selected), following = useStore((s) => s.followingHex && s.followingHex === s.selectedHex);
   const [more, setMore] = useState(false), preview = useStore((s) => s.alert?.state === 'preview');
+  const sky = useSkyFirst(), sight = useStore((s) => (!sky && s.selected ? sightSentence(s.ahead?.window, s.selected.now.hidden) : null));
   useWhereabouts();
   const profile = useProfile(f?.hex);
   if (!f) return null;
@@ -40,7 +41,7 @@ export function PlaneCard({ log, className }) {
             className="-mt-1 -mr-2 grid size-11 shrink-0 place-items-center rounded-xl text-ink hover:bg-tint"><X className="size-5" /></button>
         </header>
         {r && <Journey r={r} />}
-        <p className="text-base leading-relaxed text-ink">{planeSentence(f)}</p>
+        <p className="text-base leading-relaxed text-ink">{planeSentence(f)}{sight && ` ${sight}`}</p>
         <div className="flex gap-2">
           <Button variant={following ? 'outline' : 'amber'} className="flex-1" aria-pressed={!!following}
             onClick={() => (following ? actions.unfollow?.() : actions.follow?.(f.hex))}>
@@ -52,7 +53,7 @@ export function PlaneCard({ log, className }) {
         </div>
         {preview
           ? <Button variant="plain" className="-mt-1.5 justify-start px-2 text-soft" onClick={homeAlert.checkHere}><Navigation aria-hidden="true" className="size-4" />Use my location</Button>
-          : <Button variant="plain" className="-mt-1.5 justify-start px-2 text-soft" onClick={() => store.set({ panel: 'outside' })}>
+          : sky && <Button variant="plain" className="-mt-1.5 justify-start px-2 text-soft" onClick={() => store.set({ panel: 'outside' })}>
             <Compass aria-hidden="true" className="size-4" />Find this plane
           </Button>}
         {firstOfType && (

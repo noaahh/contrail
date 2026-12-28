@@ -4,7 +4,7 @@ Your sky, right now.
 
 ![The sky at dusk over layered ridgelines, with planes and the moon](docs/screenshots/sky-dusk.png)
 
-Contrail shows the planes over your home as the sky you would see if you stepped outside. Look around, see what is coming, tap a plane to learn what it is and where it is going. Then go out on the balcony and find it.
+Contrail shows the planes over your home as the sky you would see if you stepped outside. Look around, see what is coming, tap a plane to learn what it is and where it is going. Then go out on the balcony and find it. On a desk it opens a map instead, with what your hills hide drawn on it.
 
 It started on a balcony in the evening, wondering what was flying over.
 
@@ -16,7 +16,7 @@ It started on a balcony in the evening, wondering what was flying over.
 - Highlights a pass worth watching and keeps a timeline of what flew over home.
 - Records each sighting in your logbook, with spotting sessions and a diagram of the routes you saw.
 - Has a mode for standing outside with your phone: which way to turn, how far to look up, a countdown.
-- Opens a simple live map when you want the overview.
+- On a desk, shows a live map that knows your horizon: how far out planes at each height are in sight, which ones a hill hides, and when the one you chose can be seen well.
 
 | One plane | Night | Map |
 |---|---|---|
@@ -71,6 +71,17 @@ Everything lives in `config.json`. Only the location is required.
 
 With `"upperAir": true`, the server requests pressure-level weather from [Open-Meteo](https://open-meteo.com/) for the home coordinates rounded to a 0.25° grid. It never uses the phone's location for this request. A compatible self-hosted forecast endpoint can be configured with `"upperAir": { "url": "https://weather.example/v1/forecast" }`. The estimate assumes humidity relative to liquid water and typical engine efficiency. Actual trails can differ.
 
+## On a desk
+
+A window wide enough for it opens on the map. The sky is for phones.
+
+- Each blue line belongs to a height above sea level. Inside it, a plane that high is above your hills. The further out, the darker the ground.
+- A plane in sight from where you stand is filled, one behind a hill is only an outline.
+- Choose a plane and its way on is dashed, thick where it is well in sight: above the height under `Count passes from` in the menu, and clear of the hills. It assumes the plane flies straight on.
+- `Horizon` is the same moment as you would see it, once round from north to north. Point at a plane on the map or down there and it is marked in both.
+
+Without elevation data there are no lines, and the horizon is flat.
+
 ## Where you stand
 
 `location` is home: where the server watches the sky and records the passes. Each phone or browser can stand somewhere else, under Menu, Where you stand:
@@ -113,7 +124,7 @@ SIMULATE=http://localhost:8099 PORT=5174 bun start
 
 `Station` in the web app shows where the planes come from. The pages about the antenna need a receiver, your own or the made-up one.
 
-- Compare lists every plane as each source has it, before they are merged: how old the position is, how loud the plane is heard, how far apart the sources put it, and whose position the sky draws.
+- Compare lists every plane as each source has it, before they are merged: how old the position is, how loud the plane is heard, how far apart the sources put it, and whose position Contrail draws.
 - Reception unrolls the horizon with your hills in it and shows how much of the traffic your antenna hears there. It counts against the planes another source knew about, so an empty patch of sky does not look like a deaf one. Below it, level against distance.
 - Health shows contact, message rate, noise and the load of the decoder over time, and says for each gap whether the source failed, was not asked or Contrail was not running.
 

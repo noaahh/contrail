@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Drawer } from 'vaul';
 import { BookOpen, History, Menu as MenuIcon } from 'lucide-react';
-import { actions, store } from './store.js';
+import { actions, setSetting, store } from './store.js';
 import { themeVars } from '../core/theme.js';
-import { useLog, useOccupied, useStore, useWide } from './ui/hooks.js';
+import { useLog, useLow, useOccupied, useSkyFirst, useStore, useWide } from './ui/hooks.js';
 import { Button, cx } from './ui/bits.jsx';
 import { AmbientNote, ConditionsPill, Fatal, HorizonNote, MapBack, MapCredits, MapNote, NextCard, Pointers, Recentre } from './ui/Sky.jsx';
+import { HorizonStrip, STRIP_H } from './ui/HorizonStrip.jsx';
 import { RadarDisc } from './ui/RadarDisc.jsx';
 import { PlaneCard } from './ui/PlaneCard.jsx';
 import { Menu } from './ui/Menu.jsx';
@@ -22,7 +23,7 @@ const AREAS = { archive: lazy(() => import('./archive/Archive.jsx')), station: l
 
 const open = (panel) => () => store.set({ panel: store.get().panel === panel ? null : panel, menuSection: null });
 
-// The window: the sky full bleed, a few quiet controls at the edges, one question at a time.
+// The window: the map full bleed, or the sky on a phone, a few quiet controls at the edges, one question at a time.
 export default function App() {
   const log = useLog(), wide = useWide(), seenAt = useStore((s) => s.seenAt);
   useOccupied();
@@ -61,26 +62,29 @@ function Simulated() {
 
 function Desktop({ log }) {
   const mode = useStore((s) => s.mode), panel = useStore((s) => s.panel), selected = useStore((s) => !!s.selected), Area = AREAS[useStore((s) => s.area)];
-  useEffect(() => store.set({ insets: { top: 0, bottom: 24, rest: 24, right: panel && panel !== 'outside' ? 420 : 0 }, covered: panel === 'outside' || !!Area }), [panel, Area]);
+  const sky = useSkyFirst(), low = useLow(), strip = useStore((s) => s.settings.strip) && !sky && !low, below = strip ? STRIP_H + 36 : 24; // px taken at the bottom
+  useEffect(() => store.set({ insets: { top: 0, bottom: below, rest: below, right: panel && panel !== 'outside' ? 420 : 0 }, covered: panel === 'outside' || !!Area }), [panel, Area, below]);
   if (Area) return <Suspense><Area /></Suspense>;
   return (
     <>
       <AreaNav className="absolute top-6 left-6 w-[340px]" />
       <div className={cx('absolute top-[84px] left-6 w-[340px]', selected && panel && 'max-[1220px]:hidden', selected && 'max-[790px]:hidden')}><NextCard log={log} /></div>
       {selected
-        ? <div data-interactive className="glass absolute top-6 max-h-[calc(100%-7.5rem)] w-[380px] overflow-y-auto rounded-2xl" style={{ right: panel ? 444 : 24 }}><PlaneCard log={log} /></div>
+        ? <div data-interactive className="glass absolute top-6 w-[380px] overflow-y-auto rounded-2xl" style={{ right: panel ? 444 : 24, maxHeight: `calc(100% - ${below + 24 + 56}px)` }}><PlaneCard log={log} /></div>
         : !panel && <ConditionsPill className="absolute top-6 right-6 max-w-[min(520px,calc(100%-420px))] text-left" />}
       <Pointers />
       <AmbientNote className="absolute bottom-7 left-1/2 -translate-x-1/2" />
       <HorizonNote className="absolute bottom-7 left-1/2 -translate-x-1/2" />
-      <MapNote className="absolute bottom-7 left-1/2 -translate-x-1/2" />
+      <MapNote className="absolute left-1/2 -translate-x-1/2" style={{ bottom: below + 4 }} />
       <MapCredits className="absolute bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap" />
       <ViewedFrom className="absolute top-6 left-1/2 -translate-x-1/2" />
-      <div className="absolute bottom-6 left-6 flex items-center gap-3">
-        {mode === 'home' && <RadarDisc size={148} />}
+      {strip && <HorizonStrip className="absolute bottom-6 left-6" style={{ right: panel ? 444 : 24 }} />}
+      <div className="absolute left-6 flex items-center gap-3" style={{ bottom: below }}>
+        {mode === 'home' && !low && <RadarDisc size={148} />}
         <Recentre />
       </div>
-      <nav aria-label="More" className={cx('absolute bottom-6 flex gap-2', panel ? 'right-[444px]' : 'right-6')}>
+      <nav aria-label="More" className={cx('absolute flex gap-2', panel ? 'right-[444px]' : 'right-6')} style={{ bottom: below }}>
+        {!sky && !low && <Button aria-pressed={strip} onClick={() => setSetting('strip', !strip)}>Horizon</Button>}
         <Button aria-pressed={panel === 'tonight'} onClick={open('tonight')}>Sky timeline</Button>
         <Button aria-pressed={panel === 'collection'} onClick={open('collection')}>Logbook</Button>
         <Button aria-label="Menu" aria-pressed={panel === 'menu'} className="px-3.5" onClick={open('menu')}><MenuIcon className="size-5" /></Button>
