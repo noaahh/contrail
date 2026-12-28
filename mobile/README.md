@@ -19,7 +19,7 @@ Install Expo Go for SDK 58 on the iPhone and run:
 npx expo start --go
 ```
 
-Scan the code with the camera. Expo Go has no MapLibre and no widgets, so the map there has no streets, and nothing in the app mentions widgets or the Live Activity.
+Scan the code with the camera. Expo Go has no MapLibre and no widgets: the streets come from a web view there, with MapLibre’s browser library from jsDelivr (its version and hash are in `src/map/page.ts`), and nothing in the app mentions widgets or the Live Activity.
 
 ## Build it with a free Apple ID
 
