@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { Sighting } from './logbook';
-import { counts, dayName, only, sessionsOf } from './sessions';
+import { dayName, only, sessionsOf } from './sessions';
 
 const HOME = { lat: 46.5, lon: 7.5 }, at = (h: number, m: number, day = 20) => new Date(2026, 5, day, h, m).getTime();
 const seen = (id: string, t: number, o: Partial<Sighting> = {}): Sighting => ({ id, hex: `a0000${id}`, at: t, callsign: 'SWR962', registration: 'HB-JCA', type: 'BCS3', aircraft: null, airline: 'Swiss', origin: 'GVA', destination: 'BER', originCity: 'Geneva', destinationCity: 'Berlin', leg: 'GVA → BER', ...o });
@@ -22,10 +22,7 @@ test('days by name, with the year only when it is another', () => {
 test('sessions: the light of its hour, firsts after the first evening, one type alone', () => {
   const s = sessionsOf([seen('3', at(23, 30), { type: 'A388' }), seen('2', at(23, 20)), seen('1', at(12, 0, 19))], new Set(), HOME, at(23, 40));
   expect(s.map((x) => x.data.map((r) => [r.phase, r.first]))).toEqual([[['night', 'Airbus A380'], ['night', null]], [['day', null]]]);
-  expect(only(s, 'Airbus A380').map((x) => x.data.map((r) => r.id))).toEqual([['3']]);
+  expect(only(s, { kind: 'type', key: 'Airbus A380' }).map((x) => x.data.map((r) => r.id))).toEqual([['3']]);
+  expect(only(s, { kind: 'airport', key: 'GVA' }).length).toBe(2);
   expect(only(s, null)).toBe(s);
-});
-test('counts', () => {
-  expect(counts([seen('1', 1), seen('2', 2), seen('3', 3, { type: 'A388', callsign: 'UAE88' }), seen('4', 4, { type: null })])).toEqual({ figures: [[4, 'sightings'], [2, 'types'], [2, 'airlines']], types: [{ family: 'Airbus A220', n: 2 }, { family: 'Airbus A380', n: 1 }] });
-  expect(counts([seen('1', 1, { type: null })])).toEqual({ figures: [[1, 'sighting'], [0, 'types'], [1, 'airline']], types: [] });
 });
