@@ -25,26 +25,21 @@ Scan the code with the camera. Expo Go has no MapLibre and no widgets, so the ma
 
 This needs a Mac with Xcode, CocoaPods and a cable. A paid developer account is not needed.
 
-1. Open Xcode, go to `Settings`, then `Accounts`, and add your Apple ID. It gets a personal team.
-2. Find the team's ID, ten letters and digits. Xcode shows it in the `Signing & Capabilities` of any project that uses the team, and `Keychain Access` shows it as the organisational unit of your `Apple Development` certificate.
-3. On the iPhone, switch on `Settings`, `Privacy & Security`, `Developer Mode`, and restart it.
-4. Connect the iPhone, unlock it and trust the Mac.
-5. Build. The bundle identifier has to be one that nobody else uses:
+1. In Xcode, add your Apple ID under `Settings`, `Accounts`, and create an `Apple Development` certificate under `Manage Certificates`.
+2. Connect the iPhone, unlock it and trust the Mac. Then switch on `Settings`, `Privacy & Security`, `Developer Mode` on it. The switch appears once Xcode has seen the iPhone.
+3. Build and install, with a bundle identifier that nobody else uses:
 
    ```sh
    export CONTRAIL_BUNDLE_ID=com.example.yourname.contrail
-   export CONTRAIL_APPLE_TEAM_ID=ABCDE12345
    npx expo run:ios --device --configuration Release
    ```
 
-6. The first time, iOS does not trust the app. Allow it in `Settings`, `General`, `VPN & Device Management`, under your Apple ID.
-
-An app signed with a free Apple ID stops opening after 7 days. Connect the iPhone and run the last command again. Your settings and marks stay, as long as you do not delete the app. Apple also limits how many apps and identifiers a free Apple ID may have at a time, so keep the same `CONTRAIL_BUNDLE_ID`.
+4. Trust the app on the iPhone in `Settings`, `General`, `VPN & Device Management`, under your Apple ID.
 
 | Variable | Default | What it is |
 |---|---|---|
 | `CONTRAIL_BUNDLE_ID` | `app.contrail.mobile` | The app's identifier |
-| `CONTRAIL_APPLE_TEAM_ID` | none, Xcode asks | The team that signs it |
+| `CONTRAIL_APPLE_TEAM_ID` | the team of your certificate | The team that signs it. Expo then creates no provisioning profiles, so they have to exist |
 | `CONTRAIL_APP_GROUP` | `group.` and the bundle identifier | What the app shares with its widgets |
 | `CONTRAIL_EXTENSIONS` | on | `0` leaves out the widgets and the Live Activity |
 
