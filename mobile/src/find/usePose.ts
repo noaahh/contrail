@@ -20,8 +20,10 @@ export function usePose(correction: number): Pose {
     // Core Motion gives nothing but zeros when it has no true north to measure from. And no number
     // that is none may get further: smoothing would keep it, and the sky would stay black.
     if (!(qx * qx + qy * qy + qz * qz + qw * qw >= 0.5)) return null;
-    old.value ??= [qx, qy, qz, qw];
-    if (old.value[0] === qx && old.value[1] === qy && old.value[2] === qz && old.value[3] === qw) return null;
+    // The JS thread runs this first, and there a value just written cannot be read back yet.
+    const was = old.value;
+    if (!was) { old.value = [qx, qy, qz, qw]; return null; }
+    if (was[0] === qx && was[1] === qy && was[2] === qz && was[3] === qw) return null;
     at.value = Date.now();
     // Turned about the vertical by what was set in Settings; clockwise is negative there.
     const s = Math.sin(half), c = Math.cos(half);
