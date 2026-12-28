@@ -70,95 +70,138 @@ export function withOutbox(server, outbox) {
 
 const RETRY_MS = 30000;
 
-// The logbook in the browser. Marks and unmarks go into an outbox, kept in storage, and are sent
-// one at a time in order, so a quick mark and undo reach the server as they were made, and
-// nothing is lost offline. api: { list, put(entry), remove(id), removePlace(id), importOld() }.
-// cache: { load() => { server, outbox } | null, save({ server, outbox }) }.
-// where(): the place to keep with a mark made now, or null.
-export function createLogbook({ api, cache, now = Date.now, where = () => null }) {
+// The offline-first logbook, shared by the browser (src/ui/hooks.js) and the phone
+// (mobile/src/lib/logbook.ts). Changes are written to cache before anyone is told they worked, and
+// sent one at a time in order so quick mark/undo pairs and offline edits reach the server intact.
+// api: { list, put(entry), remove(id), removePlace(id), importOld?() }.
+// cache: { load() => { server, outbox, loaded? } | null, save({ server, outbox, loaded? }) }.
+// where(): the place to keep with a toggle() made now, or null.
+export function createLogbook({ api, cache, now = Date.now, makeId = newId, where = () => null }) {
   const saved = cache.load() ?? {};
-  let server = saved.server ?? [], outbox = saved.outbox ?? [], writes = 0, sending = null, state = null, timer = null;
+  let s = { server: saved.server ?? [], outbox: saved.outbox ?? [], loaded: !!saved.loaded };
+  let writes = 0, sending = null, timer = null, loading = false, failed = false, open = true;
   const subs = new Set();
 
-  function changed() {
-    cache.save({ server, outbox });
-    const log = withOutbox(server, outbox);
-    state = {
-      log,
+  function view() {
+    const log = withOutbox(s.server, s.outbox);
+    const waiting = new Set(s.outbox.flatMap((o) => (o.op === 'mark' ? [o.entry.id] : o.op === 'unplace' ? [o.id] : [])));
+    return {
+      log, waiting, pending: s.outbox.length, loaded: s.loaded, loading, failed,
       seen: new Set(log.map((e) => e.hex)),
       spotted: (f, at = now()) => spottedIn(log, f, at),
-      pending: outbox.length,
       toggle, removePlace,
     };
-    subs.forEach((fn) => fn());
+  }
+  let state = view();
+  const publish = () => { state = view(); subs.forEach((fn) => fn()); };
+  // Stored first, then true: if storage fails nothing has changed.
+  function commit(next) {
+    const payload = next.loaded ? { server: next.server, outbox: next.outbox, loaded: true } : { server: next.server, outbox: next.outbox };
+    try { cache.save(payload); } catch (e) { console.warn('logbook not saved', e); return false; }
+    s = next;
+    publish();
+    return true;
+  }
+  // After the server answered, what it said holds even if it cannot be stored.
+  const settle = (next) => { if (!commit(next)) { s = next; publish(); } };
+
+  // place: where you stood right now, or null when unknown. at: when it passed.
+  function mark(f, place = null, at = now()) {
+    const entry = sightingOf({ ...f, place }, at, makeId());
+    if (!commit({ ...s, outbox: [...s.outbox, { op: 'mark', entry }] })) return null;
+    send();
+    return entry.id;
+  }
+
+  // Takes back this one mark. Unsent it just goes; if it may have arrived, a removal follows it.
+  function remove(id) {
+    const op = s.outbox.find((o) => o.op === 'mark' && o.entry.id === id);
+    const outbox = op && !op.tried ? s.outbox.filter((o) => o !== op) : [...s.outbox, { op: 'unmark', id }];
+    if (!commit({ ...s, outbox })) return false;
+    send();
+    return true;
   }
 
   // at: when it was seen, for a pass already over. Where you were then is not known any more.
   function toggle(f, at = null) {
-    const had = spottedIn(state.log, f, at ?? now()), place = at === null ? where() : null;
-    outbox = [...outbox, had ? { op: 'unmark', id: had.id } : { op: 'mark', entry: sightingOf({ ...f, place }, at ?? now()) }];
-    changed();
+    const t = at ?? now(), had = spottedIn(state.log, f, t);
+    if (!had) { mark(f, at === null ? where() : null, t); return; }
+    if (!commit({ ...s, outbox: [...s.outbox, { op: 'unmark', id: had.id }] })) return;
     send();
   }
 
   // Takes the place off one sighting, for good. Off the mark too if that still waits here, so it
   // is not sent any more; the server is told in any case, a mark may have arrived without us knowing.
   function removePlace(id) {
-    outbox = [...outbox.map((o) => (o.op === 'mark' && o.entry.id === id ? { ...o, entry: withoutPlace(o.entry) } : o)), { op: 'unplace', id }];
-    changed();
+    const outbox = s.outbox.map((o) => (o.op === 'mark' && o.entry.id === id ? { ...o, entry: withoutPlace(o.entry) } : o));
+    if (!commit({ ...s, outbox: [...outbox, { op: 'unplace', id }] })) return false;
     send();
+    return true;
   }
 
   function send() {
     sending ??= (async () => {
       clearTimeout(timer);
-      while (outbox.length) {
-        const op = outbox[0];
+      while (open && s.outbox.length) {
+        let op = s.outbox[0];
+        if (op.op === 'mark' && !op.tried) {
+          const tried = { ...op, tried: true };
+          settle({ ...s, outbox: s.outbox.map((o) => (o === op ? tried : o)) });
+          op = tried;
+        }
+        let server = s.server, kept = null;
         try {
           if (op.op === 'mark') {
-            const e = await api.put(op.entry);
-            server = [e, ...server.filter((x) => x.id !== e.id && x.id !== op.entry.id)];
-            // The server kept an earlier mark of the same encounter: what is queued since is for that one.
-            if (e.id !== op.entry.id) outbox = outbox.map((o) => (o.id === op.entry.id ? { ...o, id: e.id } : o));
+            kept = await api.put(op.entry);
+            if (!validSighting(kept)) kept = null;
+            server = kept ? [kept, ...s.server.filter((x) => x.id !== kept.id && x.id !== op.entry.id)] : s.server;
           } else if (op.op === 'unplace') {
             await api.removePlace(op.id);
-            server = server.map((x) => (x.id === op.id ? withoutPlace(x) : x));
+            server = s.server.map((x) => (x.id === op.id ? withoutPlace(x) : x));
           } else {
             await api.remove(op.id);
-            server = server.filter((x) => x.id !== op.id);
+            server = s.server.filter((x) => x.id !== op.id);
           }
           writes++;
         } catch (e) {
           // Offline or the server in trouble: keep it and try again. Refused: it never will be.
-          const gone = op.op === 'unplace' && e.status === 404; // the sighting itself was taken back
-          if (e.status !== 400 && !gone) { clearTimeout(timer); timer = setTimeout(send, RETRY_MS); break; }
+          const gone = op.op === 'unplace' && e?.status === 404; // the sighting itself was taken back
+          if (e?.status !== 400 && !gone) {
+            if (open) { clearTimeout(timer); timer = setTimeout(send, RETRY_MS); }
+            break;
+          }
           if (!gone) console.warn('logbook entry refused', e);
         }
-        outbox = outbox.slice(1); // by its position: removePlace may have replaced it meanwhile
-        changed();
+        // The server kept an earlier mark of the same encounter: what is queued since is for that one.
+        const from = op.op === 'mark' ? op.entry.id : '', to = kept?.id;
+        // By its position: removePlace may have replaced it meanwhile.
+        settle({ ...s, server, outbox: s.outbox.slice(1).map((o) => (to && o.op !== 'mark' && o.id === from ? { ...o, id: to } : o)) });
       }
     })().finally(() => { sending = null; });
     return sending;
   }
 
   async function load() {
+    loading = true; failed = false; publish();
     try {
       await api.importOld?.();
-      const w = writes, list = await api.list();
-      // A write landed while the list was on its way: that list may predate it.
-      if (w !== writes) return load();
-      server = list;
-      changed();
-    } catch (e) {
-      console.warn('logbook unavailable, showing the last copy', e);
-    }
+      for (;;) {
+        const w = writes, list = await api.list();
+        // A write landed while the list was on its way: that list may predate it.
+        if (w !== writes) continue;
+        settle({ ...s, server: list.filter(validSighting), loaded: true });
+        break;
+      }
+    } catch { failed = true; }
+    loading = false; publish();
     return send();
   }
 
-  changed();
   return {
     get: () => state,
-    subscribe: (fn) => (subs.add(fn), () => subs.delete(fn)),
-    toggle, removePlace, load, send,
+    subscribe: (fn) => { subs.add(fn); return () => { subs.delete(fn); }; },
+    mark, remove, toggle, removePlace, load, send,
+    spotted: (f, at = now()) => spottedIn(state.log, f, at),
+    close() { open = false; clearTimeout(timer); },
   };
 }
