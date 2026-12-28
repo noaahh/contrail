@@ -214,6 +214,15 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
       const c = view.current();
       return send(req, headers, c.full, () => (c.gz ??= gzipSync(c.full)));
     }],
+    // Where the planes come from, for looking into the data. Unlike the two around it, asking does not
+    // count as looking: it never makes a source that pauses poll.
+    ['GET', /^\/api\/sources$/, (req, headers) => { const now = Date.now(); return json(req, headers, { now, sources: feed.sources(now) }); }],
+    ['GET', /^\/api\/reception\/([^/]+)$/, (req, headers, [, hex]) => {
+      if (!HEX.test(hex)) return new Response(null, { status: 404, headers });
+      hex = hex.toLowerCase();
+      const now = Date.now();
+      return json(req, headers, { now, hex, sources: feed.compare(hex, now) });
+    }],
     ['GET', /^\/api\/stream$/, (req, headers, _, url) => {
       const view = viewFor(url);
       if (!view) return busy(headers);

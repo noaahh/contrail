@@ -1,6 +1,6 @@
 # Station: the web app as a desk for the data
 
-Concept, nothing of it is built. The phone app is for standing outside. The web app becomes a tab that stays open: the live sky as today, plus a place to see how the data comes about. The receiver does not exist yet, so everything has to work without it, and the real one has to fit in later by changing a line of `config.json`.
+Concept. Built so far: step 2 of the order below, in the server. The phone app is for standing outside. The web app becomes a tab that stays open: the live sky as today, plus a place to see how the data comes about. The receiver does not exist yet, so everything has to work without it, and the real one has to fit in later by changing a line of `config.json`.
 
 ## The idea in one paragraph
 
@@ -27,29 +27,31 @@ Level 3 always comes from `readsb`, or from the fake in its place. We do not bui
 Each source says what it offers, and the web app asks for that and never for a kind of source:
 
 ```js
-{ id: 'garden', kind: 'readsb', own: true, simulated: false,
-  can: { frames: true, reception: true, noPosition: true, stats: true } }
+{ id: 'garden', kind: 'readsb', own: true, can: { frames: false, reception: true, stats: true } }
 ```
 
 A view whose ability no source has says what it needs. It does not show an empty chart.
 
-### One aircraft record, one more block
+`GET /api/sources` gives that. `simulated` joins it with the fake receiver.
 
-Today's record (`server/aircraft.js`) stays as it is. A source with `reception` adds:
+### How a plane is heard
+
+The aircraft record (`server/aircraft.js`) stays as it is, so the apps get exactly what they got before. How each plane is heard is a list next to it, which also has the planes that send no position:
 
 ```js
-rx: { level: -18.4,       // dBFS, readsb's rssi
-      messages: 1204,     // heard from this plane so far
-      heardAt, posAt,     // last message, last position
-      via: 'adsb_icao' }  // sent by the plane itself, or worked out by others (mlat, tisb)
+{ hex: '4b1805', callsign: 'SWR8',
+  level: -18.4,       // dBFS, readsb's rssi
+  messages: 1204,     // heard from this plane so far
+  heardAt, posAt,     // last message, last position or null
+  via: 'adsb_icao' }  // sent by the plane itself, or worked out by others (mlat, tisb)
 ```
 
-Public APIs derived from `readsb` may carry such fields too, but they describe somebody else's antenna. Only a source that is `own` gets an `rx` block.
+Public APIs derived from `readsb` may carry such fields too, but they describe somebody else's antenna. Only a source that is `own` has this list.
 
 ## What has to change in the server
 
-- `normalize()` drops every aircraft without a position, and all signal fields. Both have to be kept, with planes without a position in a list of their own, so the sky, passes and alerts see exactly what they see now.
-- `merge()` keeps the freshest report per plane and forgets the others. Comparing sources needs the lists from before the merge. The feed already holds them per source and only has to hand them out.
+- Done: how each plane is heard is kept, with planes that send no position, apart from the list the sky, passes and alerts read.
+- Done: the lists from before the merge can be read, so sources can be compared.
 - `sources` in the config gets an optional `frames` address (`tcp://raspberrypi.local:30005`) for `kind: "readsb"`.
 - Coverage is one all-time maximum for each of 12 directions. It becomes a grid by direction, height above the horizon and distance, counted per day.
 
@@ -64,9 +66,9 @@ Public APIs derived from `readsb` may carry such fields too, but they describe s
 
 | Request | What it gives |
 |---|---|
-| `GET /api/sources` | Each source, what it can do, its state and message rate |
+| `GET /api/sources` | Built. Each source, what it can do, its state and message rate, how many planes it hears |
 | `GET /api/reception` | Coverage grid, level against distance, for a span of days |
-| `GET /api/reception/:hex` | One plane as each source has it, side by side |
+| `GET /api/reception/:hex` | Built. One plane as each source has it, side by side |
 | `GET /api/frames?hex=` | Live stream of the frames of one plane. Without `hex` a sample, never all of them |
 | `GET /api/archive` | Passes, filtered and grouped, as JSON or CSV |
 
@@ -133,7 +135,7 @@ The sizes are guesses, assuming 80 planes in range on average and 1,000 messages
 ## Order
 
 1. Archive. It needs neither hardware nor the fake, and works on passes that are already recorded.
-2. Backbone: what a source can do, the `rx` block, lists before the merge, `/api/sources`. Nothing visible changes, and the existing tests have to keep passing.
+2. Backbone, done: what a source can do, how a plane is heard, the lists before the merge, `/api/sources` and `/api/reception/:hex`. Nothing visible changed.
 3. Fake receiver over HTTP, then Reception, Compare and Health.
 4. Frames: encoder, decoder, Beast over TCP, the check against the real `readsb`, then Signal.
 5. Hardware. Change the address, start on a fresh `station.sqlite`, and compare the first days with adsb.lol.

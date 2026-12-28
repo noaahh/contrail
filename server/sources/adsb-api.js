@@ -8,6 +8,7 @@ export function adsbApi(def, { location, radiusNm }) {
   const headers = def.apiKey ? { 'x-api-key': def.apiKey } : {};
   return {
     id: def.id, kind: 'adsb-api', own: def.own, intervalMs: def.intervalMs, whenIdle: def.whenIdle,
+    can: { frames: false, reception: false, stats: false },
     async pull() { return { aircraft: normalize(await getJson(where, headers), def.id) }; },
   };
 }

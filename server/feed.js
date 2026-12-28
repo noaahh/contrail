@@ -6,7 +6,8 @@
 import { NM } from '../core/geo.js';
 import { fromHome } from './aircraft.js';
 
-const STALE_MS = 60000; // positions older than this are dropped
+const STALE_MS = 60000; // positions and receptions older than this are dropped
+const CAN = { frames: false, reception: false, stats: false }; // server/sources/index.js
 const SECTORS = 12; // coverage: furthest position heard per 30° of bearing
 const METAR_MS = 5 * 60000; // METARs come every 30 min
 // Airports found from OurAirports data: cheap once loaded (the files are re-read only when a
@@ -30,7 +31,7 @@ export function merge(lists, { location, radiusNm }, now = Date.now()) {
 // sources with whenIdle 'pause' only poll while it says yes.
 export function createFeed({ area, sources, airports, observers = [], coverage = {}, isWatched = () => true }) {
   const state = new Map(sources.map((s) => [s.id, {
-    list: [], at: 0, error: null, msgRate: null, backoffMs: 0, until: 0,
+    list: [], reception: [], at: 0, error: null, msgRate: null, backoffMs: 0, until: 0,
     coverage: s.own ? Array.from({ length: SECTORS }, (_, i) => coverage[s.id]?.[i] ?? 0) : null,
   }]));
   const listeners = new Set();
@@ -39,9 +40,9 @@ export function createFeed({ area, sources, airports, observers = [], coverage =
   async function pull(source) {
     const st = state.get(source.id);
     try {
-      const { aircraft, stats } = await source.pull();
+      const { aircraft, stats, reception = [] } = await source.pull();
       if (st.error) console.warn(`feed ${source.id}: back`);
-      Object.assign(st, { list: aircraft, at: Date.now(), error: null, backoffMs: 0, until: 0 });
+      Object.assign(st, { list: aircraft, reception, at: Date.now(), error: null, backoffMs: 0, until: 0 });
       if (stats) st.msgRate = stats.msgRate ?? null;
       airports?.observe(aircraft);
       if (st.coverage) for (const a of aircraft) {
@@ -85,6 +86,17 @@ export function createFeed({ area, sources, airports, observers = [], coverage =
     return Promise.resolve();
   }
 
+  // error: why the latest pull failed, null once one succeeds again; at: the last success.
+  function status(s, now) {
+    const st = state.get(s.id);
+    return {
+      id: s.id, kind: s.kind, own: s.own, at: st.at, error: st.error,
+      count: merge([st.list], area, now).length,
+      ...(s.own && { msgRate: st.msgRate, coverage: st.coverage }),
+    };
+  }
+  const heard = (s, now) => state.get(s.id).reception.filter((r) => now - r.heardAt < STALE_MS);
+
   return {
     start() {
       if (running) return;
@@ -106,17 +118,24 @@ export function createFeed({ area, sources, airports, observers = [], coverage =
       return {
         now,
         ac: merge(sources.map((s) => state.get(s.id).list), area, now),
-        // error: why the latest pull failed, null once one succeeds again; at: the last success.
-        sources: sources.map((s) => {
-          const st = state.get(s.id);
-          return {
-            id: s.id, kind: s.kind, own: s.own, at: st.at, error: st.error,
-            count: merge([st.list], area, now).length,
-            ...(s.own && { msgRate: st.msgRate, coverage: st.coverage }),
-          };
-        }),
+        sources: sources.map((s) => status(s, now)),
         airports: airports?.summary(now) ?? [],
       };
     },
+    // The sources themselves: what each can do, how often it is asked and how it is doing. heard: the
+    // aircraft its antenna hears, near or far; unplaced: those of them without a position. Both null
+    // for a source that does not say how it hears.
+    sources: (now = Date.now()) => sources.map((s) => {
+      const can = { ...CAN, ...s.can }, all = can.reception ? heard(s, now) : null;
+      return { ...status(s, now), can, intervalMs: s.intervalMs, whenIdle: s.whenIdle ?? 'poll',
+        heard: all?.length ?? null, unplaced: all?.filter((r) => r.posAt == null).length ?? null };
+    }),
+    // One aircraft as each source has it, before they are merged: aircraft (server/aircraft.js) and
+    // reception, null where the source does not have it.
+    compare: (hex, now = Date.now()) => sources.map((s) => ({
+      id: s.id, own: s.own,
+      aircraft: state.get(s.id).list.find((a) => a.hex === hex && now - a.pos_at < STALE_MS) ?? null,
+      reception: heard(s, now).find((r) => r.hex === hex) ?? null,
+    })),
   };
 }
