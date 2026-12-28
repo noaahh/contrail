@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contrail · Station study</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#14122a;color:#f5f3fb;font:15px/1.5 system-ui;font-variant-numeric:tabular-nums}
+header,.row,nav,.tabs{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{background:#16142b;border-bottom:1px solid #423d59;padding:14px 3%;position:sticky;top:0;z-index:3}
+strong{font-size:21px;letter-spacing:-.7px;margin-right:18px}
+button,select{font:inherit;cursor:pointer;color:inherit;background:#302d48;border:0;border-radius:10px;padding:9px 14px}
+select{max-width:100%}option{background:#211e38}
+nav button,.tabs button{background:transparent;color:#cdc9e2}
+button:hover,select:hover{background:#45405f}
+[aria-pressed=true],nav [aria-pressed=true]{background:#413950;color:#ffc46b;box-shadow:inset 0 -2px #ffc46b}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+*{scroll-margin-top:150px}
+.accent,.num,strong span{color:#ffc46b}
+#mode{color:#ffda9e;border:1px solid #95744f;background:#362a32}
+.end{margin-left:auto}
+main{width:94%;max-width:1350px;margin:22px auto}
+h1,h2,p{margin:0}h1{font-size:29px;letter-spacing:-1px}h2{font-size:18px;letter-spacing:-.3px}
+p,small,footer{color:#cdc9e2}small,footer{font-size:13px}
+.grid{display:grid;grid-template-columns: minmax(300px,30%) 1fr;gap:18px;margin-top:18px;align-items:start}
+section,.box{min-width:0;background:#201d37;border:1px solid #403b59;border-radius:18px;padding:20px}
+.box,.space{margin-top:16px}
+.list{display:grid;gap:5px;margin:14px 0}
+.list button,.line{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;padding:11px 10px}
+.list button:not([aria-pressed=true]){background:#2b2842}
+.list button:hover{background:#47415f}
+code,.mono{font:14px/1.55 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.num{font-size:13px;letter-spacing:1.3px;font-weight:600}
+.line{border-bottom:1px solid #45405b;padding:11px 0}
+.hero{position:relative;border-radius:16px;overflow:hidden;background:#1d2433}
+svg{display:block;width:100%}
+.hero button{position:absolute;transform:translate(-50%,-50%);background:#14122aec;padding:6px 10px;font-size:14px}
+.hero button[aria-pressed=true]{background:#ffc46b;color:#1b2233}
+.primary{background:#ffc46b;color:#1b2233;font-weight:600}.primary:hover{background:#ffda9e}
+.fields{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.fields button{flex:1;font-size:13px;white-space:nowrap}
+.fields code{display:block;font-size:16px}
+.half{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+details{margin-top:12px}summary{cursor:pointer;color:#ffc46b}
+footer{margin:18px 0}
+.bar{height:12px;background:#ffc46b;border-radius:3px}
+@media(max-width:1100px){body{font-size:14px}section{padding:15px}button,select{padding:8px 10px}nav,.tabs,header{gap:5px}.grid{gap:12px}strong{margin-right:6px}}
+@media(max-width:850px){.grid,.half{grid-template-columns:1fr}header{position:static}body:has(#mode option:first-child:checked) main:before{content:"▧ Simulated receiver";display:block;position:sticky;top:0;background:#362a32;color:#ffda9e;z-index:4;padding:6px}.end{margin-left:0}.hero button{font-size:12px;padding:4px}.row{gap:8px}.grid:has(.hero)>section:first-child{order:2}main{margin-top:12px}.tabs button{padding:7px}}
+</style>
+<header><strong><span>✈</span> Contrail</strong><nav></nav><select class="end" id="plane" aria-label="Selected aircraft"></select><select id="mode" aria-label="Example source setup"><option>▧ Simulated receiver</option><option>adsb.lol only</option><option>Own receiver</option><option>Receiver offline</option><option>First day</option></select></header>
+<main></main>
+<script>
+const $=s=>document.querySelector(s), planes=[
+['LUM 42','F1AB12','Brindle to Valeport',64,24,18,50],
+['MIR 81','F1AB34','Aster Quay to Brindle',110,16,28,29],
+['WSP 26','F1AB56','Valeport to Mosswick',30,11,42,74]]
+let view='Sky',station='Signal',n=0,m=0,f=0,k=2,held=true,tick=0,paired=false
+const tabs=['Signal','Compare','Reception','Health'], topViews=['Sky','Map','Archive','Station']
+const btn=(label,action,on=false,id=label)=>`<button data-key="${id}" onclick="${action}" aria-pressed="${on}">${label}</button>`
+const line=(a,b)=>`<div class="line"><p>${a}</p><span>${b}</span></div>`
+function choose(i){n=i;f=0;paired=false;$('#plane').selectedIndex=n;render()}
+$('#plane').innerHTML=planes.map(a=>`<option>${a[0]} · ${a[1]}</option>`).join('')
+$('#plane').onchange=e=>choose(e.target.selectedIndex)
+$('#mode').onchange=e=>{m=e.target.selectedIndex;paired=false;render()}
+function go(v){view=v;render()}
+function sky(map=false,solo=false){
+const a=planes[n],x=v=>map?50+v[5]*.49*Math.sin(v[3]*Math.PI/180):v[3]/1.4,
+y=v=>map?55-v[5]*.88*Math.cos(v[3]*Math.PI/180):78-v[4]*2.1
+return `<div class="hero"><svg viewBox="0 0 900 500" aria-hidden="true">
+${map?`<g fill="none" stroke="#394760" stroke-width="2">${Array.from({length:24},(_,i)=>`<path d="M${i*43} 0q-120 140 0 240t-60 300 M0 ${i*27}q220 -90 410 0t490 -20"/>`).join('')}
+<path stroke="#385975" stroke-width="18" d="M-10 450 Q250 140 330 285T620 200T920 120"/>
+${[90,180,270].map(r=>`<circle cx="450" cy="275" r="${r}" stroke="#8491a7" stroke-dasharray="4 6"/>`).join('')}</g>
+<path stroke="#ffc46b" stroke-width="2" d="M450 275L${x(a)*9} ${y(a)*5}"/><circle cx="450" cy="275" r="6" fill="white"/><text fill="white" x="425" y="309" font-size="21">Home</text><text fill="white" x="28" y="42" font-size="22">↑ N</text>`:
+`<defs><linearGradient id="dusk" x2="0" y2="1"><stop stop-color="#22235b"/><stop offset=".48" stop-color="#72669a"/><stop offset=".8" stop-color="#f7a67d"/><stop offset="1" stop-color="#ffda9e"/></linearGradient></defs>
+<path fill="url(#dusk)" d="M0 0h900v500H0z"/>
+${Array.from({length:80},(_,i)=>`<circle fill="white" opacity=".65" cx="${i*179%899}" cy="${i*i*33%217}" r="${i%3*.5+.4}"/>`).join('')}
+<path fill="#fff1cf" d="M742 55a24 24 0 1 0 27 34q-32 9-27-34"/>
+<path fill="#705979" d="M0 350l80-41 25 9 95-32 92 65 45-13 91 30 90-21 78 3 100-69 33 21 50-14 121 49v170H0"/>
+<path fill="#403759" d="M0 365l103-33 86 33 88-4 75 33 100-22 65 6 66-26 42 3 93-26 100 14 82-30v190H0"/>
+<path fill="#201d37" d="M0 376l80 24 48-12 110 25 95-15 122 31 96-20 59 4 101-37 75 10 114-27v141H0"/>
+<g font-size="22" fill="#cdc9e2">${[0,30,60,90,120].map(v=>`<text x="${v*6.43+12}" y="473">${v===90?'E':v+'°'}</text>`).join('')}</g>
+<path d="M${x(a)*9-210} ${y(a)*5+75}l210-75" stroke="white" opacity=".7" stroke-width="3"/>`}
+${solo?`<circle cx="${x(a)*9}" cy="${y(a)*5}" r="15" stroke="#14122a" stroke-width="6" fill="#ffc46b"/>`:""}</svg>${planes.map((v,i)=>solo?'':`<button style="left:${x(v)}%;top:${y(v)}%" aria-pressed="${i===n}" onclick="choose(${i})" data-key="pin${i}">✈ ${v[0]}</button>`).join('')}</div>`
+}
+function live(a){return `<div class="grid"><section><div class="num">OVER FERN RIDGE · 19:42</div><h1>${a[0]}</h1><p>${a[2]}</p>
+${line('Bearing',a[3]+'°')+line('Above horizon',a[4]+'°')+line('Ground distance',a[5]+' km')+line('Position',m===1||m===3||n!==0?'adsb.lol · '+[4,3,2][n]+' s':'Ridge · 1 s')}
+<button class="primary space" onclick="station='Signal';go('Station');$('main h1').focus()">Trace this plane →</button>
+<h2 class="space">In the sky · 3</h2><div class="list">${planes.map((v,i)=>btn(v[0]+'<small>'+v[4]+'° up</small>', 'choose('+i+')',n===i,'fly'+i)).join('')}</div></section>
+<div>${sky(view==='Map')}<section class="row space"><span class="num">NEXT PASS</span> LUM 42 · Northeast in 3:12 <small class="end">Sunlit above 7,200 m</small></section></div></div>`}
+function result(a){return `<div class="half"><div><div class="num">03 · AIRCRAFT</div><h2>${a[5]} km from home</h2><p>${m===1||m===3||n!==0?'adsb.lol':'Ridge · readsb'} · snapshot</p>${sky(true,true)}</div><div><div class="num">04 · CONTRAIL</div><h2>${a[3]}° bearing · ${a[4]}° up</h2><p>From Fern Ridge</p>${sky(false,true)}</div></div>`}
+const kinds=['Position · even','Position · odd','Identity','Velocity']
+function frames(){return Array.from({length:7},(_,i)=>btn(((paired&&i===(f^1))?'↳ ':'')+'<code>42:'+String(8+tick-i).padStart(2,'0')+'.12</code><span>'+kinds[i%4]+'</span>',`f=${i};held=true;paired=false;render()`,f===i,'frame'+i)).join('')}
+function grids(){
+return '<svg viewBox="0 0 560 82" role="img" aria-label="Illustrative latitude candidates. Even and odd rows coincide once.">'+
+[0,1].map(i=>`<text x="0" y="${26+i*34}" fill="#cdc9e2">${i?'Odd':'Even'}</text>
+<path d="M70 ${21+i*34}h480" stroke="#8884a1"/>
+${[-2,-1,0,1,2].map(j=>`<circle cx="${310+j*(94+i*12)}" cy="${21+i*34}" r="6" fill="${j?'#cdc9e2':'#ffc46b'}"/>`).join('')}`).join('')+
+'<rect x="297" y="5" width="26" height="65" rx="12" fill="none" stroke="#ffc46b" stroke-width="2"/></svg>'
+}
+function signal(a){
+if(m===1||m===3)return `<section class="space"><h2>${m===1?'This trace begins at step 3':'Ridge is offline · last contact 19:31'}</h2><p>adsb.lol supplies a finished aircraft state. Steps 1 and 2 need a connected receiver with a raw frame stream.</p>${result(a)}</section>`
+let type=f%4,pos=type<2, fields=[['Format','8D','Bits 1–8 · Format 17 carries an ADS-B broadcast. The aircraft sends its own data.'],['Address',a[1],'Bits 9–32 · The aircraft address ties messages together even before a flight name arrives.'],['Payload',['589BC01234ABCD','589BC51234ABCD','204C554D343200','99001234567890'][type],'Bits 33–88 · '+(pos?'The plane sends part of a location on one of two grids. Even and odd name the grids.':type===2?'A name for the flight. It can change while the aircraft address stays the same.':'Speed and direction of travel. This message carries no location.')],['Parity','ABC123','Bits 89–112 · A check for transmission errors. Example bytes have no valid checksum guarantee.']]
+return `<div class="grid"><section><div class="row"><span class="num">01 · FRAMES</span>${btn(held?'Resume':'Hold','held=!held;paired=false;f=0;render()',false,'hold')}</div>
+<h2 class="space">Ridge · ${a[1]}</h2><p>Choose a row to hold it.</p><div class="list" id="stream">${frames()}</div><small>19 h local · minute:second.hundredth<br>Illustrative loop · one aircraft</small></section>
+<section><div class="row"><span class="num">02 · MESSAGE</span><small class="end">${held?'Held':'Following'} · −18.4 dBFS</small></div>
+<h1>${kinds[type]}</h1><p>Example bytes only. Values below are illustrative.</p>
+<div class="fields">${fields.map(([label,value],i)=>btn(label+'<code>'+value+'</code>','k='+i+';held=true;render()',i===k,'field'+i)).join('')}</div>
+<p>${fields[k][2]}</p>
+<details><summary>Decoded fields</summary><code>DF 17 · CA 5 · ICAO ${a[1]} · ${pos?'TC 11 · CPR F '+type+' · altitude '+[26300,26300,26800][n]+' ft':type===2?'TC 4 · '+a[0]:'TC 19 · 411 kt · track 072°'}</code></details>
+<div class="box">${pos?`<div class="row"><h2>${paired?'Two grids, one location':'How do we get a position?'}</h2><button class="primary" data-key="pair" onclick="held=true;paired=!paired;render()">${paired?'Hide pair':'Pair with '+(type?'even':'odd')}</button></div>
+<p class="space">${paired?`${grids()}Rows ${f-type+1} and ${f-type+2} · 1 s apart. The two grids overlap at ${a[3]}° from home, ${a[5]} km away. The dots show possible latitudes, exaggerated for clarity. The merged state below may come from another source.`:'One grid repeats around the world. Try the other grid from this aircraft.'}</p>`:`<p>This frame has no coordinates. The tracker keeps the last known position separately.</p><button class="space" data-key="inspect" onclick="f=0;k=2;render()">Inspect a position</button>`}</div>
+${result(a)}</section></div>`}
+function other(a){
+const history=m===1||m===3?'':`<h2 class="space">Messages per second · last 15 minutes</h2>
+<svg viewBox="0 0 900 155" role="img" aria-label="Message rate near 800 per second, with a gap six minutes ago">
+<g fill="#cdc9e2"><text x="0" y="20">1,000</text><text x="30" y="120">0</text><text x="60" y="147">19:27</text><text x="837" y="147">19:42</text></g>
+<path d="M60 18H890 M60 118H890" stroke="#746c90"/>
+<path d="M60 40L115 29 170 34 225 36 280 47 335 31 390 36 445 30 500 34 M610 42L665 37 720 43 775 38 830 26 890 34" stroke="#ffc46b" stroke-width="3" fill="none"/>
+<path d="M510 18h90v100h-90z" fill="#423a5e"/><text x="525" y="75" fill="white">No data</text></svg>`
+if(station==='Health')return `<section class="space"><h2>Last contact</h2>${line('adsb.lol','4 s ago · polling')+(m===1?'<p class="space">Receiver load and radio message counts need a local stats feed.</p>':line('Ridge',m===3?'Offline · 11 min ago':'1 s ago · 842 messages/s')+line('Decoder CPU',m===3?'Unavailable':'14%'))}${history}</section>`
+if(m===1)return '<section class="space"><h2>'+ (station==='Compare'?'Add a second source to compare aircraft.':'Local coverage needs a receiver at home.')+'</h2><p>adsb.lol reports aircraft from a network of antennas.</p></section>'
+if(station==='Compare')return `<section class="space"><h2>Position age by source</h2><p>Choose a plane to trace it. The freshest position wins. Ages in seconds.</p>${line('Aircraft','Ridge / adsb.lol')}<div class="list">${planes.map((v,i)=>btn(v[0]+'<code>'+(m===3?'offline':['1 s','8 s','6 s'][i])+' / '+[4,3,2][i]+' s</code>', 'choose('+i+')',i===n,'source'+i)).join('')}</div>${line('Selected position',n===0&&m!==3?'Ridge':'adsb.lol')+line('Heard without a position',m===3?'Offline':'F1AB90 · Ridge only · 9 messages')}</section>`
+if(m===4)return '<section class="space"><h2>Collecting the first day</h2><p>6 tracked aircraft. No complete daily coverage yet.</p></section>'
+return `<section class="space"><h2>Where did we hear planes?</h2><p>Last 7 complete days · 20 to 40 km · counts by elevation and bearing</p>
+<svg viewBox="0 0 960 280">${Array.from({length:12},(_,i)=>`<text x="${70+i*73}" y="267" fill="white">${30*i}°</text>`+Array.from({length:6},(_,j)=>{let c=(i*13+j*23)%53;return `<rect x="${60+i*73}" y="${j*39}" width="70" height="36" fill="#ffc46b" opacity="${c/80+.1}"/><text fill="white" stroke="#14122a" stroke-width="3" paint-order="stroke" x="${85+i*73}" y="${24+j*39}">${c}</text>`}).join('')).join('')}
+${[30,25,20,15,10,5].map((v,i)=>`<text x="5" y="${i*39+15}" fill="white">${v}°</text>`).join('')}
+<path stroke="white" stroke-width="3" fill="none" d="M60 220l120-20 90-60 130 70 120-12 110-65 90 57 210 25"/></svg>
+<p>White line · local skyline. Brighter cells have more observations. ${m===0?'Simulated terrain loss is built in. This cannot measure antenna performance.':''}</p></section>`
+}
+function archive(){return m===0?'<section class="space"><h2>Simulation stays out of the archive</h2><p>Choose adsb.lol only or Own receiver above to explore example passes.</p></section>':`<section class="space"><h2>Today over Fern Ridge · 31 passes</h2><p>Passes per hour · local time</p><div style="display:flex;align-items:end;height:180px;gap:1%;overflow:auto">${[0,0,0,1,0,0,2,1,3,2,1,0,4,2,3,2,1,5,2,2].map((v,i)=>`<div style="width:4%;min-width:24px;text-align:center"><small>${v}</small><div class="bar" style="height:${v*24}px"></div>${i}</div>`).join('')}</div><h2 class="space">Latest passes</h2>${planes.map((v,i)=>line(['19:33','19:12','18:58'][i]+' · '+v[0],v[2])).join('')}</section>`}
+function render(){
+const expanded=$('details')?.open
+const focus=document.activeElement.dataset.key,a=planes[n]
+$('nav').innerHTML=topViews.map(v=>btn(v,"go('"+v+"')",view===v)).join('')
+$('main').innerHTML=(view==='Station'?`<div class="row"><h1 tabindex="-1">${a[0]}</h1><p>${a[2]}</p><div class="tabs end">${tabs.map(v=>btn(v,"station='"+v+"';render()",station===v)).join('')}</div></div>`:'')+(view==='Archive'?archive():view!=='Station'?live(a):station==='Signal'?signal(a):other(a))+'<footer>Design study · fictional traffic and places · '+$('#mode').selectedOptions[0].text+'</footer>'
+if(expanded&&$('details'))$('details').open=true
+if(focus)($('[data-key="'+focus+'"]')||$('[data-key="frame0"]'))?.focus({preventScroll:true})
+}
+render()
+setInterval(()=>{if(!held&&$('#stream')&&!$('#stream').contains(document.activeElement)){tick=(tick+1)%40;$('#stream').innerHTML=frames()}},1000)
+</script>
+</html>
