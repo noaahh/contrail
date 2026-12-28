@@ -1,4 +1,4 @@
-import { createCamera, dirOf, elOf, project, radius, unproject } from '@core/projection.js';
+import { createCamera, dirOf, project, radius, unproject } from '@core/projection.js';
 import { wrap180 } from '@core/view.js';
 
 // Looking around: how fingers, targets and the phone itself move the camera. Everything here runs
@@ -141,18 +141,3 @@ export function offAxis(cam: Pick<Camera, 'f' | 'r' | 'u'>, d: number[]): { erro
   const x = dot(cam.r), y = dot(cam.u), z = dot(cam.f);
   return { error: Math.acos(z) / RAD, right: Math.atan2(x, z) / RAD, up: Math.atan2(y, Math.hypot(x, z)) / RAD };
 }
-
-// The nearest of several directions to an axis, within `most` degrees. Ties (within half a degree)
-// go to the closer one.
-export function nearestTo<T extends { dir: number[]; dist: number }>(axis: number[], list: T[], most: number): T | null {
-  'worklet';
-  let best: T | null = null, bestA = most;
-  for (const p of list) {
-    const n = Math.hypot(p.dir[0], p.dir[1], p.dir[2]) || 1;
-    const a = Math.acos(clamp((p.dir[0] * axis[0] + p.dir[1] * axis[1] + p.dir[2] * axis[2]) / n, -1, 1)) / RAD;
-    if (a > most) continue;
-    if (!best || a < bestA - 0.5 || (a <= bestA + 0.5 && p.dist < best.dist)) { best = p; bestA = a; }
-  }
-  return best;
-}
-export const elevationOf = (d: number[]) => { 'worklet'; return elOf(d[0], d[1], d[2]); };

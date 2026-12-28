@@ -98,7 +98,6 @@ export function createLocation({ home, now }: { home: Point; now: () => number }
     retry() { set({ ...newWhere('auto', now(), access.status === 'granted') }); },
     setPrecise(on: boolean) { precise = on; void listen(); },
     setTouching(on: boolean) { touching = on; },
-    async refresh() { const a = await check(); if (a.status !== access.status || a.reduced !== access.reduced) auto(a); return a; },
     close() { closed = true; if (timer) clearInterval(timer); sub?.remove(); watch?.remove(); subs.clear(); },
   };
 }

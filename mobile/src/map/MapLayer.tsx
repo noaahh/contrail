@@ -14,8 +14,8 @@ import { StreetMap } from './streets';
 const GIVE_UP_MS = 15000;
 const known = new Map<string, Basemap>();
 
-export function MapLayer({ ref, style, dark, phase, frame, start, overlay, quiet = false, onView, onTap, children }: {
-  ref?: Ref<MapHandle>; style: { style?: string | null; darkStyle?: string | null } | null; dark: boolean; phase: keyof typeof MAP_GROUND; children?: ReactNode; quiet?: boolean;
+export function MapLayer({ ref, style, dark, phase, frame, start, overlay, onView, onTap, children }: {
+  ref?: Ref<MapHandle>; style: { style?: string | null; darkStyle?: string | null } | null; dark: boolean; phase: keyof typeof MAP_GROUND; children?: ReactNode;
 } & Pick<CanvasProps, 'frame' | 'start' | 'overlay' | 'onView' | 'onTap'>) {
   const want = (dark && style?.darkStyle) || style?.style || null, url = StreetMap && want;
   const { motion } = useReduced(), [streets, setStreets] = useState<Streets>('loading'), [turn, setTurn] = useState(0), [basemap, setBasemap] = useState<Basemap | null>(url ? known.get(url) ?? null : null);
@@ -37,7 +37,7 @@ export function MapLayer({ ref, style, dark, phase, frame, start, overlay, quiet
   // More or less of the map is covered now: its middle stays the middle.
   useEffect(() => { if (ready) real.current?.fly(aim.current ?? view.current); }, [frame.bottom, frame.top]);
   const heard = (v: MapView, byHand: boolean) => { view.current = v; if (byHand) aim.current = null; onView(v, byHand); };
-  const shared = { basemap: basemap ?? UNKNOWN, ground: MAP_GROUND[phase], frame, overlay, still: motion, quiet, onTap };
+  const shared = { basemap: basemap ?? UNKNOWN, ground: MAP_GROUND[phase], frame, overlay, still: motion, onTap };
   return (
     <>
       {StreetMap && url && basemap && streets !== 'failed' && (

@@ -9,7 +9,7 @@ import { inward, outward, ZOOM_MAX, ZOOM_MIN } from './mercator';
 // Only loaded when MapLibre is in this app (streets.ts).
 const ICONS = { 'plane-amber': require('../../assets/plane-amber.png'), 'plane-light': require('../../assets/plane-light.png'), 'plane-dark': require('../../assets/plane-dark.png') };
 
-export function StreetMap({ ref, url, basemap, ground, start, frame, overlay, still, quiet, onView, onTap, onStreets }: CanvasProps) {
+export function StreetMap({ ref, url, basemap, ground, start, frame, overlay, still, onView, onTap, onStreets }: CanvasProps) {
   const camera = useRef<CameraRef>(null), f = useRef(frame), had = useRef<ReturnType<typeof featuresOf> | null>(null), data = useMemo(() => (had.current = unchanged(had.current, featuresOf(overlay))), [overlay]), layers = useMemo(() => layersFor(basemap.fonts), [basemap]);
   f.current = frame;
   const first = useRef(outward(start, frame)).current;
@@ -24,7 +24,7 @@ export function StreetMap({ ref, url, basemap, ground, start, frame, overlay, st
     onView(inward({ lat: center[1], lon: center[0], zoom }, f.current), userInteraction);
   };
   return (
-    <Streets style={[StyleSheet.absoluteFill, { backgroundColor: ground }]} mapStyle={url!} dragPan={!quiet} touchZoom={!quiet} doubleTapZoom={!quiet} doubleTapHoldZoom={!quiet} touchRotate={false} touchPitch={false}
+    <Streets style={[StyleSheet.absoluteFill, { backgroundColor: ground }]} mapStyle={url!} touchRotate={false} touchPitch={false}
       attribution={false} logo={false} compass={false} scaleBar={false} accessibilityElementsHidden
       onRegionIsChanging={moved} onRegionDidChange={moved} onPress={(e) => onTap(e.nativeEvent.point[0], e.nativeEvent.point[1])}
       onDidFinishLoadingStyle={() => onStreets('ready')} onDidFailLoadingMap={() => onStreets('failed')}>

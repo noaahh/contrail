@@ -60,10 +60,8 @@ test('an airport in words', () => {
 });
 test('MapLibre accepts the layers and the features', () => {
   const live = liveOverlay(state([plane('a', 46.6, 7.4), plane('b', 46.4, 7.7)], { chosen: 'a', airports: [AIRPORT], me: { lat: 46.52, lon: 7.55, kind: 'here' }, device: { lat: 46.55, lon: 7.55, accuracy: 30 } }), V, F);
-  for (const o of [live]) {
-    const f = featuresOf(o), style = { version: 8, glyphs: 'https://x.example/{fontstack}/{range}.pbf', sources: Object.fromEntries(SOURCES.map((s) => [s, { type: 'geojson', data: f[s] }])), layers: layersFor(['Noto Sans Regular']) };
-    expect(validateStyleMin(style as any)).toEqual([]);
-  }
+  const f = featuresOf(live), style = { version: 8, glyphs: 'https://x.example/{fontstack}/{range}.pbf', sources: Object.fromEntries(SOURCES.map((s) => [s, { type: 'geojson', data: f[s] }])), layers: layersFor(['Noto Sans Regular']) };
+  expect(validateStyleMin(style as any)).toEqual([]);
   expect(live.words.map((w) => w.text)).toEqual(expect.arrayContaining(['20 km', 'LSXX', 'Home', 'Swiss a']));
 });
 test('credits as text and safe links', async () => {

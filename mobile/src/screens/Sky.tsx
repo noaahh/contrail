@@ -35,7 +35,7 @@ import { choose } from './Place';
 import { Timeline } from './Timeline';
 
 // then: what to do once back here, from a sheet.
-export type Routes = { Sky: { then?: 'map' | 'pick' } | undefined; Place: undefined; Point: undefined; Logbook: { open?: string } | undefined; Settings: undefined };
+export type Routes = { Sky: { then?: 'pick' } | undefined; Place: undefined; Point: undefined; Logbook: { open?: string } | undefined; Settings: undefined };
 
 const NAME = 'identify'; // instead of a plane's id: no plane yet
 // In front, and not under the control centre or a call.
@@ -67,7 +67,7 @@ export function SkyScreen() {
   useEffect(() => { sky.chosen.value = chosen; }, [chosen]);
   const mapped = map && !finding && !naming && s.place != null; // the map is what you see
   useEffect(() => { sky.covered.value = !!large || mapped || picking; }, [large, mapped, picking]);
-  useEffect(() => { if (!params?.then) return; params.then === 'map' ? setMap(true) : setPicking(true); nav.setParams({ then: undefined }); }, [params?.then]);
+  useEffect(() => { if (!params?.then) return; setPicking(true); nav.setParams({ then: undefined }); }, [params?.then]);
 
   const manual = absent || elsewhere(where, config.location), hidden = !asked || !front || !focused || s.place == null || !!large || map || picking || !!finding || naming;
   const wish = { follow: s.follow, access: access.status, manual, hidden, paused, aside, gaveUp: compass === 'none' }, { run, control } = motionOf(wish);

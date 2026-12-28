@@ -10,7 +10,7 @@ export type MapHandle = { fly(to: MapView): void };
 export type CanvasProps = {
   ref?: Ref<MapHandle>;
   url: string | null; basemap: Basemap; ground: string; // the style, what it says, the colour below it
-  start: MapView; frame: Frame; overlay: Overlay; still: boolean; quiet: boolean; // quiet: no gestures
+  start: MapView; frame: Frame; overlay: Overlay; still: boolean;
   onView: (v: MapView, byHand: boolean) => void;
   onTap: (x: number, y: number) => void;
   onStreets: (s: Streets) => void;

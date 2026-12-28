@@ -14,7 +14,7 @@ import { pan, toScreen, zoomAbout, type MapView } from './mercator';
 const FLY_MS = 350, TONES = { amber: [1, 0.769, 0.42], light: [0.953, 0.961, 0.976], dark: [0.106, 0.133, 0.188] } as const;
 const rgba = (c: readonly number[], a = 1) => { 'worklet'; return Float32Array.of(c[0], c[1], c[2], c.length > 3 ? c[3] * a : a); };
 
-export function PlainMap({ ref, ground, start, frame, overlay, still, quiet, onView, onTap }: CanvasProps) {
+export function PlainMap({ ref, ground, start, frame, overlay, still, onView, onTap }: CanvasProps) {
   const view = useSharedValue<MapView>(start), shown = useSharedValue(overlay), f = useSharedValue(frame), hand = useSharedValue(false);
   const speed = useSharedValue<{ vx: number; vy: number; t0: number } | null>(null), fly = useSharedValue<{ from: MapView; to: MapView; t0: number } | null>(null);
   useEffect(() => { shown.value = overlay; }, [overlay]);
@@ -41,16 +41,16 @@ export function PlainMap({ ref, ground, start, frame, overlay, still, quiet, onV
   });
   const take = () => { 'worklet'; hand.value = true; speed.value = null; fly.value = null; };
   const move = usePanGesture({
-    minDistance: 6, enabled: !quiet,
+    minDistance: 6,
     onBegin: () => { 'worklet'; speed.value = null; },
     onActivate: take,
     onUpdate: (e) => { 'worklet'; view.value = pan(view.value, f.value, e.changeX, e.changeY); },
     onDeactivate: (e) => { 'worklet'; if (!still && Math.hypot(e.velocityX, e.velocityY) > 40) speed.value = { vx: e.velocityX, vy: e.velocityY, t0: -1 }; },
   });
-  const pinch = usePinchGesture({ enabled: !quiet, onActivate: take, onUpdate: (e) => { 'worklet'; view.value = zoomAbout(view.value, f.value, e.scaleChange, e.focalX, e.focalY); } });
+  const pinch = usePinchGesture({ onActivate: take, onUpdate: (e) => { 'worklet'; view.value = zoomAbout(view.value, f.value, e.scaleChange, e.focalX, e.focalY); } });
   const step = (by: number, x: number, y: number) => { 'worklet'; take(); fly.value = { from: view.value, to: zoomAbout(view.value, f.value, by, x, y), t0: -1 }; };
-  const twice = useTapGesture({ enabled: !quiet, numberOfTaps: 2, maxDelay: 250, onActivate: (e) => { 'worklet'; step(2, e.x, e.y); } });
-  const out = useTapGesture({ enabled: !quiet, minPointers: 2, onActivate: (e) => { 'worklet'; step(0.5, e.x, e.y); } });
+  const twice = useTapGesture({ numberOfTaps: 2, maxDelay: 250, onActivate: (e) => { 'worklet'; step(2, e.x, e.y); } });
+  const out = useTapGesture({ minPointers: 2, onActivate: (e) => { 'worklet'; step(0.5, e.x, e.y); } });
   const tap = useTapGesture({ maxDistance: 6, onActivate: (e) => { 'worklet'; scheduleOnRN(sayTap, e.x, e.y); } });
   const gesture = useSimultaneousGestures(move, pinch, useExclusiveGestures(out, twice, tap));
 

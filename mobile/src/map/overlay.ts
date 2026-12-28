@@ -8,7 +8,7 @@ import { metresPerPt, ringLabel, rings, toScreen, type Frame, type MapView } fro
 // ground where MapLibre is not part of the app or the streets are switched off (PlainMap.tsx).
 type LonLat = [number, number];
 export type Rgba = [number, number, number, number]; // 0 to 1
-export type Line = { pts: LonLat[]; color: Rgba; width: number; dash?: boolean };
+type Line = { pts: LonLat[]; color: Rgba; width: number };
 export type Area = { pts: LonLat[]; color: Rgba };
 export type Dot = { lat: number; lon: number; r: number; fill: Rgba; rim: Rgba; rimWidth: number };
 export type Mark = { id: string; lat: number; lon: number; track: number; tone: 'amber' | 'light' | 'dark'; size: number; alpha: number };

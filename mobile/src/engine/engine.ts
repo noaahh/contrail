@@ -3,7 +3,7 @@ import { motion } from '@core/outside.js';
 import { distance } from '@core/geo.js';
 import { standing } from '@core/place.js';
 import { closestApproach } from '@core/predict.js';
-import { azOf, elOf } from '@core/projection.js';
+import { elOf } from '@core/projection.js';
 import { recommend } from '@core/recommend.js';
 import { sunPosition } from '@core/sun.js';
 import { advance, createTracker, reckon, TURN_DEG_S } from '@core/tracker.js';
@@ -330,4 +330,3 @@ function apparent(v: number[], hd: number): number[] {
   const e = ((elOf(v[0], v[1], v[2]) + refractionLift(hd)) * Math.PI) / 180;
   return [v[0], v[1], hd * Math.tan(e)];
 }
-export const bearingOf = (d: number[]) => azOf(d[0], d[1]);

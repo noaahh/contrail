@@ -11,7 +11,7 @@ const WHY = {
   unreachable: 'Can’t reach Contrail. Check your tailnet and the address.',
   unsupported: 'This server doesn’t support the iPhone app.',
 };
-export function Connect({ start = '', action = 'Connect', onDone, onCancel, note }: { start?: string; action?: string; onDone: (origin: string, config: Config) => void; onCancel?: () => void; note?: string }) {
+export function Connect({ start = '', action = 'Connect', onDone, onCancel }: { start?: string; action?: string; onDone: (origin: string, config: Config) => void; onCancel?: () => void }) {
   const c = useTheme(), inset = useSafeAreaInsets();
   const [text, setText] = useState(start), [busy, setBusy] = useState(false), [why, setWhy] = useState<keyof typeof WHY | null>(null);
   async function go() {
@@ -33,7 +33,7 @@ export function Connect({ start = '', action = 'Connect', onDone, onCancel, note
           <TextInput value={text} onChangeText={(v) => { setText(v); setWhy(null); }} onSubmitEditing={go} editable={!busy} accessibilityLabel="Server address"
             placeholder="https://contrail.example.ts.net" placeholderTextColor={c.soft} keyboardType="url" textContentType="URL" autoCapitalize="none" autoCorrect={false} spellCheck={false} returnKeyType="go" clearButtonMode="while-editing"
             style={[TYPE.body, styles.field, { color: c.ink, borderColor: c.line, backgroundColor: c.fill }]} />
-          <T t="support" soft={!why} accessibilityLiveRegion="polite" style={{ marginTop: 8 }}>{why ? WHY[why] : note ?? 'Connect to your tailnet first. Your server supplies the planes.'}</T>
+          <T t="support" soft={!why} accessibilityLiveRegion="polite" style={{ marginTop: 8 }}>{why ? WHY[why] : 'Connect to your tailnet first. Your server supplies the planes.'}</T>
           <Btn primary title={busy ? 'Connecting…' : why && why !== 'address' ? 'Try again' : action} busy={busy} disabled={!text.trim()} onPress={go} style={{ marginTop: 24 }} />
           {onCancel && <Btn title="Cancel" onPress={onCancel} style={{ marginTop: 10 }} />}
         </ScrollView>

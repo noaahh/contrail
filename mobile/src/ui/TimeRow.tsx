@@ -29,12 +29,12 @@ function Row({ time, name, line, why, mark, card, go }: Words & { card?: boolean
   );
 }
 const saidOf = (r: Words) => r.said ?? [r.name, r.time, r.line, r.why].filter(Boolean).join(', ');
-export function TimeRow({ last, ...r }: Words & { last?: boolean }) {
+export function TimeRow(r: Words) {
   const { side } = useMeasures();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={saidOf(r)} onPress={r.onPress} style={({ pressed }) => ({ paddingHorizontal: side, opacity: pressed ? 0.6 : 1 })}>
       <View style={{ minHeight: 65, paddingVertical: 9, justifyContent: 'center' }}><Row {...r} go /></View>
-      {!last && <Line />}
+      <Line />
     </Pressable>
   );
 }

@@ -2,7 +2,7 @@ import type { Phase } from '../engine/heavens';
 
 // The measures and colours of the sky illustration in Flight data (screens/SkyPlot.tsx), for 353 pt
 // of width. The colours are the hour's, dark enough for white text wherever some stands on them.
-export const HORIZON = 188, FOOT = 224 - HORIZON, EYE_X = 34, RAY = 104, ARC = 63, RING = 17;
+export const HORIZON = 188, EYE_X = 34, RAY = 104, ARC = 63, RING = 17;
 export const SKIES: Record<Phase, [string, string, string]> = { // top, at MID, bottom
   day: ['#153559', '#2c6391', '#4d80a2'], golden: ['#241f36', '#6a4550', '#b0745a'], dusk: ['#111d36', '#3e4e74', '#96696a'], night: ['#0b1222', '#1b2743', '#3c4668'],
 };

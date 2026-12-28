@@ -32,7 +32,6 @@ export function createOverhead({ config, aircraft, fetch }) {
     },
     // 'loading' | 'ready' | 'flat' (no elevation data) | 'none' (switched off), as in the browser.
     horizon: () => horizon?.state() ?? (config.elevation ? 'loading' : 'none'),
-    ready: () => { if (!tracker) open(); return horizon.get(); },
     // Seen on at least two fixes, so it is known whether it is turning, and heard just now.
     settled(hex, now) {
       const p = tracker?.planes.get(hex);

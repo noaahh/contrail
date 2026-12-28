@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { dirOf, project, unproject } from '@core/projection.js';
 import { bearingWords } from '../passes/status';
-import { between, cameraOf, coast, drag, frameOn, nearestTo, offAxis, phoneAxes, phoneCamera, pinch, PITCH_MAX, quatOf, slerp, type Vec3, type View } from './camera';
+import { between, cameraOf, coast, drag, frameOn, offAxis, phoneAxes, phoneCamera, pinch, PITCH_MAX, quatOf, slerp, type Vec3, type View } from './camera';
 
 const frame = { width: 393, height: 852, top: 59, bottom: 190 };
 const at = (v: View, d: number[]) => project(cameraOf(v, frame), d[0], d[1], d[2], {}) as { x: number; y: number };
@@ -96,13 +96,6 @@ test('which way a direction is off the axis', () => {
   near(o.error, 30); near(o.right, 30); near(o.up, 0);
   near(offAxis(cam, dirOf(0, 20) as number[]).up, 20);
   near(offAxis(cam, dirOf(180, 0) as number[]).error, 180);
-});
-
-test('what an axis points at: the nearest, a tie to the closer aircraft', () => {
-  const list = [{ id: 'a', dir: dirOf(10, 20) as number[], dist: 9000 }, { id: 'b', dir: dirOf(10.2, 20) as number[], dist: 4000 }, { id: 'c', dir: dirOf(14, 20) as number[], dist: 100 }];
-  expect(nearestTo(dirOf(10, 20) as number[], list, 10)?.id).toBe('b');
-  expect(nearestTo(dirOf(14, 20) as number[], list, 10)?.id).toBe('c');
-  expect(nearestTo(dirOf(100, 20) as number[], list, 10)).toBeNull();
 });
 
 test('a chosen plane, the picture and the words for it point the same way', () => {

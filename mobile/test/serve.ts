@@ -34,7 +34,7 @@ const BUSY = [more('a00012', 'SWR81K', 'HB-JCB', 'BCS3', 'AIRBUS A-220-300', 'Sw
 // Where the invented routes lead: these airports are real.
 const PORTS: Record<string, [number, number]> = { MAD: [40.47, -3.56], ZRH: [47.46, 8.55], LIS: [38.77, -9.13], AMS: [52.31, 4.76], FCO: [41.8, 12.25], GVA: [46.24, 6.11], VIE: [48.11, 16.57], FRA: [50.03, 8.57], BCN: [41.3, 2.08], BER: [52.36, 13.5], TAL: [HOME.lat + 0.14, HOME.lon + 0.12] };
 const CROSSING: Flight = { hex: 'a00007', cs: 'EJU47KM', reg: 'OE-IJA', t: 'A320', desc: 'AIRBUS A-320', alt: 22000, gs: 390, track: 120, at: -134, off: 19000, airline: 'easyJet', from: ['GVA', 'Geneva'], to: ['BER', 'Berlin'] };
-const scene = { air: true, streets: true, evening: false, busy: false, freeze: 0, crowd: false, doubt: false, stale: 0, late: 0, start: 0, hour: 20.633, offline: false, quiet: false, hills: true, away: false };
+const scene = { air: true, streets: true, evening: false, busy: false, freeze: 0, crowd: false, doubt: false, stale: 0, late: 0, start: 0, hour: 20.633, offline: false, quiet: false, hills: true };
 let began = Date.now();
 // 20 June: a long evening, so every light has its hour.
 const reset = () => { began = Date.now(); scene.start = Date.UTC(2026, 5, 20) + (scene.hour - 2) * 3600000; };
