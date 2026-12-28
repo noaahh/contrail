@@ -1,0 +1,152 @@
+# Station: the web app as a desk for the data
+
+Concept, nothing of it is built. The phone app is for standing outside. The web app becomes a tab that stays open: the live sky as today, plus a place to see how the data comes about. The receiver does not exist yet, so everything has to work without it, and the real one has to fit in later by changing a line of `config.json`.
+
+## The idea in one paragraph
+
+We do not mock inside Contrail. We build a fake receiver: a small program of its own that offers the same outputs as the real thing. The real thing is a Raspberry Pi with a radio stick running `readsb`, which serves `aircraft.json` and `stats.json` over HTTP and the raw messages over TCP in the Beast format. Contrail connects to either in the same way. On the day the hardware arrives, the address changes and no code does.
+
+## The backbone
+
+Four levels. A source joins at the highest detail it has, and everything above its level is the same code for all sources.
+
+```text
+level          what it is                              adsb.lol   fake receiver   own receiver
+1  frame       raw bytes, time, signal level              -            x              x
+2  message     one frame decoded into fields              -            x              x
+3  aircraft    the state of a plane, once a second        x            x              x
+4  Contrail    merged sky, passes, alerts, logbook        x            x              x
+```
+
+adsb.lol starts at level 3, because an API only hands out finished states. So it can never fill the raw views. That is not a gap to hide, it is part of the explanation.
+
+Level 3 always comes from `readsb`, or from the fake in its place. We do not build a second tracker out of raw frames: `readsb` has solved error correction and position decoding. Our own decoder works on levels 1 and 2 only and exists to explain a message.
+
+### What a source can do
+
+Each source says what it offers, and the web app asks for that and never for a kind of source:
+
+```js
+{ id: 'garden', kind: 'readsb', own: true, simulated: false,
+  can: { frames: true, reception: true, noPosition: true, stats: true } }
+```
+
+A view whose ability no source has says what it needs. It does not show an empty chart.
+
+### One aircraft record, one more block
+
+Today's record (`server/aircraft.js`) stays as it is. A source with `reception` adds:
+
+```js
+rx: { level: -18.4,       // dBFS, readsb's rssi
+      messages: 1204,     // heard from this plane so far
+      heardAt, posAt,     // last message, last position
+      via: 'adsb_icao' }  // sent by the plane itself, or worked out by others (mlat, tisb)
+```
+
+Public APIs derived from `readsb` may carry such fields too, but they describe somebody else's antenna. Only a source that is `own` gets an `rx` block.
+
+## What has to change in the server
+
+- `normalize()` drops every aircraft without a position, and all signal fields. Both have to be kept, with planes without a position in a list of their own, so the sky, passes and alerts see exactly what they see now.
+- `merge()` keeps the freshest report per plane and forgets the others. Comparing sources needs the lists from before the merge. The feed already holds them per source and only has to hand them out.
+- `sources` in the config gets an optional `frames` address (`tcp://raspberrypi.local:30005`) for `kind: "readsb"`.
+- Coverage is one all-time maximum for each of 12 directions. It becomes a grid by direction, height above the horizon and distance, counted per day.
+
+```json
+"sources": [
+  { "id": "garden", "kind": "readsb", "url": "http://raspberrypi.local:8080", "frames": "tcp://raspberrypi.local:30005" },
+  { "id": "adsb.lol", "kind": "adsb-api" }
+]
+```
+
+### API
+
+| Request | What it gives |
+|---|---|
+| `GET /api/sources` | Each source, what it can do, its state and message rate |
+| `GET /api/reception` | Coverage grid, level against distance, for a span of days |
+| `GET /api/reception/:hex` | One plane as each source has it, side by side |
+| `GET /api/frames?hex=` | Live stream of the frames of one plane. Without `hex` a sample, never all of them |
+| `GET /api/archive` | Passes, filtered and grouped, as JSON or CSV |
+
+## The fake receiver
+
+`sim/` in this repository, started with `bun sim/receiver.js`. It has three exchangeable parts.
+
+1. The planes come from one of three places. Made-up traffic exists already (`bench/traffic.js`) and is the default for tests, since the same seed gives the same sky. A recording exists too (`bench/record.js`). The third is the live sky, read from Contrail's own `/api/aircraft`, so adsb.lol gets no extra requests. The sim then has to use the adsb.lol planes only, or it would feed on itself.
+2. A reception model decides what the antenna would hear: level falling with distance, nothing from behind the skyline Contrail has already worked out, some messages lost at random, and some aircraft that send no position.
+3. The outputs are `aircraft.json` and `stats.json` over HTTP, and Beast frames over TCP.
+
+### How we know the fake is right
+
+An encoder and a decoder written together can share the same mistake and still agree. So the frames are checked against others:
+
+- the worked examples in the published decoding guide at mode-s.org
+- the real `readsb`, which runs without a radio and accepts Beast frames over the network. Our fake frames go in, and its `aircraft.json` has to show the planes we made up
+
+The second check is the important one. It runs the real software chain before there is any hardware, with only the radio missing.
+
+### What it cannot tell us
+
+- How the real antenna performs. The model hides planes behind the skyline, so comparing heard against expected will agree by design. With the fake this tests the page and proves nothing about reception.
+- Real noise, reflections, overlapping messages and wrongly corrected bits.
+- How many messages arrive at our location.
+
+### Keeping it apart
+
+Simulated data is marked `simulated` from the source up to the page, which shows it all the time. It never reaches the real pass history, coverage, logbook or alerts: a server with a simulated source uses a data directory of its own, and refuses to start on one that holds real data.
+
+## What the web app gets
+
+A new area next to the sky, loaded only when opened. Working name: Station.
+
+| View | adsb.lol only | Fake receiver | Own receiver |
+|---|---|---|---|
+| Archive: passes by hour, type, route, height, runway | real | no | real, more complete |
+| Compare: who hears which plane, and how old it is | no | works | real |
+| Reception: range, level, skyline against what is heard | no | works | real |
+| Signal: one plane from raw bytes to a point in the sky | no | works | real |
+| Health: message rate, gaps, load, last contact | in part | works | real |
+
+Signal is the centre of it. You pick a plane and see its frames arrive. Tapping one splits the bytes into their fields. Two position frames, one even and one odd, become a place on the map, that place becomes a direction from home, and the direction is the point in the sky you know from the other view. Each step shows the real numbers of this plane.
+
+Reception is where Contrail has something of its own: it knows the hills around home, so it can show where the antenna should hear and does not.
+
+`tar1090`, which usually comes with `readsb`, already has a good live map and range plots. We link to it and do not copy it.
+
+As everywhere, rules live in `core/` (decoding, geometry, what a value means in words) and drawing in `src/`. The phone app gets nothing new except, later, one line on a plane: heard by your own antenna.
+
+## What we keep
+
+Signal data goes into a second database, `station.sqlite`. It is large and replaceable, while the main one is small and precious, so backups stay quick.
+
+| Data | Kept | Rough size |
+|---|---|---|
+| Passes, sightings, logbook | for good, as today | small |
+| Coverage grid per day | for good | small |
+| Summary per plane and minute | 90 days | about 10 MB a day |
+| Raw frames | 1 to 3 days, on the Pi | about 2 GB a day before compression |
+
+The sizes are guesses, assuming 80 planes in range on average and 1,000 messages a second. Raw frames stay on the Pi because `readsb` can write them to compressed files itself (`--dump-beast`).
+
+## Order
+
+1. Archive. It needs neither hardware nor the fake, and works on passes that are already recorded.
+2. Backbone: what a source can do, the `rx` block, lists before the merge, `/api/sources`. Nothing visible changes, and the existing tests have to keep passing.
+3. Fake receiver over HTTP, then Reception, Compare and Health.
+4. Frames: encoder, decoder, Beast over TCP, the check against the real `readsb`, then Signal.
+5. Hardware. Change the address, start on a fresh `station.sqlite`, and compare the first days with adsb.lol.
+
+Each step is useful if the next one never comes.
+
+## Privacy
+
+A range plot is centred on home and gives it away, and so do frames and recordings. Recordings stay out of the repository, as they do now, and screenshots for the README come from made-up traffic only.
+
+## Sources
+
+- readsb, fields of `aircraft.json` and `stats.json`: https://github.com/wiedehopf/readsb/blob/dev/README-json.md
+- readsb, options for networking (`--net`), Beast in and out, and `--dump-beast`: https://dyn.manpages.debian.org/unstable/readsb/readsb.1.en.html
+- Beast format: https://wiki.jetvision.de/wiki/Mode-S_Beast:Data_Output_Formats
+- Decoding guide: https://mode-s.org/decode
