@@ -1,7 +1,7 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 import { gunzipSync } from 'node:zlib';
-import { FIELDS, normalize } from './aircraft.js';
+import { FIELDS, normalize, reception } from './aircraft.js';
 import { createFeed, merge } from './feed.js';
 import { createApp } from './app.js';
 import { validateConfig } from './config.js';
@@ -37,6 +37,21 @@ test('normalize keeps only the fields the app reads, plus pos_at and src', () =>
   assert.equal(a.alt_baro, 'ground');
   assert.equal(a.gs, 0); // zero is a value, not a missing field
   assert.equal('seen_pos' in a, false);
+});
+
+test('reception: every aircraft heard, also without a position, and null for what is not said', () => {
+  const list = reception({ now: now / 1000, aircraft: [
+    ac('AB12CD', { flight: 'SWR1  ', rssi: -18.4, messages: 1204, seen: 0.5, type: 'adsb_icao' }),
+    { hex: 'mute', rssi: -30, messages: 9, seen: 3, type: 'mode_s' },
+    ac('lost', { seen_pos: 90, seen: 1 }), // still heard, its position too old
+    { hex: 'gone', seen: 75 }, { flight: 'nohex' },
+  ] });
+  assert.deepEqual(list, [
+    { hex: 'ab12cd', callsign: 'SWR1', level: -18.4, heardAt: now - 500, posAt: now - 2000 },
+    { hex: 'mute', callsign: null, level: -30, heardAt: now - 3000, posAt: null },
+    { hex: 'lost', callsign: null, level: null, heardAt: now - 1000, posAt: null },
+  ]);
+  assert.throws(() => reception({ aircraft: [] }));
 });
 
 test('merge with N sources: fresher position wins, the earlier source on a tie, stale and far ones go', () => {
@@ -87,6 +102,28 @@ test('feed snapshot: merged list, a status entry per source, receiver stats only
   assert.deepEqual(snap.airports, []);
 });
 
+test('the sources before the merge: what each can do, and every plane as each has it', async () => {
+  const t = Date.now(), rx = (hex, more) => ({ hex, callsign: null, level: -20, heardAt: t, posAt: t, ...more });
+  const feed = createFeed({ area, sources: [
+    { ...fake('garden', true, async () => ({ aircraft: [at('a', t - 1000, 'garden')], stats: { msgRate: 9 },
+      reception: [rx('a'), rx('mute', { posAt: null }), rx('old', { heardAt: t - 70000 })] })), can: { reception: true, stats: true }, whenIdle: 'poll' },
+    { ...fake('adsb.lol', false, async () => ({ aircraft: [at('a', t - 6000, 'adsb.lol'), at('b', t, 'adsb.lol')] })), whenIdle: 'pause' },
+  ] });
+  await feed.refresh();
+  const [garden, pub] = feed.sources(t);
+  assert.deepEqual(garden.can, { frames: false, reception: true, stats: true });
+  assert.deepEqual([garden.heard, garden.unplaced, garden.count, garden.msgRate], [2, 1, 1, 9]);
+  assert.deepEqual([pub.heard, pub.unplaced, pub.count, pub.whenIdle], [null, null, 2, 'pause']);
+  const planes = Object.fromEntries(feed.bySource(t).map((p) => [p.hex, p]));
+  assert.deepEqual(Object.keys(planes).sort(), ['a', 'b', 'mute']);
+  const { a, b, mute } = planes;
+  assert.deepEqual([a.from, a.at.src, a.by.garden.posAt - t, a.by.garden.level, a.by['adsb.lol'].posAt - t, a.by['adsb.lol'].level], ['garden', 'garden', -1000, -20, -6000, null]);
+  assert.deepEqual([b.from, Object.keys(b.by)], ['adsb.lol', ['adsb.lol']]);
+  assert.deepEqual([mute.from, mute.at, mute.by.garden.posAt, mute.by.garden.heardAt], [null, null, null, t]);
+  // The apps' snapshot says nothing of it.
+  assert.ok(!JSON.stringify(feed.snapshot(t)).includes('level') && !feed.snapshot(t).ac.some((a) => a.hex === 'mute'));
+});
+
 test('feed loop: starts, polls repeatedly and stops', async () => {
   let n = 0;
   const feed = createFeed({ area, sources: [{ ...fake('x', false, async () => (n++, { aircraft: [] })), intervalMs: 5 }] });
@@ -112,6 +149,9 @@ test('API: config and aircraft as JSON, gzip on request, 404 and 405, CORS for l
 
   const air = await (await get('/api/aircraft')).json();
   assert.deepEqual(air.sources.map((s) => s.id), ['adsb.lol']);
+  const src = await (await get('/api/sources')).json();
+  assert.deepEqual(src.sources.map((s) => [s.id, s.can.reception, s.heard]), [['adsb.lol', false, null]]);
+  assert.deepEqual((await (await get('/api/planes')).json()).planes, []);
   assert.equal((await get('/api/nope')).status, 404);
   assert.equal((await get('/api/aircraft', {}, 'POST')).status, 405);
 

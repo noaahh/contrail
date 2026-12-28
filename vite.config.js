@@ -63,9 +63,9 @@ export default defineConfig({
     name: 'service-worker', // fills in the app shell list, see src/sw.js
     apply: 'build',
     writeBundle({ dir }, bundle) {
-      // Scripts and styles up front; fonts (one file per subset) and the map (MapLibre is the
-      // biggest part of the app and only needed once the map is opened) are cached when first used.
-      const code = Object.keys(bundle).filter((f) => /\.(js|css)$/.test(f) && !/^assets\/(maplibre-gl|map-view)-/.test(f));
+      // Scripts and styles up front; fonts (one file per subset) and MapLibre (the biggest
+      // part of the app, only for the map's streets, which need the network anyway) are cached when first used.
+      const code = Object.keys(bundle).filter((f) => /\.(js|css)$/.test(f) && !/^assets\/maplibre-gl-/.test(f));
       const shell = ['/', ...code.map((f) => `/${f}`), ...PUBLIC_SHELL];
       const hash = createHash('sha256');
       for (const f of Object.values(bundle)) hash.update(f.fileName).update(f.code ?? f.source);

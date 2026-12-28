@@ -11,7 +11,7 @@
 //   'locating'  asking where this device is, the browser may ask back
 //   'nowhere'   it could not say
 //   'picking'   choosing the place on the map
-//   'home'      Outside, on this pass
+//   'home'      Outside, on this pass; on a desk only the plane, chosen on the map
 //   'preview'   the sky at home (or at a picked point) from elsewhere, no way outside
 //   'looking'   waiting for the planes where the device is
 //   'here'      this plane will be in the sky here too
@@ -23,14 +23,15 @@ import { roundPoint } from '../core/place.js';
 import { lastFix, locate, mayLocate } from './place.js';
 import { CACHE, RECORD } from './push.js';
 import { actions, store } from './store.js';
+import { skyFirst } from './sky-first.js';
 
 const SNAPSHOT = '/push-alert'; // src/sw.js keeps the last tapped one there
 
 // Whether a plane now (a pass row or the selected snapshot) is on the very pass of the alert: the
 // same aircraft on the same flight about when it was expected. The aircraft alone would do for its next flight too.
-// deps: for tests. kept(id): what this device knows by itself, { pass: as it came with the push, or
+// deps: for tests. outside(): whether this device is one to take outside. kept(id): what this device knows by itself, { pass: as it came with the push, or
 // null, minElev: deg from which its alerts count a plane as in sight, or null }.
-export function createHomeAlert({ store, actions, readAlert, kept: known, mayLocate, locate, lastFix, now = Date.now, locateMs = LOCATE_MS, lookMs = LOOK_MS }) {
+export function createHomeAlert({ store, actions, readAlert, kept: known, mayLocate, locate, lastFix, outside = () => true, now = Date.now, locateMs = LOCATE_MS, lookMs = LOOK_MS }) {
   let turn = 0, timer = null, chosen = false, settling = false, place = null, minElev = null;
   const alert = () => store.get().alert;
   const set = (more, rest = {}) => store.set({ ...rest, alert: { ...alert(), ...more } });
@@ -49,7 +50,7 @@ export function createHomeAlert({ store, actions, readAlert, kept: known, mayLoc
     if (alert()) store.set({ alert: null, standIn: null, panel });
   }
   const atHome = () => placeFrom(lastFix(), store.get().station, now())?.kind === 'home';
-  const home = () => set({ state: 'home', label: null }, { ...stand(null), panel: 'outside', menuSection: null });
+  const home = () => set({ state: 'home', label: null }, { ...stand(null), panel: outside() ? 'outside' : null, menuSection: null });
 
   // Home is known once the config is here; without it the server has not answered either.
   const configured = () => new Promise((resolve, reject) => {
@@ -128,7 +129,7 @@ export function createHomeAlert({ store, actions, readAlert, kept: known, mayLoc
 }
 
 export const homeAlert = createHomeAlert({
-  store, actions, readAlert, mayLocate, locate, lastFix,
+  store, actions, readAlert, mayLocate, locate, lastFix, outside: skyFirst,
   async kept(id) {
     const cache = await caches.open(CACHE), read = async (k) => (await cache.match(k))?.json();
     const pass = await read(SNAPSHOT), device = await read(RECORD);

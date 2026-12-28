@@ -87,6 +87,13 @@ export function planeSentence(s) {
   return first;
 }
 
+// When a chosen plane can be seen well, under that sentence. window: the tracker's, null without one.
+export function sightSentence(window, hidden) {
+  if (!window) return hidden === 'hill' ? 'Your hills hide it.' : hidden ? 'Out of sight from here.' : null;
+  if (window.start >= 30) return `Well in sight ${inTime(window.start)}, for ${countdown(Math.max(30, window.end - window.start))}.`;
+  return window.end < 30 ? 'Well in sight only a moment longer.' : `Well in sight for another ${countdown(window.end)}.`;
+}
+
 // The "Next over you" card. p: a row of store.passes.
 export const lookFor = (p) => p.window ? { ...p, t: p.window.best, bearing: p.window.bearing, elevation: p.window.elevation } : p;
 
@@ -113,3 +120,7 @@ export function dataLine(s) {
     s.track != null && `track ${Math.round(s.track)}°`,
   ].filter(Boolean).join(' · ');
 }
+
+// "0.4 s", "12 s", "3 min"
+export const age = (ms) => { const s = Math.max(0, ms) / 1000; return s < 9.95 ? `${s.toFixed(1)} s` : s < 99.5 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`; };
+export const metres = (m) => (m < 1 ? 'under 1 m' : m < 995 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`);

@@ -14,7 +14,7 @@ import { Panel } from './Panel.jsx';
 import { PassSnapshot } from './PassSnapshot.jsx';
 import { SkyPlot } from './SkyPlot.jsx';
 
-const LIMIT = 500; // the most passes /api/history sends at once
+const LIMIT = 500; // the most passes one page of this shows; the Archive has all of them
 
 // One page of the passes the server recorded over home: today (refreshed every minute while
 // shown) or a day `back` days ago. Older days ask with an upper bound (until, exclusive), so a
@@ -147,7 +147,7 @@ function Archive({ rows, history, back, setBack, st, log, atHome, conditions }) 
                 <PassSnapshot row={open} log={log.log} now={now} live={sky.some((x) => x.hex === open.hex)} conditions={conditions}
                   onShow={() => pick(open.hex)} onClose={close} />
               )}
-              {history.capped && <p className="text-[13px] text-soft">The server sends at most {LIMIT} passes at a time, so earlier ones from this day are not shown.</p>}
+              {history.capped && <p className="text-[13px] text-soft">Only the latest {LIMIT} passes of this day are shown here.</p>}
               <Passed rows={shown} open={open} setOpen={setOpen} now={now} />
             </>}
     </div>

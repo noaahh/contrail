@@ -2,131 +2,71 @@
 
 Your sky, right now.
 
-![The sky at dusk over layered ridgelines, with planes and the moon](docs/screenshots/sky-dusk.png)
-
-Contrail shows the planes over your home as the sky you would see if you stepped outside. Look around, see what is coming, tap a plane to learn what it is and where it is going. Then go out on the balcony and find it.
+Contrail is two apps on one server, for people who like watching planes. On a phone it draws the sky as you would see it outside, so you know where to look. At a desk it opens a live map that knows your hills, with `Archive` and `Station` for your own receiver's data, though it works without one.
 
 It started on a balcony in the evening, wondering what was flying over.
 
-## What it does
+![The live map around home with a plane selected, its path ahead, the lines that show how far out planes clear the hills, and the horizon strip below](docs/screenshots/map.png)
 
-- Draws your real sky: the colour from the sun, the moon in its phase, the stars where they are, and your own horizon worked out from elevation data.
-- Puts every plane at its true bearing and height, with a contrail behind it and its lights on after dusk.
-- Says it in plain words: "Iberia A319 in 3:41, from the south west, about halfway up the sky. Madrid bound."
-- Highlights a pass worth watching and keeps a timeline of what flew over home.
-- Records each sighting in your logbook, with spotting sessions and a diagram of the routes you saw.
-- Has a mode for standing outside with your phone: which way to turn, how far to look up, a countdown.
-- Opens a simple live map when you want the overview.
+## On a phone
 
-| One plane | Night | Map |
+The iPhone app and the web app on a phone are built for standing outside. They draw the sky from where you stand, with your real hills, sun, moon and stars, and put each plane where you will find it. Tap one for its route, let the phone guide you to it, and add it to your logbook with `Spotted it`. The iPhone app also turns the sky with the phone and has widgets.
+
+See [`mobile/README.md`](mobile/README.md) to try or build the iPhone app.
+
+| Sky | Find plane | Logbook |
 |---|---|---|
-| ![A selected plane with its card and its path across the sky](docs/screenshots/plane.png) | ![The night sky with planes drawn as their lights](docs/screenshots/sky-night.png) | ![The live map with planes, their names and the airports](docs/screenshots/map.png) |
+| ![The iPhone app showing the dusk sky over layered hills with planes and the next pass](docs/screenshots/app-sky.png) | ![Find plane in the iPhone app, with the plane inside the aiming ring and a button to log it](docs/screenshots/app-plane.png) | ![The logbook in the iPhone app, with counts, filters by type and a ticket for each plane](docs/screenshots/app-logbook.png) |
 
-## Watching from the balcony
+## At a desk
 
-Tap a plane to see its route, earlier sightings and recorded visits. Choose `Find this plane` to keep following it outside. On a phone, `I'm outside` opens the featured plane. To get directions relative to a landmark, centre it in the sky view and open `Menu` → `Where you stand` → `Landmarks at home`. Check the bearing and give it a name. Landmarks stay on that device.
+A wide window opens on the map with the `Horizon` strip unrolled below it. Under the live planes you choose one of three layers. `In sight` shows how far out planes at each height clear your hills. `Heard` shows what your antenna hears of the planes another source knows. `Flown` shows where planes have been, as lines for a day and as a heatmap further back.
 
-`Sky timeline` has three views.
+`Archive` has every recorded pass over home, to filter, sort and export. `Station` shows where the data comes from, down to the bits of a single radio message. The three pictures below show made-up planes from the simulated receiver.
 
-- `Upcoming` gives the best projected time and direction to look. The app samples a straight track against your terrain, blocked sectors and minimum elevation. Turns, clouds and gaps in coverage can change what you see.
-- `History` shows recorded passes over home. Pick a day, filter by hour and tap a dot or row for the closest recorded position. The archive browses up to 30 days back and shows the latest 500 passes per page. Today's page includes at least the last 12 hours.
-- `Light & sky` estimates when planes at different heights enter Earth's shadow. Enable `upperAir` for an optional contrail outlook.
+![The map with the Flown layer, a heatmap of how many flights went over each place](docs/screenshots/flown.png)
 
-`Spotted it` adds a sighting. Tap again to undo that sighting. Marks of the same aircraft within an hour count as one encounter unless the flight changes. The shared logbook groups sightings into sessions with a 45-minute gap. Its route diagram uses cached airport coordinates from automatic airport discovery. Unknown airports keep their codes.
+![The map with the Heard layer showing where the antenna hears planes compared with another source](docs/screenshots/heard.png)
 
-A sighting also remembers where you stood: at home, or somewhere else as coordinates rounded to three decimals, about 100 m. It is kept only when the device knew its own position just then, to 100 m or better. Contrail does not ask for the position when you mark a plane, and a place picked on the map does not count. Sightings without it say `Place unknown`. `Remove place` in the logbook takes it off one sighting for good, on every device. The server keeps the place in its database like the rest of the logbook, and `DELETE /api/sightings/:id/place` does the same.
-
-On first start the server copies earlier marks to the new sightings table and retains the old table. Back up your data directory before upgrading. An older server will only see the old table. Use one server version at a time. Browsers cache the shared logbook locally and retry pending changes when back online.
+![The Station Signal page decoding a raw Mode S message into bits, position rulers, distance from home and elevation over the hills](docs/screenshots/signal.png)
 
 ## Run it
 
 You need [Bun](https://bun.sh).
 
-```
+```sh
 bun install
 cp config.example.json config.json   # set your latitude and longitude
 bun run build && bun start           # http://localhost:5173
 ```
 
-No accounts and no API keys. Open it on your phone over your network and add it to the home screen.
+No accounts and no API keys. Open it on your phone over your local network and add it to the home screen.
 
-## Settings
-
-Everything lives in `config.json`. Only the location is required.
-
-| Key | What it does | Default |
-|---|---|---|
-| `location` | `lat`, `lon`, and `eyeHeightM` for how high above the ground you stand, e.g. 11 on a third floor balcony | 1.7 m |
-| `radiusNm` | How far out planes are shown | 60 |
-| `blocked` | Parts of your sky that a building or trees hide, as `[fromDeg, toDeg, belowDeg]` | none |
-| `airports` | Airports and runways nearby, found automatically, or listed by hand | nearest 4 within 40 nm |
-| `sources` | Where planes come from, see below | adsb.lol |
-| `elevation` | Terrain tiles for your horizon | Mapterhorn |
-| `map` | Map style, or `null` for no streets | OpenFreeMap |
-| `upperAir` | Enable the estimated contrail outlook for home | `false` |
-| `history` | What counts as a pass over you and how long passes are kept | 8 km, kept forever |
-| `timeZone` | Home's time zone, such as `"Europe/Zurich"`, for the quiet hours and clock times of alerts | the server's own |
-| `webPush` | Contact address for alerts to the web app, or `null` for none, see below | a placeholder |
-| `apns` | Push key for alerts to a native iPhone app, see below | none |
-
-With `"upperAir": true`, the server requests pressure-level weather from [Open-Meteo](https://open-meteo.com/) for the home coordinates rounded to a 0.25° grid. It never uses the phone's location for this request. A compatible self-hosted forecast endpoint can be configured with `"upperAir": { "url": "https://weather.example/v1/forecast" }`. The estimate assumes humidity relative to liquid water and typical engine efficiency. Actual trails can differ.
-
-## Where you stand
-
-`location` is home: where the server watches the sky and records the passes. Each phone or browser can stand somewhere else, under Menu, Where you stand:
-
-- Home, the default.
-- Here, the device's own position, read again each time you open the app. Phones know it to a few metres. A laptop guesses from Wi-Fi or its connection and is often far off, so the app says when the position is only approximate.
-- On the map, or a pasted pair of coordinates or map link.
-
-Your eye height is set per device as well. Near home, within a quarter of `radiusNm`, the planes still come from home's watch and only the view moves. Further away, the server watches that place too while you look at it, at most two such places at once, and records nothing there. Home keeps being watched meanwhile, so the passes over home are still recorded while you are out. Like the compass, your own position needs the app opened over HTTPS.
-
-Contrail is made to run at home on your own network. It has no logins, so do not put it on the open internet as it is.
+Contrail has no logins and is meant for your home network or tailnet. Do not put it on the open internet.
 
 ## Your own receiver
 
-Out of the box the planes come from [adsb.lol](https://adsb.lol). If you run an ADS-B receiver (readsb, tar1090, dump1090-fa, ultrafeeder), add it as a source and Contrail prefers it:
+Out of the box the planes come from [adsb.lol](https://adsb.lol). If you run `readsb`, `tar1090`, `dump1090-fa` or `ultrafeeder`, add it to `sources` in `config.json` and Contrail prefers it:
 
 ```json
 "sources": [
-  { "id": "garden", "kind": "readsb", "url": "http://raspberrypi.local:8080" },
+  { "id": "garden", "kind": "readsb", "url": "http://raspberrypi.local:8080", "frames": "tcp://raspberrypi.local:30005" },
   { "id": "adsb.lol", "kind": "adsb-api" }
 ]
 ```
 
-## Alerts on the phone
+Contrail has not been run with a real antenna yet, only with the made-up receiver and a check of its frames against a real `readsb`. Without hardware, `bun bench/receiver.js` and `SIMULATE=http://localhost:8099 PORT=5174 bun start` run a separate instance on made-up planes; see [`docs/receiver.md`](docs/receiver.md).
 
-The server can send a push alert before a plane comes over home, in two ways. `push` in `GET /api/config` says which are available, `{ apns, web, vapidPublicKey, alerts }`, and in `alerts` what a new device starts with, which values are allowed and which ones to offer.
+## More
 
-- Web push goes to the web app and needs no account. On an iPhone or iPad (iOS 16.4 or later) that is only the app added to the home screen, and everywhere the app has to be opened over HTTPS. The server makes its key pair on first start and keeps it as `vapid.pem` in the data directory, readable by its own user only. Back it up with the database: a new key ends every subscription until the app is opened again.
-- APNs goes to a native iPhone app and is off until the server has a push key from a paid Apple developer account.
-
-```json
-"webPush": { "contact": "mailto:you@example.com" },
-"apns": { "keyFile": "/run/secrets/contrail-apns.p8", "keyId": "ABCDE12345", "teamId": "ABCDE12345", "bundleId": "ch.example.contrail" }
-```
-
-`contact` is a `mailto:` or `https:` address the push services could write to if something goes wrong. They see it with every alert. The default is a placeholder. `"webPush": null` switches web push off. `APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_BUNDLE_ID` set the `apns` values from the environment. Keep that key out of the repository.
-
-An alert goes out about four minutes before the plane comes into view, once per pass and device. There is none for a plane that is turning, that is already in sight or that is already in your logbook. Each device sets its own minimum elevation, lead time, quiet hours, aircraft types and most alerts per hour. A new device starts with 20°, 4 minutes, 22:00 to 07:00 in home's time zone, all types and 2 per hour. While a device wants alerts and is outside its quiet hours, home stays watched as if a browser were open, at the usual polling rate. Alerts travel through the push service of the browser maker (Apple, Google, Mozilla or Microsoft). Web push is encrypted for the browser, APNs alerts can be read by Apple. They name the flight and where to look.
-
-In the web app they are switched on under Pass alerts in the menu. Tapping one opens the app at that pass, by the alert's id. Away from home it first asks whether to show the sky over home or to check from where you are.
-
-| Request | What it does |
-|---|---|
-| `GET /api/passes` | The passes predicted over home, by the same rules as the web app |
-| `PUT /api/devices/:id` | Registers a device or changes its settings |
-| `DELETE /api/devices/:id` | Forgets it |
-| `GET /api/alerts/:id` | The pass an alert was about, for a day, without the device it went to |
-| `PUT /api/devices/:id/activities/:passId` | Hands in the update token of a Live Activity |
-
-Like the rest of the API these have no login. Anyone who can reach the server can register a device and get its alerts, so keep it on your own network or tailnet. Push tokens and subscriptions are stored in the data directory and never sent back or logged. The server only posts to the push services named above.
-
-For these predictions the server works out home's horizon itself, once, from about 25 elevation tiles, the first time it is needed. It keeps it as `horizon.json` in the data directory.
+- [`docs/settings.md`](docs/settings.md) covers `config.json`, environment variables, standing away from home, `upperAir`, the logbook, backups and what leaves the house.
+- [`docs/receiver.md`](docs/receiver.md) covers receivers, the simulated receiver, map layers, `Archive`, `Station` and the API.
+- [`docs/alerts.md`](docs/alerts.md) covers web push, APNs, the alert API and privacy.
+- [`mobile/README.md`](mobile/README.md) covers the iPhone app.
 
 ## NixOS
 
-The flake ships the package and a module:
+The flake ships the package and a NixOS module:
 
 ```nix
 inputs.contrail.url = "github:noaahh/contrail";
@@ -137,14 +77,14 @@ services.contrail = {
 };
 ```
 
-It listens on `127.0.0.1:8730` for a reverse proxy. `environmentFile` takes `HOME_LAT` and `HOME_LON` if your location should stay out of the Nix store. `apnsKeyFile` takes the path of the push key as a string, and the service gets it as a systemd credential.
+It listens on `127.0.0.1:8730` for a reverse proxy. See [`docs/settings.md`](docs/settings.md) for `environmentFile` and `apnsKeyFile`.
 
 ## Develop
 
-`bun run dev` for the dev server, `bun run test` for the tests. `core/` holds what the web app, the server and a phone app share, as plain modules that touch no browser API. `src/` is the web app and `server/` the server. Every setting is in `config.example.json`.
+Run `bun run dev` for the dev server and `bun run test` for the tests. `core/` holds the code shared by the web app (`src/`), the server (`server/`) and the iPhone app (`mobile/`).
 
 ## Credits
 
-Aircraft positions from adsb.lol, routes and photos from adsbdb, elevation from Mapterhorn, map data from OpenStreetMap through OpenFreeMap, airports from OurAirports, stars from the Yale Bright Star Catalogue.
+Aircraft positions from adsb.lol, routes and photos from adsbdb, elevation from Mapterhorn, map data from OpenStreetMap through OpenFreeMap, airports from OurAirports, airport weather from aviationweather.gov, and stars from the Yale Bright Star Catalogue.
 
 MIT licensed.

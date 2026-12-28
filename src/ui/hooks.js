@@ -1,5 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { store } from '../store.js';
+import { onSkyFirst, skyFirst } from '../sky-first.js';
 import { deleteSighting, deleteSightingPlace, importSeen, putSighting, readProfile, readSightings, readStats } from '../api.js';
 import { createLogbook } from '../../core/sightings.js';
 import { logCache } from '../log-cache.js';
@@ -15,6 +16,10 @@ const media = (q) => {
   return () => useSyncExternalStore((fn) => (m.addEventListener('change', fn), () => m.removeEventListener('change', fn)), () => m.matches);
 };
 export const useWide = media('(min-width: 768px)');
+// Too low a window for the horizon under the map.
+export const useLow = media('(max-height: 599px)');
+// The sky or the map first, see sky-first.js.
+export const useSkyFirst = () => useSyncExternalStore(onSkyFirst, skyFirst);
 export const touch = matchMedia('(pointer: coarse)').matches;
 
 // Something fetched now and then, shared by every component showing it, fetched only while one is.
@@ -117,4 +122,15 @@ export function useOccupied() {
     schedule();
     return () => { cancelAnimationFrame(raf); sizes.disconnect(); changes.disconnect(); store.set({ occupied: [] }); };
   }, []);
+}
+
+// An element's width in px, for drawings that fill it: [ref, width].
+export function useWidth() {
+  const ref = useRef(null), [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const ro = new ResizeObserver(([e]) => setWidth(Math.round(e.contentRect.width)));
+    ro.observe(ref.current);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, width];
 }

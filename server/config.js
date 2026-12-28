@@ -4,7 +4,7 @@
 // basics, checked here so a typo fails at startup with a clear message instead of a blank globe.
 // The browser gets the part it needs from GET /api/config (publicConfig).
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { isObj } from '../core/check.js';
 import { readApnsKey } from './apns.js';
 import { ALERT_CHOICES, ALERT_RANGES, alertDefaults } from './devices.js';
@@ -72,6 +72,13 @@ export class ConfigError extends Error {}
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const httpUrl = (v) => typeof v === 'string' && /^https?:\/\/\S+$/.test(v);
+function tcpUrl(v) {
+  if (typeof v !== 'string' || !/^tcp:\/\/\S+$/.test(v)) return false;
+  try {
+    const u = new URL(v), p = Number(u.port);
+    return u.protocol === 'tcp:' && !!u.hostname && Number.isInteger(p) && p >= 1 && p <= 65535 && (u.pathname === '' || u.pathname === '/');
+  } catch { return false; }
+}
 
 // The 3D world's map keys from before the sky view. Still accepted, so an old config.json keeps
 // working; ignored with one line in the log (a terrarium map.terrain becomes `elevation`).
@@ -92,7 +99,7 @@ export function validateConfig(raw, where = 'config', warnings = []) {
     const keep = raw.elevation === undefined && isObj(t) && t.type === 'terrarium';
     if (keep) c.elevation = t;
     else if (raw.elevation === undefined && t === null) c.elevation = null;
-    warnings.push(`map.${oldMap.join(', map.')} ${oldMap.length > 1 ? 'are' : 'is'} from the 3D view and no longer used${keep ? ' (map.terrain is used as elevation)' : ''}; see "elevation" and "map" in the README`);
+    warnings.push(`map.${oldMap.join(', map.')} ${oldMap.length > 1 ? 'are' : 'is'} from the 3D view and no longer used${keep ? ' (map.terrain is used as elevation)' : ''}; see "elevation" and "map" in docs/settings.md`);
   }
   const map = isObj(raw.map) ? Object.fromEntries(Object.entries(raw.map).filter(([k]) => !OLD_MAP_KEYS.includes(k))) : {};
   // A style of your own is used day and night unless you also give a dark one.
@@ -129,6 +136,7 @@ export function validateConfig(raw, where = 'config', warnings = []) {
   else c.dataDir = resolve(ROOT, c.dataDir);
 
   c.sources = validateSources(c.sources, fail);
+  c.simulated = c.sources.some((s) => s?.simulated === true);
 
   if (raw.history != null && !isObj(raw.history)) fail('history', 'must be an object');
   const h = c.history = { ...DEFAULTS.history, ...raw.history };
@@ -247,9 +255,14 @@ function validateSources(list, fail) {
       else if (s.url != null && !httpUrl(s.url)) fail(`${path}.url`, 'must be an http(s) URL');
       else if (s.path != null && (typeof s.path !== 'string' || !s.path)) fail(`${path}.path`, 'must be a file path');
       if (s.stats != null && typeof s.stats !== 'boolean' && typeof s.stats !== 'string') fail(`${path}.stats`, 'must be true, false, or the URL or path of stats.json');
-    } else if (!httpUrl(out.url)) fail(`${path}.url`, 'must be an http(s) URL');
+      if (s.frames != null && !tcpUrl(s.frames)) fail(`${path}.frames`, 'must be a tcp://host:port address');
+    } else {
+      if (!httpUrl(out.url)) fail(`${path}.url`, 'must be an http(s) URL');
+      if (s.frames != null) fail(`${path}.frames`, 'is only for readsb sources');
+    }
     if (!(Number.isInteger(out.intervalMs) && out.intervalMs >= 500)) fail(`${path}.intervalMs`, 'must be a whole number of milliseconds, at least 500');
     if (typeof out.own !== 'boolean') fail(`${path}.own`, 'must be true or false');
+    if (out.simulated != null && typeof out.simulated !== 'boolean') fail(`${path}.simulated`, 'must be true or false');
     if (!['poll', 'pause'].includes(out.whenIdle)) fail(`${path}.whenIdle`, 'must be "poll" or "pause"');
     if (out.apiKey != null && (typeof out.apiKey !== 'string' || !out.apiKey)) fail(`${path}.apiKey`, 'must be a string');
     out.id = s.id ?? defaultId(out, ids);
@@ -303,6 +316,24 @@ function applyEnv(raw, env) {
   return out;
 }
 
+// SIMULATE: the address of bench/receiver.js. Everything as configured, except that all planes come from
+// there, nothing is looked up or sent to phones, and what is kept goes to a directory of its own.
+function simulateFrames(url) {
+  try {
+    const u = new URL(url), port = Number(u.port || (u.protocol === 'https:' ? 443 : 80));
+    if (u.hostname && Number.isInteger(port) && port >= 1 && port < 65535) return `tcp://${u.hostname}:${port + 1}`;
+  } catch {}
+  return undefined;
+}
+function simulate(raw, url) {
+  const { apns, ...rest } = raw;
+  const frames = simulateFrames(url);
+  return { ...rest, lookup: { ...raw.lookup, url: null }, webPush: null, dataDir: join(raw.dataDir ?? DEFAULTS.dataDir, 'simulated'), sources: [
+    { id: 'simulated', kind: 'readsb', url, ...(frames && { frames }), simulated: true },
+    { id: 'simulated network', kind: 'adsb-api', url: `${url.replace(/\/+$/, '')}/v2`, simulated: true },
+  ] };
+}
+
 // config.json in the project root by default, or the file PLANE_GAZING_CONFIG points at.
 // Without either, the defaults: the app runs, centred on the example location.
 export function loadConfig(env = process.env) {
@@ -319,6 +350,7 @@ export function loadConfig(env = process.env) {
     if (raw.sources === undefined) raw.sources = sourcesFromEnv(env);
     else if (env.ADSB_LOCAL || env.ADSB_UPSTREAM) warnings.push('ADSB_LOCAL and ADSB_UPSTREAM are ignored: the config file lists its sources');
   }
+  if (isObj(raw) && env.SIMULATE) raw = simulate(raw, env.SIMULATE);
   const config = validateConfig(raw, existsSync(path) ? path : 'config', warnings);
   if (config.apns) {
     try { config.apns.key = readApnsKey(config.apns.keyFile); } catch (e) { throw new ConfigError(`apns.keyFile: ${e.code ?? e.message}`); }
@@ -343,6 +375,7 @@ export function publicConfig(c, airports = c.airports.auto ? [] : c.airports.lis
       apns: !!c.apns, web: !!vapidPublicKey, vapidPublicKey,
       alerts: { defaults: alertDefaults(c.timeZone), ranges: ALERT_RANGES, choices: ALERT_CHOICES },
     },
+    simulated: !!c.simulated, // made-up planes: the app has to say so all the time
     // Still the example location: the app says so (and a location picker would start here).
     exampleLocation: c.location.lat === DEFAULTS.location.lat && c.location.lon === DEFAULTS.location.lon,
     airports: airports.map(({ icao, name, runways }) => ({ icao, name, runways })),

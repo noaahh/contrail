@@ -43,11 +43,13 @@ test('readsb over HTTP: epoch-second clock, message rate, own receiver by defaul
   assert.equal(src.id, 'local');
   assert.equal(src.own, true);
   assert.equal(src.intervalMs, 1000);
-  const { aircraft, stats } = await src.pull();
+  const { aircraft, stats, reception } = await src.pull();
+  assert.deepEqual(src.can, { frames: false, reception: true, stats: true });
   assert.equal(aircraft.length, 1);
   assert.equal(aircraft[0].src, 'local');
   assert.ok(Math.abs(aircraft[0].pos_at - (Date.now() - 1000)) < 2000, 'seconds clock read as seconds');
-  assert.equal(aircraft[0].rssi, undefined); // slimmed
+  assert.equal(aircraft[0].rssi, undefined); // slimmed: how it is heard is a list of its own
+  assert.deepEqual([reception[0].hex, reception[0].level], ['aaa111', -12]);
   assert.equal(stats.msgRate, 100);
 });
 
@@ -65,7 +67,9 @@ test('adsb-api: point query around home, a User-Agent, epoch-millisecond clock',
   const [src] = createSources(config);
   assert.equal(src.intervalMs, 10000);
   assert.equal(src.own, false);
-  const { aircraft } = await src.pull();
+  const { aircraft, reception } = await src.pull();
+  assert.deepEqual(src.can, { frames: false, reception: false, stats: false });
+  assert.equal(reception, undefined); // the level in there is of somebody else's antenna
   assert.equal(aircraft[0].hex, 'bbb222');
   assert.ok(Math.abs(aircraft[0].pos_at - (Date.now() - 1000)) < 2000, 'milliseconds clock read as milliseconds');
   const req = seen.findLast((r) => r.pathname.startsWith('/v2/'));
@@ -83,4 +87,17 @@ test('adsb-api: an apiKey is sent as x-api-key', async () => {
   assert.equal(src.whenIdle, 'pause');
   await src.pull();
   assert.equal(seen.findLast((r) => r.pathname.startsWith('/v2/')).key, 'secret');
+});
+
+test('a readsb that is not yours says nothing about how you hear', async () => {
+  const [src] = createSources(validateConfig({ location: HOME, sources: [{ kind: 'readsb', url: base, own: false, stats: false }] }));
+  assert.deepEqual(src.can, { frames: false, reception: false, stats: false });
+  assert.equal((await src.pull()).reception, undefined);
+});
+
+test('readsb with frames sets can.frames and exposes a Beast client', () => {
+  const [src] = createSources(validateConfig({ location: HOME, sources: [{ kind: 'readsb', url: base, frames: 'tcp://127.0.0.1:30005' }] }));
+  assert.equal(src.can.frames, true);
+  assert.equal(typeof src.frames?.subscribe, 'function');
+  src.frames.close();
 });

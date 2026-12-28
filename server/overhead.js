@@ -2,19 +2,17 @@
 // (core/tracker.js): for GET /api/passes and the alerts (server/alerts.js).
 import { createTracker } from '../core/tracker.js';
 import { sunPosition } from '../core/sun.js';
-import { createHorizon, readGeoid } from './horizon.js';
 
 const FRESH_MS = 15000; // an older position is no basis for sending someone outside
 
-// aircraft(now): { ac (with routes and models), sources }. Nothing runs, and no elevation tile is
-// fetched, until someone asks.
-export function createOverhead({ config, aircraft, fetch }) {
+// aircraft(now): { ac (with routes and models), sources }; horizon: createHomeHorizon(). Nothing runs,
+// and no elevation tile is fetched, until someone asks.
+export function createOverhead({ config, aircraft, horizon }) {
   const { lat, lon, alt, altGiven, eyeHeightM } = config.location;
-  let tracker = null, horizon = null, at = null;
+  let tracker = null, at = null;
   function open() {
-    const geoid = readGeoid();
-    tracker = createTracker({ location: { lat, lon, alt: altGiven ? alt : null, eyeHeightM }, blocked: config.blocked, geoid });
-    horizon = createHorizon(config, { geoid, fetch, onReady: (h) => tracker.setHorizon(h.horizon, h.ground) });
+    tracker = createTracker({ location: { lat, lon, alt: altGiven ? alt : null, eyeHeightM }, blocked: config.blocked, geoid: horizon.geoid() });
+    horizon.use((h) => tracker.setHorizon(h.horizon, h.ground));
   }
 
   return {
@@ -31,7 +29,7 @@ export function createOverhead({ config, aircraft, fetch }) {
       return tracker.look(now, { minElev, sunAlt: sunPosition(now, lat, lon).altitude }).passes;
     },
     // 'loading' | 'ready' | 'flat' (no elevation data) | 'none' (switched off), as in the browser.
-    horizon: () => horizon?.state() ?? (config.elevation ? 'loading' : 'none'),
+    horizon: horizon.state,
     // Seen on at least two fixes, so it is known whether it is turning, and heard just now.
     settled(hex, now) {
       const p = tracker?.planes.get(hex);

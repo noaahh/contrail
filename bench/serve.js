@@ -6,11 +6,11 @@
 // so a fixture never holds a real location. A made-up airport 12 km north of home is added.
 // GET /bench/set?count=250&seed=2 restarts the synthetic sky (the harness reloads the page after);
 // history=0 or 1 empties or refills the made-up week of passes.
-import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { loadConfig, publicConfig } from '../server/config.js';
 import { openStore } from '../server/store.js';
 import { createStream } from '../server/stream.js';
+import { createReplay, readFrames } from './planes.js';
 import { benchAirport, createTraffic } from './traffic.js';
 
 const args = Object.fromEntries(process.argv.slice(2).join(' ').split('--').filter(Boolean)
@@ -57,19 +57,7 @@ function reset({ count = +(args.count ?? 150), seed = +(args.seed ?? 1) } = {}) 
 }
 reset();
 
-// A recording (bench/record.js) is replayed in a loop, shifted to the current time.
-if (args.replay) {
-  const frames = readFileSync(args.replay, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  const t0 = Date.now(), r0 = frames[0].now, span = frames.at(-1).now - r0 + 2000;
-  replay = (now) => {
-    const lap = Math.floor((now - t0) / span), shift = t0 - r0 + lap * span;
-    const at = r0 + (now - t0) - lap * span;
-    let f = frames[0];
-    for (const x of frames) { if (x.now <= at) f = x; else break; }
-    return { ...f, now: f.now + shift, ac: f.ac.map((a) => ({ ...a, pos_at: a.pos_at + shift })),
-      sources: f.sources.map((s) => ({ ...s, at: s.at && s.at + shift })) };
-  };
-}
+if (args.replay) replay = createReplay(readFrames(args.replay));
 
 // What server/app.js adds from its lookups: a route for most callsigns, the model for some.
 const place = (code, city, dLat, dLon) => ({ code, icao: null, city, name: city, lat: config.location.lat + dLat, lon: config.location.lon + dLon });

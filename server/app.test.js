@@ -357,3 +357,21 @@ test('visited places record no passes and count nothing in the daily stats', asy
   assert.equal(st.days[0]?.heard ?? 0, 0);
   await app.stop();
 });
+
+test('tracks: recorded from every pull, read back, and never all deleted by mistake', async () => {
+  const { app, get, set } = setup(), t = Date.now() - 60000;
+  for (let i = 0; i < 5; i++) { set(THREE.map((a) => ({ ...a, lon: a.lon + i * 0.01, pos_at: t + i * 5000 }))); await app.feed.refresh(); }
+  const { tracks, more, now } = await (await get('/api/tracks')).json();
+  assert.equal(more, false);
+  assert.ok(now > t);
+  assert.deepEqual(tracks.map((x) => x.hex).sort(), ['4b1805', 'aaaaaa', 'bbbbbb']);
+  assert.equal((await (await get('/api/tracks?hex=4b1805')).json()).tracks.length, 1);
+  assert.equal((await (await get('/api/tracks/usage')).json()).ages[0].tracks, 3);
+  for (const q of ['', '?before=', '?before=x', '?before=0', `?before=${now + 1e7}`]) assert.equal((await get(`/api/tracks${q}`, { method: 'DELETE' })).status, 400, q);
+  const post = (body, type = 'application/json') => get('/api/tracks/compact', { method: 'POST', headers: { 'Content-Type': type }, body: JSON.stringify(body) });
+  for (const b of [{}, null, { before: 'x' }]) assert.equal((await post(b)).status, 400);
+  assert.equal((await post({ before: now }, 'text/plain')).status, 415);
+  assert.deepEqual(await (await post({ before: now })).json(), { tracks: 3, more: false });
+  assert.deepEqual(await (await get(`/api/tracks?before=${now}`, { method: 'DELETE' })).json(), { tracks: 3, more: false });
+  assert.deepEqual((await (await get('/api/tracks')).json()).tracks, []);
+});

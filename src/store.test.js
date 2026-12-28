@@ -45,7 +45,7 @@ describe('parseSettings', () => {
   test('keeps valid 0.1.0 settings and fills in newer defaults', () => {
     const s = parseSettings(JSON.stringify({ minElev: 20, ambient: false, lowPower: true, orient: true, headingOffset: -12, buzz: true }));
     expect(s).toEqual({
-      landmarks: [], minElev: 20, ambient: false, lowPower: true, orient: true, headingOffset: -12, buzz: true, place: null, eyeHeightM: null,
+      landmarks: [], minElev: 20, ambient: false, lowPower: true, orient: true, headingOffset: -12, buzz: true, place: null, eyeHeightM: null, strip: true,
     });
   });
 
@@ -70,7 +70,7 @@ describe('parseSettings', () => {
 
     for (const raw of [null, '', '{bad', '"string"', '[]', '42']) {
       expect(parseSettings(raw)).toEqual({
-        landmarks: [], minElev: 10, ambient: true, lowPower: false, orient: false, headingOffset: 0, buzz: false, place: null, eyeHeightM: null,
+        landmarks: [], minElev: 10, ambient: true, lowPower: false, orient: false, headingOffset: 0, buzz: false, place: null, eyeHeightM: null, strip: true,
       });
     }
   });

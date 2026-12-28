@@ -20,7 +20,15 @@ const { auto, list } = config.airports;
 console.log(auto ? `airports: looking within ${auto.maxDistanceNm} nm, OurAirports data in ${config.dataDir}` : `airports: ${list.map((a) => a.icao).join(', ') || 'none'}`);
 
 // Web app hosted elsewhere (built with VITE_API_URL): CORS_ORIGINS lists the origins allowed to read the API.
-const app = createApp(config, { corsOrigins: corsFromEnv() });
+let app;
+try {
+  app = createApp(config, { corsOrigins: corsFromEnv() });
+} catch (e) {
+  if (!(e instanceof ConfigError)) throw e;
+  console.error(e.message);
+  process.exit(1);
+}
+if (config.simulated) console.log('SIMULATED: the planes are made up or heard by a made-up antenna');
 console.log(`data: ${app.store.db.path}`);
 app.start();
 
@@ -29,7 +37,7 @@ const server = Bun.serve({
   hostname: process.env.HOST || '0.0.0.0', // HOST=127.0.0.1 behind a reverse proxy
   async fetch(req, srv) {
     const { pathname } = new URL(req.url);
-    if (pathname === '/api/stream') srv.timeout(req, 0); // Bun closes idle connections after 10 s; the heartbeat is every 15 s
+    if (pathname === '/api/stream' || pathname === '/api/frames') srv.timeout(req, 0); // Bun closes idle connections after 10 s; the heartbeat is every 15 s
     const api = app.handle(req);
     if (api) return api;
     if (pathname.includes('..')) return new Response(null, { status: 404 });

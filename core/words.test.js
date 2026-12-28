@@ -1,6 +1,6 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { aircraftName, countdown, dataLine, direction, height, inTime, km, nextSentence, nextTitle, passWhere, phase, planeSentence, whereNow } from './words.js';
+import { age, aircraftName, countdown, dataLine, direction, height, inTime, km, nextSentence, nextTitle, passWhere, phase, planeSentence, sightSentence, whereNow } from './words.js';
 import { airlineName, placeName, typeNames } from './names.js';
 
 test('directions and heights in words', () => {
@@ -105,4 +105,16 @@ test('next pass card and list line', () => {
 test('flight data in one line', () => {
   assert.equal(dataLine({ level: 'FL114', gs: 293.2, vs: 2410, track: 235.4 }), 'FL114 · 293 kt · climbing 2,400 fpm · track 235°');
   assert.equal(dataLine({ level: '3,000 ft', gs: null, vs: 0, track: null }), '3,000 ft · level');
+});
+
+test('when a chosen plane can be seen well', () => {
+  assert.equal(sightSentence({ start: 130, end: 280 }, 'hill'), 'Well in sight in 2:10, for 2:30.');
+  assert.equal(sightSentence({ start: 0, end: 280 }), 'Well in sight for another 4:40.');
+  assert.equal(sightSentence({ start: 0, end: 12 }), 'Well in sight only a moment longer.');
+  assert.equal(sightSentence(null, 'hill'), 'Your hills hide it.');
+  assert.equal(sightSentence(null, null), null);
+});
+
+test('how long ago: tenths of a second at first, then rounder', () => {
+  assert.deepEqual([400, 12000, 180000].map(age), ['0.4 s', '12 s', '3 min']);
 });

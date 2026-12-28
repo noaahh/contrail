@@ -28,6 +28,9 @@
   --line: rgb(255 255 255 / 0.2);
   --tint: rgb(255 255 255 / 0.08);
   --amber: #ffc46b;
+  /* Whose data it is, for marks and lines: your antenna's, or the network's. */
+  --yours: #c98a1f;
+  --theirs: #4f8fe6;
 }
 
 @layer base {

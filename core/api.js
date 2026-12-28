@@ -95,13 +95,35 @@ export function createApi(origin = '') {
     resume();
   }
 
+  // The raw messages a receiver hears, as they come: of one aircraft, or a sample of all of them. onData gets
+  // { now, src, state: 'connecting' | 'open' | 'lost' (the receiver), frames: [{ t, hex, level, icao }], skipped }.
+  // Returns a function that stops it.
+  function watchFrames({ hex, src, onData, onError, EventSource = globalThis.EventSource }) {
+    const es = new EventSource(url(`/api/frames?${new URLSearchParams(Object.entries({ hex, src }).filter(([, v]) => v))}`));
+    es.addEventListener('frames', (e) => onData(JSON.parse(e.data)));
+    es.addEventListener('error', () => onError?.());
+    return () => es.close();
+  }
+
   return {
-    watchAircraft, readAircraft,
+    watchAircraft, readAircraft, watchFrames,
     readConfig: () => getJson('/api/config'), // home, radius, map layers, airports
     readFlight: (hex) => getJson(`/api/flight/${encodeURIComponent(hex)}`), // photo, owner, manufacturer
     readHistory: (limit = 20, since = 0, until) =>
       getJson(`/api/history?limit=${limit}&since=${since}${Number.isFinite(until) ? `&until=${until}` : ''}`),
     readStats: () => getJson('/api/stats'), // counts per type, day and hour
+    // The Station: every plane as each source has it, what the antenna heard where, how the sources did.
+    readPlanes: () => getJson('/api/planes'),
+    readReception: (days) => getJson(`/api/reception?days=${days}`),
+    readGround: (days) => getJson(`/api/reception/ground?days=${days}`), // the same on the ground: heat.js
+    readHealth: (span) => getJson(`/api/health?span=${span}`),
+    // The ways planes took, { since, until, src, hex, limit }, all optional; how much there is of them (before:
+    // and of those older than that); and making room. The last two answer { tracks, more }: ask again while more.
+    readTracks: (q = {}) => getJson(`/api/tracks?${new URLSearchParams(Object.entries(q).filter(([, v]) => v != null))}`, { signal: timeoutSignal(30000) }),
+    readTrackHeat: ({ days, src }) => getJson(`/api/tracks/heat?${new URLSearchParams({ days, ...(src && { src }) })}`, { signal: timeoutSignal(30000) }), // heat.js
+    readTrackUsage: (before) => getJson(`/api/tracks/usage${before ? `?before=${before}` : ''}`),
+    compactTracks: (before) => send('POST', '/api/tracks/compact', { before }),
+    deleteTracks: (before) => send('DELETE', `/api/tracks?before=${before}`),
     readPasses: () => getJson('/api/passes'), // upcoming passes over home
     readUpperAir: () => getJson('/api/upper-air'), // contrail forecast
     readPlaces: (codes) => getJson(`/api/places?codes=${(Array.isArray(codes) ? codes : String(codes).split(',')).map(encodeURIComponent).join(',')}`), // airport positions

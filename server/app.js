@@ -21,6 +21,13 @@ import { createUpperAir, upperAirOptions, upperAirRoute } from './upper-air.js';
 import { newId } from '../core/sightings.js';
 import { createDevices } from './devices.js';
 import { createOverhead } from './overhead.js';
+import { createHomeHorizon } from './horizon.js';
+import { createStation } from './station.js';
+import { createTracks } from './tracks.js';
+import { createFramesStream } from './frames.js';
+import { spanOf } from '../core/health.js';
+import { ARCHIVE_MAX } from '../core/archive.js';
+import { TRACKS_MAX } from '../core/tracks.js';
 import { createAlerts, TICK_MS } from './alerts.js';
 import { alertView } from './alert-copy.js';
 import { createApns } from './apns.js';
@@ -33,8 +40,8 @@ const REAP_MS = 30000;
 // corsOrigins: web app origins allowed to use the API when it is hosted elsewhere (VITE_API_URL).
 // store, sources, visitSource (def, area) => source, fetch, heartbeatMs, minPushMs, apnsOptions,
 // webPushOptions (createWebPush's, and allowEndpoint of createDevices): for tests.
-export function createApp(config, { corsOrigins = [], store, sources, visitSource = adsbApi, fetch, heartbeatMs, minPushMs, apnsOptions, webPushOptions } = {}) {
-  const db = store ?? openStore(config.dataDir);
+export function createApp(config, { corsOrigins = [], store, sources, visitSource = adsbApi, fetch, heartbeatMs, minPushMs, framesFlushMs, apnsOptions, webPushOptions } = {}) {
+  const db = store ?? openStore(config.dataDir, { simulated: config.simulated });
   const places = createPlaces({ dir: config.dataDir });
   const allowed = new Set(corsOrigins);
   const home = config.location;
@@ -123,20 +130,24 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
   // Watched while any browser looks, home or away: home's history keeps filling while you are out.
   // Two places then poll adsb.lol, close to its limit; a 429 backs off (server/feed.js).
   // A phone waiting for alerts counts as looking too, outside its quiet hours (server/alerts.js).
+  const from = sources ?? createSources(config), horizon = createHomeHorizon(config, { fetch });
+  const station = createStation({ dir: store ? null : config.dataDir, simulated: config.simulated, config, sources: from, horizon, planes: (now) => feed.bySource(now) });
+  const tracks = createTracks({ dir: store ? null : config.dataDir, simulated: config.simulated });
   const feed = createFeed({
-    area: config, sources: sources ?? createSources(config), airports,
+    area: config, sources: from, airports, onPull: station.pulled,
     coverage: db.loadCoverage(),
     isWatched: () => homeView.isWatched() || visits.list().some((a) => a.view.isWatched()) || alerts.watching(),
-    observers: [(aircraft, source, now) => recorder.observe(aircraft, source, now), daily],
+    observers: [(aircraft, source, now) => recorder.observe(aircraft, source, now), daily, tracks.observe],
   });
   const homeView = createView({ feed, enrich, heartbeatMs, minPushMs });
+  const frames = createFramesStream({ sources: from, known: feed.known, flushMs: framesFlushMs, heartbeatMs });
 
   // --- what is coming over home, and the alerts for it ---
   const devices = createDevices(db.db, { ...webPushOptions, timeZone: config.timeZone });
   // The key belongs with the subscriptions made for it, so it is kept where they are.
   let vapid = null;
   if (config.webPush) try { vapid = loadVapidKey(db.db.path === ':memory:' ? null : config.dataDir); } catch (e) { console.warn(`web push is off, vapid.pem in the data directory: ${e.code ?? e.message}`); }
-  const overhead = createOverhead({ config, fetch, aircraft: (now) => { const s = feed.snapshot(now); return { ac: enrich(s.ac), sources: s.sources }; } });
+  const overhead = createOverhead({ config, horizon, aircraft: (now) => { const s = feed.snapshot(now); return { ac: enrich(s.ac), sources: s.sources }; } });
   const alerts = createAlerts({ devices, overhead, log: () => db.sightings.list(), stats: () => stats(), timeZone: config.timeZone,
     apns: config.apns ? createApns(config.apns, apnsOptions) : null,
     web: vapid && createWebPush({ vapid, contact: config.webPush.contact }, webPushOptions) });
@@ -195,6 +206,12 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
   }
   const json = (req, headers, value) => send(req, headers, JSON.stringify(value));
   const int = (v, def, max) => { const n = Number.parseInt(v, 10); return Number.isFinite(n) && n >= 0 ? Math.min(n, max) : def; };
+  // A time that has passed, in epoch ms; anything else is a mistake and must not become "everything".
+  function past(v) {
+    const t = typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v;
+    if (!Number.isSafeInteger(t) || t <= 0 || t > Date.now()) throw Object.assign(new Error('before: expects a time in the past, in epoch ms'), { status: 400 });
+    return t;
+  }
   const HEX = /^[0-9a-f~]{1,10}$/i;
 
   async function body(req) {
@@ -214,12 +231,58 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
       const c = view.current();
       return send(req, headers, c.full, () => (c.gz ??= gzipSync(c.full)));
     }],
+    // Where the planes come from, for looking into the data. Unlike the two around it, asking does not
+    // count as looking: it never makes a source that pauses poll.
+    ['GET', /^\/api\/sources$/, (req, headers) => { const now = Date.now(); return json(req, headers, { now, sources: feed.sources(now) }); }],
+    // Every plane as each source has it, before they are merged (feed.bySource), and where it is from home.
+    ['GET', /^\/api\/planes$/, (req, headers) => {
+      const now = Date.now();
+      return json(req, headers, { now, sources: feed.sources(now),
+        planes: feed.bySource(now).map(({ at, ...p }) => { const { az = null, el = null, dist = null } = station.sight(at) ?? {}; return { ...p, az, el, dist }; }) });
+    }],
+    // What the antenna heard where, over the last ?days= (0: all there is).
+    ['GET', /^\/api\/reception$/, (req, headers, _, url) => {
+      const now = Date.now(), days = int(url.searchParams.get('days'), 7, 3650);
+      return json(req, headers, { now, days, ...station.reception({ days, now }) });
+    }],
+    // The same by where on the ground the planes were, for the map.
+    ['GET', /^\/api\/reception\/ground$/, (req, headers, _, url) => {
+      const now = Date.now(), days = int(url.searchParams.get('days'), 7, 3650);
+      return json(req, headers, { now, days, ...station.ground({ days, now }) });
+    }],
+    // How the sources did over ?span= (core/health.js SPANS).
+    ['GET', /^\/api\/health$/, (req, headers, _, url) => {
+      const now = Date.now(), span = spanOf(url.searchParams.get('span')), from = now - span.ms;
+      return json(req, headers, { now, from, step: span.step, sources: feed.sources(now), ...station.health({ from, to: now, step: span.step }) });
+    }],
+    // The ways planes took (server/tracks.js): those under way at some time from ?since= to ?until=, of one
+    // source (?src=) or aircraft (?hex=), the latest first.
+    ['GET', /^\/api\/tracks$/, (req, headers, _, url) => {
+      const q = url.searchParams;
+      return json(req, headers, { now: Date.now(), ...tracks.list({ since: int(q.get('since'), 0, 8.64e15), until: int(q.get('until'), 8.64e15, 8.64e15),
+        src: q.get('src'), hex: q.get('hex'), limit: int(q.get('limit'), TRACKS_MAX, TRACKS_MAX) }) });
+    }],
+    // How many flights went over each square of the ground in the last ?days= (0: all), by one source with ?src=.
+    ['GET', /^\/api\/tracks\/heat$/, (req, headers, _, url) => {
+      const now = Date.now(), days = int(url.searchParams.get('days'), 7, 3650);
+      return json(req, headers, { now, days, ...tracks.heat({ days, now, src: url.searchParams.get('src') }) });
+    }],
+    ['GET', /^\/api\/tracks\/usage$/, (req, headers, _, url) => {
+      const now = Date.now(), before = url.searchParams.get('before');
+      return json(req, headers, { now, ...tracks.usage({ now, before: before == null ? null : past(before) }) });
+    }],
+    // Fewer points, or none, for the tracks that ended before a time that has to be given. A long job
+    // answers { more: true } after a while: ask again.
+    ['POST', /^\/api\/tracks\/compact$/, async (req, headers) => json(req, headers, await tracks.compact(past((await body(req))?.before)))],
+    ['DELETE', /^\/api\/tracks$/, async (req, headers, _, url) => json(req, headers, await tracks.remove(past(url.searchParams.get('before'))))],
     ['GET', /^\/api\/stream$/, (req, headers, _, url) => {
       const view = viewFor(url);
       if (!view) return busy(headers);
       view.watched();
       return view.stream.connect(req, headers);
     }],
+    // Live stream of raw Mode S frames from a receiver's Beast feed. Does not count as looking.
+    ['GET', /^\/api\/frames$/, (req, headers, _, url) => frames.connect(req, headers, url)],
     ['GET', /^\/api\/flight\/([^/]+)$/, async (req, headers, [, hex]) => {
       if (!HEX.test(hex)) return new Response(null, { status: 404, headers });
       hex = hex.toLowerCase();
@@ -249,7 +312,7 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
       new Response(null, { status: devices.sent.setActivityToken(id, pass, await body(req)) ? 204 : 404, headers })],
     ['GET', /^\/api\/history$/, (req, headers, _, url) => json(req, headers, {
       passes: db.history({ since: int(url.searchParams.get('since'), 0, 8.64e15),
-        until: int(url.searchParams.get('until'), 8.64e15, 8.64e15), limit: int(url.searchParams.get('limit'), 50, 500) }).map(withCities),
+        until: int(url.searchParams.get('until'), 8.64e15, 8.64e15), limit: int(url.searchParams.get('limit'), 50, ARCHIVE_MAX) }).map(withCities),
       today: db.countDay(dayOf(Date.now())),
     })],
     ['GET', /^\/api\/stats$/, (req, headers) => json(req, headers, stats())],
@@ -326,6 +389,8 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
   const timers = [];
   function start() {
     running = true;
+    station.start();
+    tracks.start();
     feed.start();
     for (const a of visits.list()) a.feed.start();
     lookup.start();
@@ -346,6 +411,8 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
   async function stop() {
     running = false;
     feed.stop();
+    frames.close();
+    for (const s of from) s.frames?.close?.();
     homeView.close();
     visits.close();
     for (const id of timers) clearInterval(id);
@@ -354,10 +421,12 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
     saveCoverage();
     await lookup.stop();
     await alerts.stop();
+    station.stop();
+    tracks.stop();
     if (!store) db.close();
   }
 
-  return { feed, lookup, recorder, overhead, alerts, store: db, stream: homeView.stream, visits, handle, start, stop, current: homeView.current };
+  return { feed, station, tracks, lookup, recorder, overhead, alerts, store: db, stream: homeView.stream, frames, visits, handle, start, stop, current: homeView.current };
 }
 
 export const corsFromEnv = (env = process.env) => (env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);

@@ -6,7 +6,7 @@ import { apiUrl, createApi } from '../core/api.js';
 const api = createApi(import.meta.env.VITE_API_URL);
 export const {
   readConfig, readFlight, readHistory, readStats, readUpperAir, readPlaces, readSightings, putSighting, deleteSighting, deleteSightingPlace,
-  importSeen, readProfile, readAlert, putDevice, deleteDevice,
+  readPlanes, readReception, readGround, readHealth, watchFrames, readTracks, readTrackHeat, readTrackUsage, compactTracks, deleteTracks, importSeen, readProfile, readAlert, putDevice, deleteDevice,
 } = api;
 // For the service worker, which has no build settings of its own (src/push.js).
 export const deviceUrl = (id) => apiUrl(`/api/devices/${encodeURIComponent(id)}`, import.meta.env.VITE_API_URL);

@@ -14,6 +14,7 @@ const DEFAULTS = {
   buzz: false,      // Outside: vibrate a minute before the closest approach
   place: null,      // where this device stands, place.js: null (home) or { kind: 'device' | 'picked', lat, lon }
   eyeHeightM: null, // m above the ground here; null: config.json's
+  strip: true,      // the horizon under the map, on a desk
 };
 const cleanPlace = (p) => {
   if (!isObj(p) || (p.kind !== 'device' && p.kind !== 'picked')) return null;
@@ -44,6 +45,7 @@ export function parseSettings(raw, fallback = DEFAULTS) {
     headingOffset: finite(v.headingOffset, -180, 180) ? v.headingOffset : fallback.headingOffset,
     buzz: typeof v.buzz === 'boolean' ? v.buzz : fallback.buzz,
     place: cleanPlace(v.place),
+    strip: typeof v.strip === 'boolean' ? v.strip : fallback.strip,
     eyeHeightM: finite(v.eyeHeightM, 0, 500) ? v.eyeHeightM : fallback.eyeHeightM,
   };
 }
@@ -78,14 +80,25 @@ let snap = {
   featuredHex: null, // the single pass the phone is showing
   followingHex: null, airports: [], hasAirports: false,
   horizon: 'loading', // 'loading' | 'ready' | 'flat' (no elevation data, drawn flat) | 'none' (switched off)
+  skyline: null,  // deg for each degree round, the hills once they are there (core/horizon.js skylineRound)
+  around: [],     // on a desk, every plane in your sky: [{ hex, name, az, el, hidden }], degrees
+  ahead: null,    // on a desk, the chosen plane's way on (tracker.js ahead), with `at` (epoch ms) its times count from
+  pointed: null,  // hex: the plane under the mouse, on the map or in the horizon strip
+  flown: null,    // where planes have been, on the map (flown.js): { span, src ('' every source), band (of a heatmap, null: all), one: a recorded pass or null }
+  flownInfo: null, // { state: 'loading' | 'ok' | 'failed', count, more, sources: [{ id, own }], since (of a heatmap), version }
+  heard: null,     // what your antenna hears, on the map (heard.js): { days, src, measure }
+  heardInfo: null, // { state, count, known, sources, src, since, horizon, far, version }
   view: null,     // { heading, pitch, fov (horizontal), off }: degrees, for the radar disc and the recentre control
   pointers: [],   // edge pointers to a relevant plane out of view
   insets: { top: 0, bottom: 0 }, // CSS px of the screen taken by the overlay above and below the sky; rest: bottom with the phone's sheet down
   discRect: null, // { x, y, w, h }: where the radar disc sits, so the compass keeps clear of it
   occupied: [],   // [{ x, y, w, h }]: the overlay's cards and buttons on the sky, kept clear of plane labels
   covered: false, // a sheet or Outside covers the sky: the scene stops idle rendering
+  area: 'sky', tab: null, lastTab: null, // area.js: 'sky', 'archive' or 'station', and which page of the Station
+  traced: null,   // hex: the plane chosen in the Station, also one without a position
   panel: null,    // 'tonight' | 'collection' | 'menu' | 'outside'
   menuSection: null, exampleLocation: false,
+  simulated: false, // the server's planes are made up (bench/receiver.js)
   where: null,    // place.js standing().where, plus nearHomeNm: home, across town or away
   picking: false, // choosing where you stand on the map
   seenAt: null,   // { lat, lon, when, back: mode }: a sighting's place shown on the map, and where to go back to

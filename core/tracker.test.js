@@ -143,3 +143,17 @@ test('a plane that does not fly the way its callsign says', () => {
   tr.update(snap(plane(600, { route: 'error', pos_at: T0 + 3000 })), T0 + 3000);
   assert.equal(tr.snapshot('abc123').route, 'error');
 });
+
+test('the way ahead of any plane: when it is well in sight, also when it passes too far out for a row', () => {
+  const tr = createTracker({ location: HOME });
+  tr.setHorizon(flatHorizon(2), 400);
+  tr.update(snap(plane(-60000, { x: 20000 })), T0);
+  assert.equal(tr.look(T0, OPTS).passes.length, 0);
+  const a = tr.ahead('abc123', T0, OPTS.minElev);
+  assert.ok(a.window.start > 30 && a.window.end > a.window.start);
+  assert.ok(a.way.at(-1).t >= a.window.end);
+  for (const p of a.way) assert.ok(p.el >= 9 || p.t < a.window.start + 6 || p.t > a.window.end - 6);
+  assert.equal(tr.ahead('nope', T0, OPTS.minElev), null);
+  tr.update(snap(plane(-60000, { gs: undefined, pos_at: T0 + 1000 })), T0 + 1000);
+  assert.equal(tr.ahead('abc123', T0 + 1000, OPTS.minElev), null);
+});

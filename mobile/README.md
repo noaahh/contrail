@@ -1,6 +1,6 @@
 # Contrail for iPhone
 
-A native app for your own Contrail server. It has its own screens and its own sky, and shares only `core/` with the web app: the tracker, the geometry, the hills and the words. The design is in `docs/mobile/`.
+A native app for your own Contrail server. It has its own screens and its own sky, and shares only `core/` with the web app: the tracker, the geometry, the hills and the words.
 
 You need a Contrail server that the iPhone reaches over HTTPS, for example on your tailnet. The app asks for its address on first start. A server that is older than the app works too: what it does not offer is left out.
 
@@ -70,19 +70,9 @@ There are no analytics.
 ## Checks
 
 ```sh
-bun run test        # unit tests
+bun run test
 bun run typecheck
-bun run boot        # exports the iOS bundle and starts it with stubs in place of the native modules
+bun run boot
 ```
 
-`bun run boot` starts the bundle as it would be in Expo Go and in a build of your own. It finds imports that need a missing module, and nothing about how things look.
-
-The browser build is only there to look at the screens. It runs them against `test/serve.ts`, a made-up server with invented flights over an invented place:
-
-```sh
-npx expo export -p web
-CHROME=/path/to/chrome-headless-shell bun test/shots.ts shots             # every screen
-CHROME=/path/to/chrome-headless-shell bun test/shots.ts shots flight map  # some of them
-```
-
-`WAIT` is how many milliseconds each screen gets to load, `DPR` the pixel density and `LANES` how many browsers run at once, one unless you say more. The browser draws with the processor, so it says nothing about speed, and it has no Core Motion, haptics, widgets or real location. Those need an iPhone.
+`bun run boot` exports the iOS bundle and starts it with stubbed native modules to catch broken imports. The web build (`npx expo export -p web`) is only for screenshots against `test/serve.ts` via `CHROME=/path/to/chrome-headless-shell bun test/shots.ts shots`.
