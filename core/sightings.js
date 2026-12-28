@@ -192,7 +192,10 @@ export function createLogbook({ api, cache, now = Date.now, makeId = newId, wher
         settle({ ...s, server: list.filter(validSighting), loaded: true });
         break;
       }
-    } catch { failed = true; }
+    } catch (e) {
+      console.warn('logbook unavailable, showing the last copy', e);
+      failed = true;
+    }
     loading = false; publish();
     return send();
   }
