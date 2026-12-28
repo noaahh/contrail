@@ -50,6 +50,7 @@ test('a look counts what was heard, and what the network knew was there', () => 
   const { cells, levels } = s.reception({ days: 1 }).by.garden;
   expect(cells.map(([az, , range, ...n]) => [az, RANGES[range].name, ...n])).toEqual([[0, '100 to 200 km', 0, 2, 0], [0, '25 to 50 km', 4, 2, 2]]); // the far one stands lower
   expect(levels).toEqual([[0, 3, -7, 4]]);
+  expect(s.reception({ days: 1 }).home).toEqual({ lat: location.lat, lon: location.lon, eye: 408 + 1.7, sea: 0 });
   expect(s.reception({ days: 1, now: T + 3 * 86400000 }).by.garden.cells).toEqual([]);
   expect(s.reception({ days: 0, now: T + 3 * 86400000 }).by.garden.cells.length).toBe(2);
 });

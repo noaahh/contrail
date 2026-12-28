@@ -2,7 +2,7 @@ import { memo, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import { readCompare } from '../api.js';
 import { actions } from '../store.js';
-import { openSky } from '../area.js';
+import { openSky, openStation } from '../area.js';
 import { age, GROUPS, groupOf, keepOrder, matches, metres, sortPlanes, stateOf, unplaced, viaWords, whyFrom } from '../../core/compare.js';
 import { compass, number } from '../../core/words.js';
 import { useStore } from '../ui/hooks.js';
@@ -208,6 +208,7 @@ function Inspect({ plane: p, sources, now, trail }) {
           return values.some(Boolean) && <tr key={name}><th scope="row" className="py-[3px] text-left font-normal text-soft">{name}</th>{values.map((v, i) => <td key={has[i].id} className="pl-2 text-right whitespace-nowrap">{v ?? DASH}</td>)}</tr>;
         })}</tbody>
       </table>
+      {sources.some((s) => s.can.frames && p.by[s.id]) && <Button variant="outline" onClick={() => openStation('signal')}>See its messages</Button>}
       {inSky && <Button variant="amber" onClick={() => { openSky(); actions.setMode?.('overview'); actions.lookAt?.(p.hex); }}>Show it on the map</Button>}
     </div>
   );

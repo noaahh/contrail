@@ -6,6 +6,7 @@ import { store } from './store.js';
 export const TABS = [
   { key: 'compare', name: 'Compare' },
   { key: 'reception', name: 'Reception' },
+  { key: 'signal', name: 'Signal' },
   { key: 'health', name: 'Health' },
   { key: 'storage', name: 'Storage' },
 ];

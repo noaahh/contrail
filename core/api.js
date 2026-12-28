@@ -95,8 +95,18 @@ export function createApi(origin = '') {
     resume();
   }
 
+  // The raw messages a receiver hears, as they come: of one aircraft, or a sample of all of them. onData gets
+  // { now, src, state: 'connecting' | 'open' | 'lost' (the receiver), frames: [{ t, hex, level, icao }], skipped }.
+  // Returns a function that stops it.
+  function watchFrames({ hex, src, onData, onError, EventSource = globalThis.EventSource }) {
+    const es = new EventSource(url(`/api/frames?${new URLSearchParams(Object.entries({ hex, src }).filter(([, v]) => v))}`));
+    es.addEventListener('frames', (e) => onData(JSON.parse(e.data)));
+    es.addEventListener('error', () => onError?.());
+    return () => es.close();
+  }
+
   return {
-    watchAircraft, readAircraft,
+    watchAircraft, readAircraft, watchFrames,
     readConfig: () => getJson('/api/config'), // home, radius, map layers, airports
     readFlight: (hex) => getJson(`/api/flight/${encodeURIComponent(hex)}`), // photo, owner, manufacturer
     readHistory: (limit = 20, since = 0, until) =>

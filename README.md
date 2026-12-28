@@ -129,6 +129,7 @@ SIMULATE=http://localhost:8099 PORT=5174 bun start
 
 - Compare lists every plane as each source has it, before they are merged: how old the position is, how loud the plane is heard, how far apart the sources put it, and whose position Contrail draws.
 - Reception unrolls the horizon with your hills in it and shows how much of the traffic your antenna hears there. It counts against the planes another source knew about, so an empty patch of sky does not look like a deaf one. Below it, level against distance.
+- Signal shows the raw messages of a plane as they come. Choose one to see its bits and what they say, how an even and an odd position make one place, and how that place becomes a point in your sky. It needs a receiver with a `frames` address.
 - Storage shows how much the recorded ways of planes take. There you can keep old ones with fewer points, or delete them.
 - Health shows contact, message rate, noise and the load of the decoder over time, and says for each gap whether the source failed, was not asked or Contrail was not running.
 

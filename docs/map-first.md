@@ -63,7 +63,7 @@ Later: how far your antenna follows planes in each direction, and `Flown` as a d
 
 1. Done: the map opens first, with the height lines, filled and hollow planes, and the chosen plane's time in sight.
 2. Done: the horizon strip, and no sky on the desktop.
-3. Signal, see [station.md](station.md).
+3. Done: Signal, see [station.md](station.md).
 4. Done: the tracks are stored, and `Flown` draws them.
 5. `Heard`: your antenna's reception on the ground. The feed ends 40 nautical miles from home by default. With an antenna that hears further, the map should show all of it.
 

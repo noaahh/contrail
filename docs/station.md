@@ -1,6 +1,6 @@
 # Station: the web app as a desk for the data
 
-Concept. Built so far: steps 2 and 3 of the order below, with the pages Compare, Reception and Health, and step 1, the Archive. The phone app is for standing outside. The web app becomes a tab that stays open: the live sky as today, plus a place to see how the data comes about. The receiver does not exist yet, so everything has to work without it, and the real one has to fit in later by changing a line of `config.json`.
+Concept. Built: steps 1 to 4 of the order below, with the pages Compare, Reception, Signal, Health and Storage, and the Archive. The phone app is for standing outside. The web app becomes a tab that stays open: the live sky as today, plus a place to see how the data comes about. The receiver does not exist yet, so everything has to work without it, and the real one has to fit in later by changing a line of `config.json`.
 
 ## The idea in one paragraph
 
@@ -150,7 +150,7 @@ The other sizes are guesses, assuming 80 planes in range on average and 1,000 me
 1. Archive, done. It needs neither hardware nor the fake, and works on passes that are already recorded.
 2. Backbone, done: what a source can do, how a plane is heard, the lists before the merge, `/api/sources`. Nothing visible changed.
 3. Fake receiver over HTTP, then Compare, Reception and Health, done.
-4. Frames: encoder, decoder, Beast over TCP, `/api/frames` and the check against the real `readsb` (`bench/check-readsb.js`), done; Signal page next.
+4. Frames: encoder, decoder, Beast over TCP, `/api/frames` and the check against the real `readsb` (`bench/check-readsb.js`), done, and the Signal page (`src/station/Signal.jsx`, `core/trace.js`).
 5. Hardware. Change the address, start on a fresh `station.sqlite`, and compare the first days with adsb.lol.
 
 Each step is useful if the next one never comes.

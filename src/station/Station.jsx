@@ -5,10 +5,11 @@ import { useStore } from '../ui/hooks.js';
 import { Page } from '../ui/Page.jsx';
 import { Compare } from './Compare.jsx';
 import { Reception } from './Reception.jsx';
+import { Signal } from './Signal.jsx';
 import { Health } from './Health.jsx';
 import { Storage } from './Storage.jsx';
 
-const PAGES = { compare: Compare, reception: Reception, health: Health, storage: Storage };
+const PAGES = { compare: Compare, reception: Reception, signal: Signal, health: Health, storage: Storage };
 
 // Choose a plane here and it is the chosen one on the map as well. One that sends no position is not in
 // the sky, so it is only kept here (store `traced`).

@@ -134,6 +134,8 @@ export function createStation({ dir, simulated = false, config, sources, horizon
       return {
         since: db.get('SELECT min(day) AS day FROM cells').day, horizon: horizon.state(), by,
         skyline: hills && skylineRound(hills, config.blocked),
+        // Where you stand, for working out a direction: your eyes and sea level, m above the ellipsoid.
+        home: { lat, lon, eye: frame.h, sea: horizon.geoid().undulation(lat, lon) },
       };
     },
   };

@@ -5,7 +5,7 @@ What was built differs from this in four ways, decided when it met real numbers:
 - The map keeps the whole window, and the sky is only on phones, see [map-first.md](map-first.md). The navigation sits in its corner, above the next pass, and there is no rail.
 - Compare is a dense table of every plane, with the chosen one beside it.
 - Reception shows the share of known planes that were heard, not a bare count, and puts the planes of this moment on top.
-- Signal has to show all four steps at once on a laptop. It is not built yet.
+- Signal shows all of it on one page: the message as bits, the two rulers of a pair, the way from home and the spot in the sky. With nothing chosen it shows a position that changes every five seconds.
 
 Open [the study](station-mockup.html), choose a plane and press Trace this plane. Try a position, then Identity. Change the source menu to adsb.lol only. The menu switches fictional scenarios for review only. The study loops example rows and illustrates the steps without decoding bytes or calculating positions.
 
