@@ -6,10 +6,11 @@ const HOME = { lat: 46.5, lon: 7.5 }, at = (h: number, m: number, day = 20) => n
 const seen = (id: string, t: number, o: Partial<Sighting> = {}): Sighting => ({ id, hex: `a0000${id}`, at: t, callsign: 'SWR962', registration: 'HB-JCA', type: 'BCS3', aircraft: null, airline: 'Swiss', origin: 'GVA', destination: 'BER', originCity: 'Geneva', destinationCity: 'Berlin', leg: 'GVA → BER', ...o });
 
 test('sessions: newest first, a gap of 45 minutes', () => {
-  const log = [seen('3', at(14, 49)), seen('2', at(14, 21)), seen('1', at(14, 8)), seen('0', at(9, 0, 19), { origin: null, destination: null, originCity: null, destinationCity: null, leg: null })];
+  const log = [seen('3', at(14, 49), { place: { kind: 'home' } }), seen('2', at(14, 21), { place: { kind: 'away', lat: 46.515, lon: 7.522 } }), seen('1', at(14, 8)), seen('0', at(9, 0, 19), { origin: null, destination: null, originCity: null, destinationCity: null, leg: null })];
   const s = sessionsOf(log, new Set(['2']), HOME, at(20, 38));
   expect(s.map((x) => [x.day, x.when, x.data.map((r) => r.id)])).toEqual([['Today', '14:08 to 14:49', ['3', '2', '1']], ['Yesterday', '09:00', ['0']]]);
-  expect(s[0].data[1]).toMatchObject({ name: 'Swiss A220', from: { code: 'GVA', city: 'Geneva' }, to: { code: 'BER', city: 'Berlin' }, big: null, detail: 'HB-JCA · SWR962', waiting: true, time: '14:21' });
+  expect(s[0].data[1]).toMatchObject({ name: 'Swiss A220', from: { code: 'GVA', city: 'Geneva' }, to: { code: 'BER', city: 'Berlin' }, big: null, detail: 'HB-JCA · SWR962 · About 2.4 km north east of home', waiting: true, time: '14:21' });
+  expect([s[0].data[0].detail, s[0].data[2].detail]).toEqual(['HB-JCA · SWR962 · Home', 'HB-JCA · SWR962']);
   expect(s[1].data[0]).toMatchObject({ from: null, to: null, big: 'HB-JCA', detail: 'SWR962' });
   expect(sessionsOf([seen('1', at(9, 0), { origin: null, originCity: null })], new Set(), HOME, at(20, 0))[0].data[0]).toMatchObject({ from: null, big: 'To Berlin' });
   expect(sessionsOf([seen('1', at(9, 0), { callsign: 'HBKXA', registration: 'HB-KXA', origin: null, destination: null, originCity: null, destinationCity: null })], new Set(), HOME, at(20, 0))[0].data[0]).toMatchObject({ big: 'HB-KXA', detail: '' });

@@ -1,5 +1,6 @@
 import { journal } from '@core/collection.js';
 import { airlineName, typeNames } from '@core/names.js';
+import { placeWords } from '@core/seen-place.js';
 import { sunPosition } from '@core/sun.js';
 import { phaseOf } from '@core/theme.js';
 import type { Phase } from '../engine/heavens';
@@ -35,7 +36,7 @@ export function sessionsOf(log: Sighting[], waiting: Set<string>, home: Point, n
         id: e.id, at: e.at, name: x.who, time: hhmm(e.at), family: type?.family ?? null, waiting: waiting.has(e.id) || !!e.placePending,
         from: both ? { code: e.origin!, city: e.originCity } : null, to: both ? { code: e.destination!, city: e.destinationCity } : null,
         // A private plane's callsign is its registration again.
-        big, detail: [e.registration, e.callsign === e.registration?.replace('-', '') ? null : e.callsign].filter((x) => x && x !== big).join(' · '),
+        big, detail: [e.registration, e.callsign === e.registration?.replace('-', '') ? null : e.callsign, e.place && placeWords(e.place, home)].filter((x) => x && x !== big).join(' · '),
         // The light it flew in. Home is near enough for that, wherever you stood.
         phase: phaseOf(sunPosition(e.at, home.lat, home.lon).altitude) as Phase,
         first: i < all.length - 1 ? x.first : null, // on the first evening everything would be a first
