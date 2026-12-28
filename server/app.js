@@ -24,6 +24,7 @@ import { createOverhead } from './overhead.js';
 import { createHomeHorizon } from './horizon.js';
 import { createStation } from './station.js';
 import { spanOf } from '../core/health.js';
+import { ARCHIVE_MAX } from '../core/archive.js';
 import { createAlerts, TICK_MS } from './alerts.js';
 import { alertView } from './alert-copy.js';
 import { createApns } from './apns.js';
@@ -276,7 +277,7 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
       new Response(null, { status: devices.sent.setActivityToken(id, pass, await body(req)) ? 204 : 404, headers })],
     ['GET', /^\/api\/history$/, (req, headers, _, url) => json(req, headers, {
       passes: db.history({ since: int(url.searchParams.get('since'), 0, 8.64e15),
-        until: int(url.searchParams.get('until'), 8.64e15, 8.64e15), limit: int(url.searchParams.get('limit'), 50, 500) }).map(withCities),
+        until: int(url.searchParams.get('until'), 8.64e15, 8.64e15), limit: int(url.searchParams.get('limit'), 50, ARCHIVE_MAX) }).map(withCities),
       today: db.countDay(dayOf(Date.now())),
     })],
     ['GET', /^\/api\/stats$/, (req, headers) => json(req, headers, stats())],

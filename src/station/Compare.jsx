@@ -91,8 +91,8 @@ function Overlap({ counts, group, setGroup, sources }) {
   );
 }
 
-// On a small screen the type and the number of messages are only told of the chosen plane.
-const NARROW = 'max-[1399px]:hidden', roomy = (key) => /^(type$|messages:)/.test(key) && NARROW;
+// On a small screen the type, the last message and the number of messages are only told of the chosen plane.
+const NARROW = 'max-[1399px]:hidden', roomy = (key) => /^(type$|heardAt:|messages:)/.test(key) && NARROW;
 const PLANE = [['plane', 'Plane', 'left'], ['type', 'Type', 'left'], ['dist', 'Distance'], ['el', 'Direction'], ['alt', 'Altitude ft']];
 const columns = (s) => (s.can.reception ? [['posAt', 'Position'], ['heardAt', 'Message'], ['level', 'Level dBFS'], ['messages', 'Messages']] : [['posAt', 'Position']]).map(([f, name]) => [`${f}:${s.id}`, name]);
 
@@ -115,7 +115,7 @@ function Table({ rows, sources, now, sort, setSort, traced, setHeld }) {
         <thead className="sticky top-0 z-[1] bg-[var(--sheet)] text-soft shadow-[0_1px_0_var(--line)]">
           <tr>
             <th className={NARROW} /><th colSpan={PLANE.length - 1} />
-            {sources.map((s) => <th key={s.id} scope="colgroup" colSpan={Math.min(3, columns(s).length)} className="border-l border-line px-2.5 pt-2 text-left font-medium text-ink"><span className="flex items-center gap-1.5 whitespace-nowrap"><Mark source={s} /><span className="truncate max-[1399px]:max-w-[84px]">{s.id}</span></span></th>).flatMap((th, i) => [th, sources[i].can.reception && <th key={`${sources[i].id} more`} className={NARROW} />])}
+            {sources.map((s) => <th key={s.id} scope="colgroup" colSpan={Math.min(2, columns(s).length)} className="border-l border-line px-2.5 pt-2 text-left font-medium text-ink"><span className="flex items-center gap-1.5 whitespace-nowrap"><Mark source={s} /><span className="truncate max-[1399px]:max-w-[84px]">{s.id}</span></span></th>).flatMap((th, i) => [th, sources[i].can.reception && <th key={`${sources[i].id} more`} colSpan={2} className={NARROW} />])}
             {two && <th className="border-l border-line" />}
           </tr>
           <tr>{PLANE.map((c) => Head(c))}{sources.map((s) => columns(s).map((c, i) => Head(c, i === 0)))}{two && Head(['apart', 'Apart'], true)}</tr>
@@ -150,7 +150,7 @@ function Cells({ s, c, now, drawn }) {
   return (
     <>
       <td className={first}>{pos}</td>
-      <td className={cell}>{c?.heardAt == null ? DASH : age(now - c.heardAt)}</td>
+      <td className={cx(cell, NARROW)}>{c?.heardAt == null ? DASH : age(now - c.heardAt)}</td>
       <td className={cell}>{c?.level == null ? DASH : <span className="inline-flex items-center gap-2"><Level level={c.level} />{c.level.toFixed(1)}</span>}</td>
       <td className={cx(cell, NARROW)}>{c?.messages == null ? DASH : number.format(c.messages)}</td>
     </>
@@ -202,10 +202,10 @@ function Inspect({ plane: p, sources, now, trail }) {
       <p className="text-sm leading-relaxed">{whyFrom(p, now)}{p.apart != null && ` Moved on to the same moment, the two are ${metres(p.apart)} apart.`}</p>
       <Ages trail={trail} sources={has} now={now} />
       <table className="w-full table-fixed text-[13px] tabular-nums">
-        <thead><tr><td className="w-[92px]" />{has.map((s) => <th key={s.id} scope="col" className="pb-1 pl-3 text-right font-medium"><span className="inline-flex max-w-full items-center gap-1.5"><Mark source={s} /><span className="truncate">{s.id}</span></span></th>)}</tr></thead>
+        <thead><tr><td className="w-[86px]" />{has.map((s) => <th key={s.id} scope="col" className="pb-1 pl-3 text-right font-medium"><span className="inline-flex max-w-full items-center gap-1.5"><Mark source={s} /><span className="truncate">{s.id}</span></span></th>)}</tr></thead>
         <tbody>{FIELDS.map(([name, read]) => {
           const values = has.map((s) => read(p.by[s.id], now) || null);
-          return values.some(Boolean) && <tr key={name}><th scope="row" className="py-[3px] text-left font-normal text-soft">{name}</th>{values.map((v, i) => <td key={has[i].id} className="pl-2 text-right">{v ?? DASH}</td>)}</tr>;
+          return values.some(Boolean) && <tr key={name}><th scope="row" className="py-[3px] text-left font-normal text-soft">{name}</th>{values.map((v, i) => <td key={has[i].id} className="pl-2 text-right whitespace-nowrap">{v ?? DASH}</td>)}</tr>;
         })}</tbody>
       </table>
       {inSky && <Button variant="amber" onClick={() => { openSky(); actions.setMode?.('home'); actions.lookAt?.(p.hex); }}>Show it in the sky</Button>}

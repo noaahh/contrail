@@ -18,7 +18,7 @@ import { homeAlert } from './home-alert.js';
 import { AreaNav } from './ui/AreaNav.jsx';
 import { watchArea } from './area.js';
 
-const Station = lazy(() => import('./station/Station.jsx'));
+const AREAS = { archive: lazy(() => import('./archive/Archive.jsx')), station: lazy(() => import('./station/Station.jsx')) };
 
 const open = (panel) => () => store.set({ panel: store.get().panel === panel ? null : panel, menuSection: null });
 
@@ -60,9 +60,9 @@ function Simulated() {
 }
 
 function Desktop({ log }) {
-  const mode = useStore((s) => s.mode), panel = useStore((s) => s.panel), selected = useStore((s) => !!s.selected), station = useStore((s) => s.area === 'station');
-  useEffect(() => store.set({ insets: { top: 0, bottom: 24, rest: 24, right: panel && panel !== 'outside' ? 420 : 0 }, covered: panel === 'outside' || station }), [panel, station]);
-  if (station) return <Suspense><Station /></Suspense>;
+  const mode = useStore((s) => s.mode), panel = useStore((s) => s.panel), selected = useStore((s) => !!s.selected), Area = AREAS[useStore((s) => s.area)];
+  useEffect(() => store.set({ insets: { top: 0, bottom: 24, rest: 24, right: panel && panel !== 'outside' ? 420 : 0 }, covered: panel === 'outside' || !!Area }), [panel, Area]);
+  if (Area) return <Suspense><Area /></Suspense>;
   return (
     <>
       <AreaNav className="absolute top-6 left-6 w-[340px]" />

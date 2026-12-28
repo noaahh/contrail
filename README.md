@@ -105,6 +105,10 @@ SIMULATE=http://localhost:8099 PORT=5174 bun start
 
 `SIMULATE` takes home and everything else from your `config.json`, but every plane from there. It looks nothing up, sends no alerts, says "Simulated planes" on the page and keeps its data in `simulated/` inside the data directory. A real history is never mixed with it: neither kind opens the other's database, and a source that turns out to be simulated without saying so in the config is refused. `--from live` hears the planes a running Contrail sees instead of made-up ones, `--from recording` those of `bench/record.js`. How loud and how often it hears them is guesswork and says nothing about a real antenna.
 
+### Archive
+
+`Archive` in the web app has every pass the server recorded, up to the latest 20,000: how many when, by aircraft, airline, route, direction, height or hour, as a list to sort and filter, and as CSV or JSON to take away.
+
 ### Station
 
 `Station` in the web app shows where the planes come from. The pages about the antenna need a receiver, your own or the made-up one.

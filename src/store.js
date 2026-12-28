@@ -84,7 +84,7 @@ let snap = {
   discRect: null, // { x, y, w, h }: where the radar disc sits, so the compass keeps clear of it
   occupied: [],   // [{ x, y, w, h }]: the overlay's cards and buttons on the sky, kept clear of plane labels
   covered: false, // a sheet or Outside covers the sky: the scene stops idle rendering
-  area: 'sky', tab: null, lastTab: null, // area.js: 'sky' or 'station', and which page of the Station
+  area: 'sky', tab: null, lastTab: null, // area.js: 'sky', 'archive' or 'station', and which page of the Station
   traced: null,   // hex: the plane chosen in the Station, also one without a position
   panel: null,    // 'tonight' | 'collection' | 'menu' | 'outside'
   menuSection: null, exampleLocation: false,

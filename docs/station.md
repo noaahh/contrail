@@ -1,6 +1,6 @@
 # Station: the web app as a desk for the data
 
-Concept. Built so far: steps 2 and 3 of the order below, with the pages Compare, Reception and Health. The phone app is for standing outside. The web app becomes a tab that stays open: the live sky as today, plus a place to see how the data comes about. The receiver does not exist yet, so everything has to work without it, and the real one has to fit in later by changing a line of `config.json`.
+Concept. Built so far: steps 2 and 3 of the order below, with the pages Compare, Reception and Health, and step 1, the Archive. The phone app is for standing outside. The web app becomes a tab that stays open: the live sky as today, plus a place to see how the data comes about. The receiver does not exist yet, so everything has to work without it, and the real one has to fit in later by changing a line of `config.json`.
 
 ## The idea in one paragraph
 
@@ -73,7 +73,7 @@ One count is one plane at one look, every 15 seconds. Three numbers are kept per
 | `GET /api/compare` | Built. Every plane as each source has it, and where it is in the sky |
 | `GET /api/health?span=` | Built. Each source over time: requests, failures, planes, message rate, noise, decoder load |
 | `GET /api/frames?hex=` | Live stream of the frames of one plane. Without `hex` a sample, never all of them |
-| `GET /api/archive` | Passes, filtered and grouped, as JSON or CSV |
+| `GET /api/history?limit=20000&since=` | Built. The passes. The Archive filters, groups and exports them in the page |
 
 ## The fake receiver
 
@@ -140,7 +140,7 @@ The sizes are guesses, assuming 80 planes in range on average and 1,000 messages
 
 ## Order
 
-1. Archive. It needs neither hardware nor the fake, and works on passes that are already recorded.
+1. Archive, done. It needs neither hardware nor the fake, and works on passes that are already recorded.
 2. Backbone, done: what a source can do, how a plane is heard, the lists before the merge, `/api/sources`. Nothing visible changed.
 3. Fake receiver over HTTP, then Compare, Reception and Health, done.
 4. Frames: encoder, decoder, Beast over TCP, the check against the real `readsb`, then Signal.
