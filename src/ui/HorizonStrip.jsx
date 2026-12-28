@@ -12,6 +12,7 @@ const H = 96, LEFT = 34, REACH = 16;
 // Under the map: the horizon once round with the planes of this moment, the ones behind a hill hollow as on the
 // map, and the chosen one's way across. The plane under the mouse is marked in both.
 export function HorizonStrip({ className, style }) {
+  const flown = useStore((s) => !!s.flown); // then the lines are not on the map
   const [ref, width] = useWidth();
   const skyline = useStore((s) => s.skyline), horizon = useStore((s) => s.horizon), around = useStore((s) => s.around);
   const selected = useStore((s) => s.selectedHex), pointed = useStore((s) => s.pointed), ahead = useStore((s) => s.ahead);
@@ -34,7 +35,7 @@ export function HorizonStrip({ className, style }) {
         <p className="flex items-center gap-x-4 max-[960px]:hidden">
           <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-2 rounded-full bg-ink" />In sight</span>
           <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-2 rounded-full border border-soft" />Behind the hills</span>
-          {skyline && <span className="flex items-center gap-1.5"><span aria-hidden="true" className="h-0.5 w-4 bg-[#8cafeb]" />Inside it, planes at that height are in sight</span>}
+          {skyline && !flown && <span className="flex items-center gap-1.5"><span aria-hidden="true" className="h-0.5 w-4 bg-[#8cafeb]" />Inside it, planes at that height are in sight</span>}
         </p>
       </div>
       <div ref={ref}>

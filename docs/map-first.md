@@ -34,7 +34,7 @@ the horizon, once round: hills, planes, the chosen one's way across
 ```
 
 - The horizon strip is what stays of the sky. It is the drawing Reception already uses, with the planes of the moment. Point at a plane in one and it lights up in the other. It can be folded away.
-- One layer at a time over the live planes: `In sight` (the height lines, the default), `Heard` (your antenna's reception on the ground), `Flown` (where planes have been, from the archive).
+- One layer at a time over the live planes: `In sight` (the height lines, the default), `Heard` (your antenna's reception on the ground), `Flown` (where planes have been).
 - Choosing a plane works as it does now and carries over to Archive and Station. `Show it in the sky` there becomes `Show it on the map`.
 
 ## What happens to the sky
@@ -49,20 +49,22 @@ What decides is `src/sky-first.js`: a narrow window or a phone on its side gets 
 
 ## Where planes have been
 
-Of a pass only the closest point is kept today, and a plane's trail is only in memory. With a receiver the ways planes took are the most interesting thing it collects, so they should be stored, for every plane and not only those that come over.
+Built. Every plane's way is stored, not only of those that come over (`server/tracks.js`, `core/tracks.js`).
 
 - One track per flight and source, so that what your antenna heard can be drawn apart from what adsb.lol knew.
-- Only the points that matter: a new one when it turns, climbs or changes speed, and one a minute otherwise. A straight stretch needs two.
-- In a file of its own next to `station.sqlite`, with a time after which it is deleted.
+- Only the points that matter: a new one when it turns, climbs or changes speed. A straight stretch needs two.
+- In a file of its own, `tracks.sqlite`, kept for good. The Storage page of the Station compacts or deletes what is older than a time you choose. Nothing is deleted by itself.
 
-Out of it come the way of a pass in the Archive, `Flown` as real lines or as a density, and how far your antenna follows planes in each direction. It does not need the receiver to begin: the sources there are now fill it the same way.
+`Flown` draws them in place of the height lines, coloured by height, for an hour, a day or a week. A pass in the Archive shows its own. The chosen live plane shows what is on record of its flight, also from before the page was opened.
+
+Later: how far your antenna follows planes in each direction, and `Flown` as a density if the lines get too many.
 
 ## Order
 
 1. Done: the map opens first, with the height lines, filled and hollow planes, and the chosen plane's time in sight.
 2. Done: the horizon strip, and no sky on the desktop.
 3. Signal, see [station.md](station.md).
-4. Store the tracks, then `Flown` from them.
+4. Done: the tracks are stored, and `Flown` draws them.
 5. `Heard`: your antenna's reception on the ground. The feed ends 40 nautical miles from home by default. With an antenna that hears further, the map should show all of it.
 
 ## Not doing

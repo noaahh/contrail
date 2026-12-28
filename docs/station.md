@@ -72,6 +72,9 @@ One count is one plane at one look, every 15 seconds. Three numbers are kept per
 | `GET /api/reception?days=` | Built. Coverage grid, level against distance, the skyline, for a span of days |
 | `GET /api/compare` | Built. Every plane as each source has it, and where it is in the sky |
 | `GET /api/health?span=` | Built. Each source over time: requests, failures, planes, message rate, noise, decoder load |
+| `GET /api/tracks?since=&until=&src=&hex=&limit=` | Built. The ways planes took, the latest first, at most 10,000. `data` is packed, see `core/tracks.js` |
+| `GET /api/tracks/usage?before=` | Built. How much they take, by age, and what is older than `before` |
+| `POST /api/tracks/compact` `{ before }`, `DELETE /api/tracks?before=` | Built. Fewer points, or none, for tracks that ended before a time that has to be given. `more: true` means ask again |
 | `GET /api/frames?hex=` | Live stream of the frames of one plane. Without `hex` a sample, never all of them |
 | `GET /api/history?limit=20000&since=` | Built. The passes. The Archive filters, groups and exports them in the page |
 
@@ -113,6 +116,7 @@ A new area next to the sky, loaded only when opened. Working name: Station.
 | Archive: passes by hour, type, route, height, runway | real | no | real, more complete |
 | Compare: who hears which plane, and how old it is | no | works | real |
 | Reception: range, level, skyline against what is heard | no | works | real |
+| Storage: what the tracks take, compact or delete them | real | works | real |
 | Signal: one plane from raw bytes to a point in the sky | no | works | real |
 | Health: message rate, gaps, load, last contact | in part | works | real |
 
@@ -126,17 +130,20 @@ As everywhere, rules live in `core/` (decoding, geometry, what a value means in 
 
 ## What we keep
 
-Signal data goes into a second database, `station.sqlite`. It is large and replaceable, while the main one is small and precious, so backups stay quick.
+Signal data goes into a second database, `station.sqlite`, and the tracks into a third, `tracks.sqlite`. They are large and replaceable, while the main one is small and precious, so backups stay quick.
 
 | Data | Kept | Rough size |
 |---|---|---|
 | Passes, sightings, logbook | for good, as today | small |
+| Tracks: the way of every plane, per flight and source | for good, until compacted or deleted on the Storage page, built | about 8 bytes a point, 2 points for a straight stretch |
 | Coverage grid per day | for good | small |
 | Summary per source and minute | 90 days, built | under 1 MB a day |
 | Summary per plane and minute | 90 days, not built, no page needs it yet | about 10 MB a day |
 | Raw frames | 1 to 3 days, on the Pi | about 2 GB a day before compression |
 
-The sizes are guesses, assuming 80 planes in range on average and 1,000 messages a second. Raw frames stay on the Pi because `readsb` can write them to compressed files itself (`--dump-beast`).
+A track keeps a point when the plane was more than 30 m beside, 150 m ahead or behind, or 75 ft above or below the straight line between its neighbours. Compacted, that is 250 m, 600 m and 400 ft. A crash loses at most the last minute.
+
+The other sizes are guesses, assuming 80 planes in range on average and 1,000 messages a second. Raw frames stay on the Pi because `readsb` can write them to compressed files itself (`--dump-beast`).
 
 ## Order
 

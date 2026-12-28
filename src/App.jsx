@@ -17,6 +17,8 @@ import { PickPlace } from './ui/Place.jsx';
 import { HomeAlert, ViewedFrom } from './ui/HomeAlert.jsx';
 import { homeAlert } from './home-alert.js';
 import { AreaNav } from './ui/AreaNav.jsx';
+import { FlownPanel } from './ui/Flown.jsx';
+import { hideFlown, showFlown } from './flown.js';
 import { watchArea } from './area.js';
 
 const AREAS = { archive: lazy(() => import('./archive/Archive.jsx')), station: lazy(() => import('./station/Station.jsx')) };
@@ -39,7 +41,7 @@ export default function App() {
   }, [phase]);
   useEffect(watchArea, []);
   useEffect(() => {
-    const key = (e) => { if (e.key === 'Escape' && !store.get().panel && !store.get().seenAt) actions.deselect?.(); };
+    const key = (e) => { if (e.key !== 'Escape' || store.get().panel || store.get().seenAt) return; if (store.get().selectedHex) actions.deselect?.(); else if (store.get().flown) hideFlown(); };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
   }, []);
@@ -62,13 +64,14 @@ function Simulated() {
 
 function Desktop({ log }) {
   const mode = useStore((s) => s.mode), panel = useStore((s) => s.panel), selected = useStore((s) => !!s.selected), Area = AREAS[useStore((s) => s.area)];
-  const sky = useSkyFirst(), low = useLow(), strip = useStore((s) => s.settings.strip) && !sky && !low, below = strip ? STRIP_H + 36 : 24; // px taken at the bottom
+  const flown = useStore((s) => !!s.flown), one = useStore((s) => !!s.flown?.one); // one: a day in the past, nothing live beside it
+  const sky = useSkyFirst(), low = useLow(), strip = useStore((s) => s.settings.strip) && !sky && !low && !one, below = strip ? STRIP_H + 36 : 24; // px taken at the bottom
   useEffect(() => store.set({ insets: { top: 0, bottom: below, rest: below, right: panel && panel !== 'outside' ? 420 : 0 }, covered: panel === 'outside' || !!Area }), [panel, Area, below]);
   if (Area) return <Suspense><Area /></Suspense>;
   return (
     <>
       <AreaNav className="absolute top-6 left-6 w-[340px]" />
-      <div className={cx('absolute top-[84px] left-6 w-[340px]', selected && panel && 'max-[1220px]:hidden', selected && 'max-[790px]:hidden')}><NextCard log={log} /></div>
+      <div className={cx('absolute top-[84px] left-6 w-[340px]', selected && panel && 'max-[1220px]:hidden', selected && 'max-[790px]:hidden')}>{flown ? <FlownPanel /> : <NextCard log={log} />}</div>
       {selected
         ? <div data-interactive className="glass absolute top-6 w-[380px] overflow-y-auto rounded-2xl" style={{ right: panel ? 444 : 24, maxHeight: `calc(100% - ${below + 24 + 56}px)` }}><PlaneCard log={log} /></div>
         : !panel && <ConditionsPill className="absolute top-6 right-6 max-w-[min(520px,calc(100%-420px))] text-left" />}
@@ -84,7 +87,8 @@ function Desktop({ log }) {
         <Recentre />
       </div>
       <nav aria-label="More" className={cx('absolute flex gap-2', panel ? 'right-[444px]' : 'right-6')} style={{ bottom: below }}>
-        {!sky && !low && <Button aria-pressed={strip} onClick={() => setSetting('strip', !strip)}>Horizon</Button>}
+        {!sky && <Button aria-pressed={flown} onClick={() => (flown ? hideFlown() : showFlown())}>Flown</Button>}
+        {!sky && !low && !one && <Button aria-pressed={strip} onClick={() => setSetting('strip', !strip)}>Horizon</Button>}
         <Button aria-pressed={panel === 'tonight'} onClick={open('tonight')}>Sky timeline</Button>
         <Button aria-pressed={panel === 'collection'} onClick={open('collection')}>Logbook</Button>
         <Button aria-label="Menu" aria-pressed={panel === 'menu'} className="px-3.5" onClick={open('menu')}><MenuIcon className="size-5" /></Button>

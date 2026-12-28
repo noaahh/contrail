@@ -3,12 +3,13 @@ import { ArrowDown, ArrowUp, Download, X } from 'lucide-react';
 import { readHistory } from '../api.js';
 import { actions, store } from '../store.js';
 import { openSky } from '../area.js';
+import { showFlown } from '../flown.js';
 import { ARCHIVE_MAX, countBy, GROUPINGS, overTime, pick, REACH, reachStart, sortPasses, spanWords, toCsv } from '../../core/archive.js';
 import { typeNames } from '../../core/names.js';
 import { dayOf, hhmm, midnight, shortDate, WEEK } from '../../core/time.js';
 import { timeline } from '../../core/tonight.js';
 import { compass, km, number } from '../../core/words.js';
-import { stats, useLog, useStore, useWidth } from '../ui/hooks.js';
+import { stats, useLog, useSkyFirst, useStore, useWidth } from '../ui/hooks.js';
 import { cx } from '../ui/bits.jsx';
 import { Page } from '../ui/Page.jsx';
 import { PassSnapshot } from '../ui/PassSnapshot.jsx';
@@ -57,7 +58,9 @@ export default function Archive() {
 
 function Snapshot({ row, log, onClose, now }) {
   const live = useStore((s) => s.sky.some((p) => p.hex === row.hex));
-  return <PassSnapshot row={row} log={log.log} now={now} live={live} onClose={onClose} onShow={() => { openSky(); actions.setMode?.('overview'); actions.select?.(row.hex, { look: true }); store.set({ panel: null }); }} />;
+  const { hex, at, firstAt, lastAt, src } = row.pass, sky = useSkyFirst();
+  const way = () => { actions.deselect?.(); showFlown({ one: { hex, at, firstAt, lastAt, src, who: row.who } }); openSky(); actions.setMode?.('overview'); store.set({ panel: null }); };
+  return <PassSnapshot row={row} onWay={sky ? undefined : way} log={log.log} now={now} live={live} onClose={onClose} onShow={() => { openSky(); actions.setMode?.('overview'); actions.select?.(row.hex, { look: true }); store.set({ panel: null }); }} />;
 }
 
 function Export({ passes }) {

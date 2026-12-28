@@ -3,6 +3,9 @@
 // A point is { t (epoch ms), lat, lon, alt (ft, null unknown), gap (true: nothing is known between it and
 // the one before) }.
 import { FT, R_EARTH } from './geo.js';
+import { typeNames } from './names.js';
+import { DAY_MS, hhmm, midnight, shortDate } from './time.js';
+import { number } from './words.js';
 
 const RAD = Math.PI / 180, M_DEG = R_EARTH * RAD;
 export const GAP_MS = 90000;       // reports further apart are not joined by a line
@@ -100,9 +103,22 @@ export const TRACKS_MAX = 10000; // in one answer, the latest ones
 export const BANDS = [{ to: 1500, name: 'below 1500 m' }, { to: 4000, name: 'to 4000 m' }, { to: 8000, name: 'to 8000 m' }, { to: Infinity, name: 'higher' }];
 export const bandOf = (altFt) => (altFt == null ? BANDS.length - 1 : BANDS.findIndex((b) => altFt * FT < b.to));
 
+// One track in two lines: who, and when it was where it is pointed at (a point of it, null when it is not).
+export function trackLines(track, at, now) {
+  const day = midnight(at?.t ?? track.from) === midnight(now) ? '' : `${shortDate(at?.t ?? track.from, now)}, `;
+  const type = typeNames(track.type)?.short;
+  return [[track.callsign ?? track.registration ?? track.hex.toUpperCase(), type].filter(Boolean).join(', '),
+    at ? `${day}${hhmm(at.t)}${at.alt == null ? '' : ` at ${number.format(Math.round((at.alt * FT) / 10) * 10)} m`}` : `${day}${hhmm(track.from)} to ${hhmm(track.to)}`];
+}
+
 // How old tracks have to be to be compacted or deleted.
 export const OLDER = [{ key: 7, name: 'a week' }, { key: 30, name: '30 days' }, { key: 90, name: '90 days' }, { key: 365, name: 'a year' }];
 // The ages the Storage page counts them by, days: from (0: now) to.
 export const AGES = [{ key: 'week', name: 'Last 7 days', from: 0, to: 7 }, { key: 'month', name: '7 to 30 days', from: 7, to: 30 }, { key: 'quarter', name: '30 to 90 days', from: 30, to: 90 },
   { key: 'year', name: '90 days to a year', from: 90, to: 365 }, { key: 'older', name: 'Older than a year', from: 365, to: 1e5 }];
+// What a year adds in bytes, from the days recorded lately (server/tracks.js usage); null when that is less than one.
+export function paceOf({ now, oldest, ages }) {
+  const days = Math.min(AGES[0].to, (now - oldest) / DAY_MS);
+  return days >= 1 ? (ages[0].bytes / days) * 365 : null;
+}
 export const bytesWords = (n) => (n < 1000 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1000)} kB` : n < 1e9 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB` : `${(n / 1e9).toFixed(1)} GB`);

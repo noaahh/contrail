@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { addPoint, bandOf, COARSE, compact, createTrack, FINE, GAP_MS, pack, unpack, unpackText } from './tracks.js';
+import { addPoint, bandOf, COARSE, compact, createTrack, FINE, GAP_MS, pack, paceOf, trackLines, unpack, unpackText } from './tracks.js';
 
 const T0 = 1_800_000_000_000, M = Math.PI / 180 * 6371000, HOME = { lat: 47.3779, lon: 8.5403 };
 // x, y in m from home.
@@ -69,3 +69,17 @@ test('packed and back: to a metre, a tenth of a second and 25 ft, in about 8 byt
 });
 
 test('height bands', () => { expect([null, 0, 4000, 6000, 20000, 38000].map(bandOf)).toEqual([3, 0, 0, 1, 2, 3]); });
+
+test('a track in words, with the day when it is not today', () => {
+  const now = new Date(2026, 11, 28, 15, 0).getTime(), from = new Date(2026, 11, 28, 14, 2).getTime(), track = { hex: '4b1805', callsign: 'SWR8', type: 'BCS3', from, to: from + 29 * 60000 };
+  expect(trackLines(track, null, now)).toEqual(['SWR8, A220', '14:02 to 14:31']);
+  expect(trackLines(track, { t: from + 600000, alt: 11319 }, now)[1]).toBe('14:12 at 3,450 m');
+  expect(trackLines({ ...track, callsign: null, type: null }, { t: from - 86400000, alt: null }, now)).toEqual(['4B1805', '27 Dec, 14:02']);
+});
+
+test('what a year adds, once there is a day to go by', () => {
+  const ages = [{ bytes: 700 }], now = T0, day = 86400000;
+  expect(paceOf({ now, oldest: now - 100 * day, ages })).toBe(36500);
+  expect(paceOf({ now, oldest: now - 2 * day, ages })).toBe(127750);
+  expect(paceOf({ now, oldest: now - 3600000, ages })).toBe(null);
+});

@@ -16,7 +16,7 @@ const MIGRATIONS = [
 export const SAVE_MS = 60000; // a crash loses this much of the tracks in progress
 const WORK_MS = 2000;         // one request compacts or deletes for this long, then says there is more
 const CHUNK = { compact: 100, remove: 1000, pages: 2000 }; // between two of them the server does its other work
-const SAMPLE = 60;            // tracks looked at to say what compacting would save
+const SAMPLE = 40;            // tracks looked at to say what compacting would save
 const breathe = () => new Promise((done) => { setTimeout(done, 0); });
 
 // dir: the data directory, null for memory (tests).
@@ -115,11 +115,13 @@ export function createTracks({ dir, simulated = false, now: clock = Date.now, wo
       const out = { disk: pages * size, oldest: db.get('SELECT min(end_at) AS t FROM tracks').t, ages };
       if (before == null) return out;
       const left = fine(before);
-      // Every so-many-th of them, so that old and new, short and long ones count alike.
-      const ids = db.all('SELECT id FROM (SELECT id, row_number() OVER (ORDER BY end_at) AS n FROM tracks WHERE end_at < ? AND compacted = 0) WHERE n % ? = 0', before, Math.max(1, Math.floor(left.tracks / SAMPLE)));
-      let was = 0, is = 0;
-      for (const { id } of ids) { const { data } = db.get('SELECT data FROM tracks WHERE id = ?', id); was += data.length; is += pack(compact(unpack(data))).length; }
-      return { ...out, older: { ...total(0, before), fine: left.tracks, saves: was ? Math.round(left.bytes * (1 - is / was)) : 0 } };
+      // The biggest ones for sure, a few hours of circling weigh as much as hundreds of straight flights, and
+      // of the rest every so-many-th.
+      const big = db.all('SELECT id FROM tracks WHERE end_at < ? AND compacted = 0 ORDER BY bytes DESC LIMIT ?', before, SAMPLE), skip = new Set(big.map((r) => r.id));
+      const rest = db.all('SELECT id FROM (SELECT id, row_number() OVER (ORDER BY end_at) AS n FROM tracks WHERE end_at < ? AND compacted = 0) WHERE n % ? = 0', before, Math.max(1, Math.floor(left.tracks / SAMPLE))).filter((r) => !skip.has(r.id));
+      const look = (ids) => ids.reduce((s, { id }) => { const { data } = db.get('SELECT data FROM tracks WHERE id = ?', id), n = pack(compact(unpack(data))).length; return { was: s.was + data.length, saved: s.saved + data.length - n }; }, { was: 0, saved: 0 });
+      const top = look(big), some = look(rest);
+      return { ...out, older: { ...total(0, before), fine: left.tracks, saves: Math.round(top.saved + (some.was ? (left.bytes - top.was) * (some.saved / some.was) : 0)) } };
     },
 
     // Both work on the tracks that ended before `before`, for a while: { tracks (done now), more (ask again) }.

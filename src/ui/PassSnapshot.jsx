@@ -6,8 +6,8 @@ import { Button, Eyebrow } from './bits.jsx';
 // One recorded pass, told from what the server kept when it happened. It stays as it was whether
 // the aircraft has gone or come back: only a button offers the live one when it is in the sky.
 // row: a timeline().passed row; log: logbook entries; live: it is in the sky now; onShow: show it;
-// conditions(pass): optional, the conditions at the time of the pass.
-export function PassSnapshot({ row, log, live, onShow, onClose, conditions, now }) {
+// onWay: optional, show the way it took. conditions(pass): optional, the conditions at the time of the pass.
+export function PassSnapshot({ row, log, live, onShow, onWay, onClose, conditions, now }) {
   const heading = useRef(null);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -29,6 +29,7 @@ export function PassSnapshot({ row, log, live, onShow, onClose, conditions, now 
       <p className="text-sm leading-relaxed text-soft">{s.seen} {s.heard}</p>
       {s.facts.length > 0 && <p className="text-[13px] text-soft">{s.facts.join(' · ')}</p>}
       {conditions && <div data-slot="conditions">{conditions(row.pass)}</div>}
+      {onWay && <Button variant="outline" onClick={onWay}>Show its way on the map</Button>}
       {live && <Button variant="outline" onClick={onShow}>It is in your sky again. Show it</Button>}
     </article>
   );

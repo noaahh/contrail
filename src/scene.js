@@ -90,7 +90,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
     // What both views are given. Theirs in return, `?` where only one has it: show(on), draw(now),
     // drag(dx, dy), step(right, up), zoom(factor, at), tap(x, y), takeOver(), recentre(), follow(hex),
     // unfollow(), lookAt(hex), inSight(hex), moving(), busy(), pxPerS(), dispose(), resize?(size),
-    // tick?(t, look), covering?(), wakeIn?(now), at?(x, y), centre?(), setOrientation?(on).
+    // tick?(t, look), covering?(), wakeIn?(now), at?(x, y), hover?(at), centre?(), setOrientation?(on).
     const shared = {
       root, canvas, tracker, blocked: BLOCKED, geoid, radiusNm: RADIUS_NM, phone, still, bench, mapStyle: config.map, redraw,
       size: () => ({ W, H, dpr }), settings: () => settings, covered: () => covered, light: () => light,
@@ -160,8 +160,8 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
     });
     disposers.push(() => look.dispose());
     // The plane under the mouse, on the map or in the horizon under it: shown in both.
-    const point = (hex) => { canvas.style.cursor = hex ? 'pointer' : ''; store.set({ pointed: hex ?? null }); };
-    listen(canvas, 'pointermove', (e) => { if (e.pointerType === 'mouse' && !look.isInteracting() && view?.at) point(view.at(e.offsetX, e.offsetY)); });
+    const point = (hex, at) => { const way = view?.hover?.(hex ? null : at); canvas.style.cursor = hex || way ? 'pointer' : ''; store.set({ pointed: hex ?? null }); };
+    listen(canvas, 'pointermove', (e) => { if (e.pointerType === 'mouse' && !look.isInteracting() && view?.at) point(view.at(e.offsetX, e.offsetY), { x: e.offsetX, y: e.offsetY }); });
     listen(canvas, 'pointerleave', () => point(null));
 
     // Keyboard: arrows look around or move the map, + and - zoom. Not while typing or inside a panel.
@@ -219,7 +219,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
       settings = s.settings;
       if (lowChanged) { W = 0; resize(); }
       if (covered !== s.covered) { covered = s.covered; if (!covered) redraw(); }
-      if (s.occupied !== lastOccupied || s.pointed !== lastPointed) { lastOccupied = s.occupied; lastPointed = s.pointed; redraw(); }
+      if (s.occupied !== lastOccupied || s.pointed !== lastPointed || s.flown !== lastFlown || s.flownInfo !== lastWays) { lastOccupied = s.occupied; lastPointed = s.pointed; lastFlown = s.flown; lastWays = s.flownInfo; redraw(); }
       if (s.insets !== lastInsets || s.discRect !== lastDisc) {
         const grew = lastInsets && s.insets.bottom > lastInsets.bottom;
         lastInsets = s.insets; lastDisc = s.discRect;
@@ -227,7 +227,7 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
         redraw();
       }
     }));
-    let lastInsets, lastDisc, lastOccupied, lastPointed;
+    let lastInsets, lastDisc, lastOccupied, lastPointed, lastFlown = null, lastWays = null;
 
     // --- details: routes and aircraft, looked up by the server (server/lookup.js) ----
     const metaCache = new Map();

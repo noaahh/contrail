@@ -7,6 +7,7 @@ export const TABS = [
   { key: 'compare', name: 'Compare' },
   { key: 'reception', name: 'Reception' },
   { key: 'health', name: 'Health' },
+  { key: 'storage', name: 'Storage' },
 ];
 
 export function areaOf(hash) {

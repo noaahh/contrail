@@ -79,6 +79,7 @@ A window wide enough for it opens on the map. The sky is for phones.
 - A plane in sight from where you stand is filled, one behind a hill is only an outline.
 - Choose a plane and its way on is dashed, thick where it is well in sight: above the height under `Count passes from` in the menu, and clear of the hills. It assumes the plane flies straight on.
 - `Horizon` is the same moment as you would see it, once round from north to north. Point at a plane on the map or down there and it is marked in both.
+- `Flown` shows where planes have been in the last hour, day or week, coloured by height. Point at a line for who it was and when, click to keep it marked. From a pass in the Archive, `Show its way on the map` shows that one flight.
 
 Without elevation data there are no lines, and the horizon is flat.
 
@@ -126,9 +127,10 @@ SIMULATE=http://localhost:8099 PORT=5174 bun start
 
 - Compare lists every plane as each source has it, before they are merged: how old the position is, how loud the plane is heard, how far apart the sources put it, and whose position Contrail draws.
 - Reception unrolls the horizon with your hills in it and shows how much of the traffic your antenna hears there. It counts against the planes another source knew about, so an empty patch of sky does not look like a deaf one. Below it, level against distance.
+- Storage shows how much the recorded ways of planes take. There you can keep old ones with fewer points, or delete them.
 - Health shows contact, message rate, noise and the load of the decoder over time, and says for each gap whether the source failed, was not asked or Contrail was not running.
 
-What Reception and Health look back on is kept in `station.sqlite` next to the main database, the minutes for 90 days. It can be deleted without losing passes or the logbook. The data is at `GET /api/sources`, `/api/compare`, `/api/reception?days=7` and `/api/health?span=1h`.
+What Reception and Health look back on is kept in `station.sqlite` next to the main database, the minutes for 90 days. It can be deleted without losing passes or the logbook. The way of every plane goes to `tracks.sqlite`, one track per flight and source, and stays until you delete it on the Storage page. A public source is only asked while somebody has Contrail open, so its tracks have holes. The data is at `GET /api/sources`, `/api/compare`, `/api/reception?days=7`, `/api/health?span=1h` and `/api/tracks?since=`.
 
 ## Alerts on the phone
 

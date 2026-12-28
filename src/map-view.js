@@ -6,17 +6,20 @@
 // Loaded the first time the map is opened, MapLibre after that, so the sky does not pay for it.
 // On a desk it also knows your horizon: lines for how far out a plane at one height is in sight from where
 // you stand (core/in-sight.js), planes behind a hill drawn hollow, and the chosen plane's way on, with the
-// part where you can see it well.
+// part where you can see it well. Where planes have been (flown.js) takes the place of those lines when asked for.
 import { airportMiddle, endsInUse, runwayStrips } from '../core/airports.js';
 import { along, NM } from '../core/geo.js';
 import { lineHeights, linePoints, sightLines } from '../core/in-sight.js';
 import { placeLabel } from '../core/labels.js';
 import { advance } from '../core/tracker.js';
+import { GAP_MS } from '../core/tracks.js';
 import { countdown } from '../core/words.js';
 import { fromScreen, metresPerPx, rings, ringLabel, toScreen, worldX, worldY, zoomAbout, zoomFor } from '../core/mercator.js';
 import { MAP_GROUND } from '../core/theme.js';
 import { AMBER, BODY as PLANE, INK, SMALL_FONT, drawLabel, labelSize } from './sky-draw.js';
 import { skyFirst } from './sky-first.js';
+import { wayUntilNow } from './flown.js';
+import { createFlownLayer } from './flown-layer.js';
 import { store } from './store.js';
 
 const RAD = Math.PI / 180;
@@ -34,6 +37,8 @@ export function createMapView(c) {
   // The camera: centre and zoom (MapLibre's 512 px units). Starts on you.
   const cam = { lat: home.lat, lon: home.lon, zoom: 9 };
   let started = false, moved = false, fitted = '', seen = null, before = null, followHex = null, fly = null, off = false, pxPerSec = 0, hits = [];
+  const flown = createFlownLayer({ redraw: c.redraw });
+  let shownOne = null, beforeOne = null, past = { hex: null, points: [] };
   let map = null, maplibre = null, style = null, basemap = 'none'; // 'none' | 'loading' | 'ok' | 'failed'
 
   function view() {
@@ -124,9 +129,12 @@ export function createMapView(c) {
     W = canvas.clientWidth; H = canvas.clientHeight;
     if (!started) { started = true; cam.zoom = homeZoom(); startBasemap(); }
     showSeen(store.get().seenAt);
+    const ways = !seen && !!store.get().flown, only = ways ? store.get().flown.one : null;
+    showOne(only);
+    if (!store.get().flown) flown.forget();
     // Until someone moves the map, it keeps home in the middle at the same reach, whatever the window does.
     const free = `${W} ${H} ${insets().top} ${insets().bottom}`;
-    if (free !== fitted && !moved && !fly && !seen) cam.zoom = homeZoom();
+    if (free !== fitted && !moved && !fly && !seen && !only) cam.zoom = homeZoom();
     fitted = free;
     restyle();
     const ms = Date.now();
@@ -152,7 +160,8 @@ export function createMapView(c) {
     if (seen) return drawSeen(v);
     const soft = dark ? 'rgba(243,245,249,0.4)' : 'rgba(27,34,48,0.4)';
 
-    if (desk) drawLines(v, dark);
+    if (ways) flown.draw(ctx, v, { dark, dpr });
+    else if (desk) drawLines(v, dark);
 
     // Range rings around you, labelled on the north side.
     const me = at(v, home.lat, home.lon), mpp = metresPerPx(cam.lat, cam.zoom);
@@ -180,10 +189,17 @@ export function createMapView(c) {
     ctx.fillStyle = AMBER; ctx.strokeStyle = dark ? '#0b0f18' : '#fff'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(me.x, me.y, 6, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
 
-    // The selected plane's trail: where it has been.
+    if (only) return flown.label(ctx, v); // a day in the past: no live planes
+
+    // The selected plane's trail: where it has been. Before this page saw it, from what is on record.
     const sel = planes.get(selectedHex);
+    if (desk && past.hex !== (selectedHex ?? null)) {
+      const mine = past = { hex: selectedHex ?? null, points: [] };
+      if (selectedHex) wayUntilNow(selectedHex).then((points) => { mine.points = points; c.redraw(); }, () => {});
+    }
     if (sel?.trail?.points.length) {
       trailPts.length = 0;
+      if (desk) drawPast(v, sel);
       for (const t of sel.trail.points) trailPts.push(at(v, t.lat, t.lon));
       trailPts.push(at(v, sel.now.lat, sel.now.lon));
       ctx.save();
@@ -243,6 +259,40 @@ export function createMapView(c) {
       placed.push(drawn);
       hits.push({ hex: p.hex, box: drawn });
     }
+    if (ways) flown.label(ctx, v);
+  }
+
+  function drawPast(v, sel) {
+    const start = sel.trail.times[0], points = past.points.filter((p) => p.t < start);
+    if (!points.length) return;
+    const first = sel.trail.points[0];
+    ctx.save();
+    ctx.strokeStyle = AMBER; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.75; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (const p of points) { const q = at(v, p.lat, p.lon); if (p === points[0] || p.gap) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y); }
+    if (start - points.at(-1).t < GAP_MS) { const q = at(v, first.lat, first.lon); ctx.lineTo(q.x, q.y); }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // The way of one recorded pass: the map shows all of it and you, and goes back to where it was after.
+  function showOne(one) {
+    if (one === shownOne?.one && (!one || shownOne.fitted)) return;
+    if (!one) {
+      if (beforeOne) { Object.assign(cam, beforeOne); beforeOne = null; }
+      shownOne = null;
+      return;
+    }
+    beforeOne ??= { ...cam };
+    fly = followHex = null;
+    shownOne = { one, fitted: false };
+    const box = store.get().flownInfo?.state === 'ok' && flown.box();
+    if (!box) return;
+    shownOne.fitted = true;
+    const { top = 0, bottom = 0 } = insets(), x = worldX(home.lon, 0), y = worldY(home.lat, 0);
+    const x0 = Math.min(box[0], x), x1 = Math.max(box[2], x), y0 = Math.min(box[1], y), y1 = Math.max(box[3], y);
+    const middle = fromScreen({ lat: 0, lon: 0, zoom: 0, width: 0, height: 0 }, (x0 + x1) / 2 - worldX(0, 0), (y0 + y1) / 2 - worldY(0, 0));
+    Object.assign(cam, middle, { zoom: Math.min(12, Math.log2(Math.min((W - 480) / (x1 - x0), (H - top - bottom - 120) / (y1 - y0)))) });
   }
 
   // --- your horizon on the ground ------------------------------------------------------------
@@ -426,7 +476,14 @@ export function createMapView(c) {
       for (const h of hits) { if (h.box) continue; const d = Math.hypot(x - h.x, y - h.y); if (d <= h.r && d < d0) { best = h.hex; d0 = d; } }
       return best;
     },
-    tap(x, y) { if (!seen) c.onSelect(api.at(x, y)); },
+    tap(x, y) {
+      if (seen) return;
+      const hex = api.at(x, y);
+      if (store.get().flown) flown.pin(view(), hex ? -1e6 : x, y);
+      c.onSelect(hex);
+    },
+    // The mouse over the ways planes took; null: it is on a plane, or gone.
+    hover: (p) => !seen && !!store.get().flown && flown.point(view(), p ?? null),
     recentre() { followHex = null; flyTo({ lat: home.lat, lon: home.lon, zoom: homeZoom() }); moved = false; },
     follow(hex) { followHex = hex; fly = null; const p = planes.get(hex); if (p?.now) flyTo({ lat: p.now.lat, lon: p.now.lon }, 600); },
     unfollow() { followHex = null; },

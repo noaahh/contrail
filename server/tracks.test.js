@@ -80,6 +80,17 @@ test('compacting thins the old ones, saves about what was said, and is done once
   expect(await t.compact(before)).toEqual({ tracks: 0, more: false });
 });
 
+test('a few flights that circled for hours count in what compacting saves', async () => {
+  const t = make(), long = (s) => ({ lat: 47.4 + 0.05 * Math.sin(s / 40), lon: 8.5 + 0.05 * Math.cos(s / 40), alt_baro: 9000 });
+  for (let i = 0; i < 400; i++) fly(t, 0, 2, { hex: `s${i}` }, garden, T - DAY_MS);
+  for (let s = 0; s < 6000; s++) t.observe([plane(s, { hex: 'circle', ...long(s) }, T - 2 * DAY_MS)], garden);
+  const { older } = t.usage({ before: T });
+  await t.compact(T);
+  const saved = older.bytes - t.usage({ before: T }).older.bytes;
+  expect(saved).toBeGreaterThan(500);
+  expect(Math.abs(saved - older.saves)).toBeLessThan(saved * 0.1);
+});
+
 test('deleting takes the old ones only, and gives the disk back', async () => {
   const dir = folder(), t = old(dir), size = () => statSync(join(dir, 'tracks.sqlite')).size;
   await t.compact(1); // writes everything to the file itself
