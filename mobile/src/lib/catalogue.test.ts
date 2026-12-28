@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { catalogue, entryOf, split, typeKey } from './catalogue';
+import { catalogue, entryOf, split } from './catalogue';
 import type { Sighting } from './logbook';
 
 const DAY = 86400000, NOW = 100 * DAY;
@@ -34,5 +34,4 @@ test('still to spot: what passes over home, without what is in the logbook', () 
 });
 test('maker and name', () => {
   expect(['McDonnell Douglas MD-11', 'ATR 42 and 72', 'Gulfstream', 'Airbus light helicopters'].map(split)).toEqual([{ over: 'McDonnell Douglas', name: 'MD-11' }, { over: 'ATR', name: '42 and 72' }, { over: null, name: 'Gulfstream' }, { over: 'Airbus', name: 'Light helicopters' }]);
-  expect(typeKey('a319')).toBe('Airbus A320 family');
 });

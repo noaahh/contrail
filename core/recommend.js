@@ -1,5 +1,4 @@
-import { isRare } from './collection.js';
-import { typeNames } from './names.js';
+import { familyOf, isRare } from './collection.js';
 
 // The one pass worth stepping out for, with the one reason why, or null when none stands out.
 // Every reason is about you or this sky: rare over here, a type your log lacks, a plane you logged
@@ -11,14 +10,13 @@ import { typeNames } from './names.js';
 // Returns { hex, key, reason, score }.
 const KEEP = 1.3;
 const NEED_FAMILIES = 3; // a log this small would call everything new
-const family = (type, model) => typeNames(type, model)?.family;
 
 // Why a pass is worth it, as [key, weight, words]: none, one or several.
 export function reasonsFor(stats, log) {
   const spotted = new Set(log.map((e) => e.hex));
-  const families = new Set(log.map((e) => family(e.type, e.aircraft)).filter(Boolean));
+  const families = new Set(log.map((e) => familyOf(e.type, e.aircraft)).filter(Boolean));
   return (p) => {
-    const w = p.window, elevation = w?.elevation ?? p.elevation, shown = w ? w.end - w.start : 0, f = family(p.type, p.aircraft);
+    const w = p.window, elevation = w?.elevation ?? p.elevation, shown = w ? w.end - w.start : 0, f = familyOf(p.type, p.aircraft);
     return [
       isRare(p.type, stats) && ['rare', 3, 'A rare visitor here'],
       f && families.size >= NEED_FAMILIES && !families.has(f) && ['new', 2, 'Not in your collection yet'],

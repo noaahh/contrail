@@ -7,14 +7,49 @@ import { aircraftName } from './words.js';
 const DAY = 86400000;
 const pad = (n) => String(n).padStart(2, '0');
 const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }; // as server/store.js
-const familyOf = (type, model) => typeNames(type, model)?.family ?? null;
 
-// Rare here: the history is long enough to tell (MIN_PASSES), and this type passed over at most
-// twice, or never. Unknown types are not called rare.
-const MIN_PASSES = 50;
-export function isRare(type, stats) {
-  if (!type || !stats?.types || (stats.totals?.passes ?? 0) < MIN_PASSES) return false;
-  return (stats.types.find((t) => t.type === type)?.n ?? 0) <= 2;
+// What a type counts as: its family. A type core/names.js does not know has only its model's name,
+// which is spelled in many ways: its code holds it together.
+export const familyOf = (type, model) => typeNames(type)?.family ?? typeNames(null, model)?.family ?? null;
+// The family in words. seen: the { type, model } it was met as; for a type only known by its model,
+// the shortest way that was spelled.
+export function familyName(family, seen) {
+  if (seen.some(({ type }) => type && typeNames(type).family === family && typeNames(type).full !== type.trim())) return family;
+  return seen.map((s) => s.model).filter(Boolean).sort((a, b) => a.length - b.length || a.localeCompare(b))[0] ?? family;
+}
+
+// What passed over home, by family: family -> { n, seen }. Asked for every plane, so kept per answer.
+const added = new WeakMap(); // stats.types -> that map
+function overhead(stats) {
+  const types = stats?.types;
+  if (!types) return new Map();
+  if (!added.has(types)) {
+    const by = new Map();
+    for (const { type, model, n } of types) {
+      const f = familyOf(type, model);
+      if (!f) continue;
+      const x = by.get(f) ?? { n: 0, seen: [] };
+      x.n += n; x.seen.push({ type, model });
+      by.set(f, x);
+    }
+    added.set(types, by);
+  }
+  return added.get(types);
+}
+
+// Rare here: the history is long enough to tell (MIN_PASSES), and the whole family passed over at
+// most twice, or never: an A321 is not rare where A320s pass all day. Unknown types are not called rare.
+const MIN_PASSES = 50, RARE = 2;
+export const isRareFamily = (family, stats) => !!family && !!stats?.types && (stats.totals?.passes ?? 0) >= MIN_PASSES && (overhead(stats).get(family)?.n ?? 0) <= RARE;
+export const isRare = (type, stats) => !!type && isRareFamily(familyOf(type), stats);
+
+// Families that pass over you and are not among `has` (a Set or Map by family), the most frequent
+// first: { family, name, n, often }.
+export function missing(stats, has, now, most) {
+  const days = stats?.totals?.since ? (now - stats.totals.since) / DAY : 0;
+  return [...overhead(stats)].filter(([f]) => !has.has(f))
+    .sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])).slice(0, most)
+    .map(([family, { n, seen }]) => ({ family, name: familyName(family, seen), n, often: often(n, days) }));
 }
 
 // How often something passes, in words, from n passes over `days` of history.
@@ -32,28 +67,21 @@ export function often(n, days) {
 // first, one per sighting (the same aircraft can be in it more than once).
 // stats: /api/stats (or null while loading). now: epoch ms.
 export function collection(log, stats, now = Date.now()) {
-  const families = new Map(); // family -> { family, hexes, first, types }
+  const families = new Map(); // family -> { hexes, first, seen }
   const airlines = new Set();
   for (const e of log) {
     const a = airlineName(e.callsign, e.airline);
     if (a) airlines.add(a);
     const f = familyOf(e.type, e.aircraft);
     if (!f) continue;
-    const x = families.get(f) ?? { family: f, hexes: new Set(), first: e.at, types: new Set() };
+    const x = families.get(f) ?? { hexes: new Set(), first: e.at, seen: [] };
     x.hexes.add(e.hex);
     x.first = Math.min(x.first, e.at);
-    x.types.add(e.type);
+    x.seen.push({ type: e.type, model: e.aircraft });
     families.set(f, x);
   }
-  const days = stats?.totals?.since ? (now - stats.totals.since) / DAY : 0;
-  const overhead = new Map(); // family -> passes over home
-  for (const t of stats?.types ?? []) {
-    const f = familyOf(t.type, t.model);
-    if (f) overhead.set(f, (overhead.get(f) ?? 0) + t.n);
-  }
-  const rareFamily = (x) => [...x.types].some((t) => isRare(t, stats));
-  const types = [...families.values()]
-    .map((x) => ({ family: x.family, n: x.hexes.size, first: x.first, rare: rareFamily(x) }))
+  const types = [...families]
+    .map(([f, x]) => ({ family: familyName(f, x.seen), n: x.hexes.size, first: x.first, rare: isRareFamily(f, stats) }))
     .sort((a, b) => b.n - a.n || a.family.localeCompare(b.family));
   return {
     // planes: distinct aircraft, sightings: every time you spotted one.
@@ -63,10 +91,7 @@ export function collection(log, stats, now = Date.now()) {
     firsts: [...types].sort((a, b) => b.first - a.first).slice(0, 3),
     rare: types.filter((t) => t.rare),
     // Types that pass over you but are not in the collection yet, the most frequent first.
-    toCatch: [...overhead].filter(([f]) => !families.has(f))
-      .sort((a, b) => b[1] - a[1]).slice(0, 5)
-      .map(([family, n]) => ({ family, n, note: `passes ${often(n, days)}` })),
-    days,
+    toCatch: missing(stats, families, now, 5).map((m) => ({ family: m.name, n: m.n, note: `passes ${m.often}` })),
   };
 }
 
@@ -76,11 +101,11 @@ export function weekLine(stats, now = Date.now()) {
   const since = dayOf(now - 6 * DAY);
   const week = (stats.perDay ?? []).filter((d) => d.day >= since).reduce((s, d) => s + d.n, 0);
   const busiest = [...(stats.busiestHours ?? [])].sort((a, b) => b.n - a.n)[0];
-  const rare = (stats.rarestTypes ?? []).find((t) => t.n <= 2 && now - t.last < 7 * DAY && stats.totals.passes >= MIN_PASSES);
+  const rare = (stats.rarestTypes ?? []).find((t) => isRare(t.type, stats) && now - t.last < 7 * DAY);
   const parts = [`${week} plane${week === 1 ? '' : 's'} passed over you this week`];
   if (busiest) parts[0] += `, busiest around ${String(busiest.hour).padStart(2, '0')}:00`;
   const line = `${parts[0]}.`;
-  return rare ? `${line} The rarest visitor was ${article(familyOf(rare.type, rare.model) ?? rare.type)}.` : line;
+  return rare ? `${line} The rarest visitor was ${article(familyName(familyOf(rare.type), [rare]))}.` : line;
 }
 
 const article = (name) => `${/^[AEIOU]/i.test(name) && !/^U[A-Z]/.test(name) ? 'an' : 'a'} ${name}`;
@@ -127,15 +152,15 @@ export function journal(log, { stats = null, places = {}, gap = SESSION_GAP } = 
   for (const e of sorted) {
     if (!cur || cur.start - e.at > gap) sessions.push(cur = { start: e.at, end: e.at, sightings: [] });
     cur.start = e.at;
-    const f = familyOf(e.type, e.aircraft), l = parseLeg(e.leg);
+    const f = familyOf(e.type, e.aircraft), l = parseLeg(e.leg), family = f && familyName(f, [{ type: e.type, model: e.aircraft }]);
     const from = l?.from && placeLabel(l.from, places), to = l?.to && placeLabel(l.to, places);
     cur.sightings.unshift({
       key: `${e.hex} ${e.at}`, id: e.id, place: e.place ?? null, placePending: !!e.placePending, hex: e.hex, at: e.at, when: hhmm(e.at), to: l?.to ?? null,
       who: aircraftName({ ...e, model: e.aircraft }),
       route: from && to ? `${from} to ${to}` : to ? `To ${to}` : from ? `From ${from}` : null,
       detail: [typeNames(e.type, e.aircraft)?.full, e.registration, e.callsign].filter(Boolean).join(' · '),
-      first: f && firstOf.get(f) === e ? f : null,
-      rare: f && isRare(e.type, stats) ? f : null,
+      first: f && firstOf.get(f) === e ? family : null,
+      rare: isRareFamily(f, stats) ? family : null,
     });
   }
   return sessions.map((s) => ({

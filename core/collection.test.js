@@ -1,6 +1,6 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { collection, destinations, fit, isRare, journal, legCodes, often, parseLeg, weekLine } from './collection.js';
+import { collection, destinations, familyOf, fit, isRare, journal, legCodes, often, parseLeg, weekLine } from './collection.js';
 import { timeline, todayLine } from './tonight.js';
 
 const DAY = 86400000, NOW = new Date(2026, 11, 11, 21, 14).getTime();
@@ -29,6 +29,17 @@ test('rare needs enough history', () => {
   assert.equal(isRare('A320', STATS), false);
   assert.equal(isRare('A388', { ...STATS, totals: { passes: 10 } }), false);
   assert.equal(isRare(null, STATS), false);
+  assert.equal(familyOf('a319'), 'Airbus A320 family');
+  // By the family: an A321 that never came is not rare where A320s pass all day.
+  assert.equal(isRare('A321', STATS), false);
+  assert.equal(collection([{ hex: 'a', at: NOW, type: 'A321' }], STATS, NOW).types[0].rare, false);
+  assert.doesNotMatch(weekLine({ ...STATS, rarestTypes: [{ type: 'A321', n: 1, last: NOW }] }, NOW), /rarest/);
+});
+
+test('a type without a name of its own is one type, however its model is spelled', () => {
+  const log = [{ hex: 'a', at: 2, type: 'J328', aircraft: 'Dornier Do 328 Jet 310' }, { hex: 'b', at: 1, type: 'J328', aircraft: 'Dornier 328-300' }];
+  assert.deepEqual(collection(log, null, NOW).types.map((t) => [t.family, t.n]), [['Dornier 328-300', 2]]);
+  assert.equal(journal(log)[0].recap.includes('Your first Dornier 328-300.'), true);
 });
 
 test('how often, in words', () => {
