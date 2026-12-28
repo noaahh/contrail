@@ -11,8 +11,8 @@ import type { Pose } from './usePose';
 
 // Identify on the UI thread: the phone turns the sky, and ten times a second the planes near its
 // axis are ranked. React hears when the answer changes, with how far each of them is off.
-export type Off = { id: string; right: number; up: number; dist: number };
-export type Seen = Match & { state: 'waiting' | 'raise' | 'unsure' | 'on'; off: Off[] };
+type Off = { id: string; right: number; up: number; dist: number };
+type Seen = Match & { state: 'waiting' | 'raise' | 'unsure' | 'on'; off: Off[] };
 const EACH_MS = 100, FAR_M = 100000;
 
 export function useIdentify({ sky, pose, on, loading, onIdle }: { sky: Sky; pose: Pose; on: boolean; loading: boolean; onIdle: () => void }) {

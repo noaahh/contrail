@@ -6,7 +6,8 @@ import { wrap180 } from '@core/view.js';
 
 // --- the compass ------------------------------------------------------------------------------
 // The design asks for 15 degrees; expo-location only says "within 20" (its best level), so that it is.
-export const ACCURACY_MAX = 20, POSE_MAX_MS = 500, JUMP_DEG = 25, JUMP_MS = 250, SETTLE_MS = 2000, START_MS = 1500;
+export const ACCURACY_MAX = 20, START_MS = 1500;
+const POSE_MAX_MS = 500, JUMP_DEG = 25, JUMP_MS = 250, SETTLE_MS = 2000;
 export type Trust = {
   since: number | null;   // when it began to look right; null while it does not
   ok: boolean;
@@ -49,7 +50,7 @@ export function trust(s: Trust, r: Reading, most = ACCURACY_MAX): boolean {
 
 // --- the way there -----------------------------------------------------------------------------
 // Taps: the closer, the faster. [error over this, spacing]; the last band is the target itself.
-export const BANDS: [number, number][] = [[90, 1600], [45, 1100], [25, 700], [15, 440], [10, 260]];
+const BANDS: [number, number][] = [[90, 1600], [45, 1100], [25, 700], [15, 440], [10, 260]];
 const INSIDE = BANDS.length, HYSTERESIS = 2, NEAR = 3; // from band NEAR + 1 on you are within 15 degrees
 const HOLD_MS = 350, SECOND_MS = 140, OUT_DEG = 15, OUT_MS = 400, AGAIN_MS = 2000, SMOOTH_MS = 100;
 export const LATE_MS = 50; // a tap this late would mislead: it is dropped
@@ -58,7 +59,7 @@ const RAISE_MS = 300, AXIS_DEG = 4, OVERHEAD = 70, BEHIND = 175;
 
 export type Cue = 'raise' | 'right' | 'left' | 'up' | 'down' | 'watch' | 'locked' | 'none';
 export type Tap = 'light' | 'medium';
-export type Guide = {
+type Guide = {
   raised: boolean; raisedSince: number | null;
   error: number | null; at: number; band: number;
   last: number;             // when the last tap was due
@@ -81,7 +82,7 @@ export type Look = {
   right: number; up: number; // the two parts of it, on level axes (camera.ts offAxis)
   height: number;           // of the target
 };
-export type Said = { cue: Cue; tap: Tap | null; error: number };
+type Said = { cue: Cue; tap: Tap | null; error: number };
 
 const bandOf = (error: number, was: number) => {
   'worklet';

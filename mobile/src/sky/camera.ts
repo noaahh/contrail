@@ -11,7 +11,8 @@ export type Camera = {
   k: number; f: number[]; r: number[]; u: number[]; scale: number; cx: number; cy: number;
 };
 
-export const FOV = 86, FOV_MIN = 32, FOV_MAX = 105, PITCH = 23, PITCH_MIN = -8, PITCH_MAX = 90;
+export const FOV = 86, PITCH = 23, PITCH_MAX = 90;
+const FOV_MIN = 32, FOV_MAX = 105, PITCH_MIN = -8;
 const RAD = Math.PI / 180;
 export const clamp = (v: number, lo: number, hi: number) => { 'worklet'; return Math.min(hi, Math.max(lo, v)); };
 export const wrap360 = (d: number) => { 'worklet'; return ((d % 360) + 360) % 360; };

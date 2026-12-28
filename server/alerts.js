@@ -17,7 +17,7 @@ const LOST_MS = 20000; // the prediction has to be gone this long, not for one o
 
 // A pass row (core/tracker.js) with a window, as sent to a phone: absolute times in epoch ms, and
 // where to look at the best moment and at the opening. What clients see of it: alert-copy.js alertView().
-export function passOf(row, now, id) {
+function passOf(row, now, id) {
   const w = row.window, at = (s) => now + s * 1000;
   return {
     id, hex: row.hex, name: row.name, callsign: row.callsign, type: row.type, registration: row.registration, aircraft: row.aircraft, airline: row.airline,

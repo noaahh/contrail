@@ -1,16 +1,15 @@
 import { direction, height } from '@core/words.js';
 import { landmarkCue } from '@core/landmarks.js';
 import type { Cue as Said, Plane } from '../passes/cue';
-import { cap, hhmm, inTime, moving, overhead, type Where } from '../passes/words';
+import { at, hhmm, inTime, moving, overhead, type Where } from '../passes/words';
 import type { Cue } from './guidance';
 import type { Landmark } from '../state/settings';
 
 // What Find says, from the plane (passes/cue.ts) and the guide. One place, so an override of the
 // table "Time and data rules" always wins over a direction.
 export type Follow = 'phone' | 'waiting' | 'unsure' | 'off' | 'hand' | 'words';
-export type FindWords = { title: string; line: string; back: boolean; settings: boolean; guiding: boolean };
+type FindWords = { title: string; line: string; back: boolean; settings: boolean; guiding: boolean };
 const TURN: Partial<Record<Cue, string>> = { right: 'Turn right', left: 'Turn left', up: 'Tilt up', down: 'Tilt down' };
-export const short = (w: Where) => (overhead(w) ? 'Almost straight overhead' : `${cap(direction(w.bearing))} · ${height(w.elevation, true)}`);
 const face = (w: Where) => (overhead(w) ? 'Look almost straight overhead.' : `Face ${direction(w.bearing)} and look ${height(w.elevation, true)}.`);
 
 export function findWords({ plane: p, said, cue, follow, now, landmarks = [] }: { plane: Plane; said: Said; cue: Cue; follow: Follow; now: number; landmarks?: Landmark[] }): FindWords {
@@ -27,7 +26,7 @@ export function findWords({ plane: p, said, cue, follow, now, landmarks = [] }: 
   const beside = landmarkCue(landmarks, target.bearing, target.elevation) as string | null;
   if (cue === 'locked') return { ...out, guiding: true, title: 'Look up here', line: [said.kind === 'turning' ? 'Turning · timing uncertain' : motion, height(target.elevation, true)].filter(Boolean).join(' · ') };
   if (cue === 'watch') return { ...out, guiding: true, title: 'Watch here', line: `Expected at ${hhmm(p.opening!.at)}${overhead(target) ? '' : ` · ${direction(target.bearing)}`}` };
-  return { ...out, guiding: true, title: TURN[cue]!, line: said.kind === 'turning' ? said.status! : beside ? `${beside} · ${height(target.elevation, true)}` : short(target) };
+  return { ...out, guiding: true, title: TURN[cue]!, line: said.kind === 'turning' ? said.status! : beside ? `${beside} · ${height(target.elevation, true)}` : at(target) };
 }
 // The pill at the top: whose sky, which plane, and when.
 export const findPill = (place: string, p: Plane, said: Said, now: number) =>

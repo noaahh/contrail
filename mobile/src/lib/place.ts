@@ -5,11 +5,11 @@ import { km } from '@core/words.js';
 // Where you are looking from. Home is the server's own station, with its exact point, height and
 // blocked sectors; anywhere else is a point. By itself the app takes home on the balcony and the
 // phone's position out on a walk; choosing one yourself holds until you ask for the phone again.
-// All of it is here, as one state and what can happen to it; src/lib/where.ts feeds it from iOS and
+// All of it is here, as one state and what can happen to it; src/state/location.ts feeds it from iOS and
 // core/place.js standing() turns the answer into a scene (null: home).
 export type Point = { lat: number; lon: number };
 export type Fix = Point & { accuracy: number; at: number; speed?: number | null; reduced?: boolean };
-export type Resolved =
+type Resolved =
   | { kind: 'finding' }
   | { kind: 'home'; why: 'fix' | 'chosen' | 'fallback' | 'off'; approximate: boolean }
   | { kind: 'here'; point: Point; accuracy: number; approximate: boolean }
@@ -29,8 +29,8 @@ export type Where = {
   trail: Fix[];             // the last 20 s, for `walking`
 };
 
-export const HOME_IN_M = 100, HOME_OUT_M = 160, LEAVE_MS = 3000;
-export const GOOD_M = 100, PREVIEW_M = 200, WALK_M = 50, STEP_M = 25, STEP_MS = 5000;
+const HOME_IN_M = 100, HOME_OUT_M = 160, LEAVE_MS = 3000;
+const GOOD_M = 100, PREVIEW_M = 200, WALK_M = 50, STEP_M = 25, STEP_MS = 5000;
 const AGE_MS = 15000, WAIT_MS = 8000, STALE_MS = 60000;
 const FAST = 8, SLOW = 4, FAST_MS = 10000, FAST_STEP_MS = 10000;
 

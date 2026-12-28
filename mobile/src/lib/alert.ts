@@ -39,7 +39,7 @@ export function readPass(v: any): HomePass | null {
 }
 const SAME_MS = 10 * 60000, LOCATE_MS = 6000, ASK_MS = 12000, LOOK_MS = 20000;
 // The very pass, not the aircraft's next flight.
-export const samePass = (p: HomePass, x: Plane, now: number) => p.hex === x.hex && now <= p.endAt + SAME_MS && (x.opening ? Math.abs(x.opening.at - p.startAt) <= SAME_MS : now >= p.startAt - SAME_MS);
+const samePass = (p: HomePass, x: Plane, now: number) => p.hex === x.hex && now <= p.endAt + SAME_MS && (x.opening ? Math.abs(x.opening.at - p.startAt) <= SAME_MS : now >= p.startAt - SAME_MS);
 
 export function createAlerts({ api, engine, location, home, now, known }: {
   api: { readAlert(id: string): Promise<any> };
@@ -149,4 +149,3 @@ export function createAlerts({ api, engine, location, home, now, known }: {
     close() { turn++; set(null); subs.clear(); },
   };
 }
-export type Alerts = ReturnType<typeof createAlerts>;

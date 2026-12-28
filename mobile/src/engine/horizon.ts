@@ -78,7 +78,7 @@ export function createHorizons({ store, fetchTile, run, geoid }: {
 // (Display P3 is Skia's default on iOS) mixes red, green and blue on the way to the shader, and
 // leaves greys as they are.
 export const ROWS = 7;
-export const code = (deg: number) => Math.round(((Math.min(90, Math.max(-90, deg)) + 90) / 180) * 65535);
+const code = (deg: number) => Math.round(((Math.min(90, Math.max(-90, deg)) + 90) / 180) * 65535);
 export function skyline(h: Horizon, blocked: [number, number, number][]): { width: number; height: number; bytes: Uint8Array } {
   const n = h.bands[0].angle.length, bytes = new Uint8Array(n * ROWS * 2 * 4).fill(255);
   const rows = h.bands.map((b, i) => Float32Array.from(b.angle, (a) => (a <= NONE ? (i === 0 || i === h.bands.length - 1 ? -0.3 : -30) : Math.max(a, -60))));

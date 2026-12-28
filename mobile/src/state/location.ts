@@ -101,4 +101,3 @@ export function createLocation({ home, now }: { home: Point; now: () => number }
     close() { closed = true; if (timer) clearInterval(timer); sub?.remove(); watch?.remove(); subs.clear(); },
   };
 }
-export type LocationSource = ReturnType<typeof createLocation>;

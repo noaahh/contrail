@@ -1,7 +1,8 @@
 // The reference photo of the chosen plane: one request per address, kept on this phone. Everything
 // is filed under the photo's own address, so a late answer can never show on another plane.
-export const WAIT_MS = 8000, STEADY_MS = 250;
-export type Entry = { state: 'looking' | 'absent' | 'loading' | 'failed' } | { state: 'ready'; uri: string };
+const WAIT_MS = 8000;
+export const STEADY_MS = 250;
+type Entry = { state: 'looking' | 'absent' | 'loading' | 'failed' } | { state: 'ready'; uri: string };
 
 // An https address as the server passes it on, and whose it is. null: not one to ask.
 export function photoUrl(v: unknown): { url: string; host: string } | null {
@@ -50,12 +51,11 @@ export function createPhotos({ cached, download, discard, waitMs = WAIT_MS }: {
     broken(url: string) { discard(url); put(url, { state: 'failed' }); },
   };
 }
-export type Photos = ReturnType<typeof createPhotos>;
 
 // What the small preview and the large photo show. 'still': their place, held by a tint; null: no
 // room taken. Flight data takes no room before there is an address (about half of them have no photo
 // on file), and has a button after a failure ('retry').
-export type Shown = { small: 'photo' | 'still' | null; large: 'photo' | 'still' | 'retry' | null };
+type Shown = { small: 'photo' | 'still' | null; large: 'photo' | 'still' | 'retry' | null };
 export function shown({ meta, url, entry, network }: { meta: string; url: string | null; entry?: Entry; network: boolean }): Shown {
   const both = (x: 'photo' | 'still' | null): Shown => ({ small: x, large: x });
   if (url && entry?.state === 'ready') return both('photo');

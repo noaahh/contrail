@@ -1,7 +1,7 @@
 // The sky itself on the GPU: one full-screen pass for the colours (looked up per pixel from the
 // texture sky-color.js makes, so the model lives in one place, dithered against banding), the sun
 // disc, and the stars as points. A few hundred bytes of shader instead of a 3D engine; it draws
-// only when the view or the sky changed. Returns null without WebGL (sky-view.js then paints a
+// only when the view or the sky changed. Returns null without WebGL (scene.js then paints a
 // plain gradient).
 import { TEX } from '../core/sky-color.js';
 

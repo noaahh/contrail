@@ -18,7 +18,7 @@ export type Heavens = {
 };
 // Stars are drawn a bucket at a time: size by colour by brightness.
 export const SIZES = [1.1, 1.5, 2, 2.7], TINTS = [[0.8, 0.87, 1], [1, 0.98, 0.95], [1, 0.84, 0.66]], ALPHAS = [0.25, 0.5, 0.75, 1];
-export const CELL = 15; // degrees
+const CELL = 15; // degrees
 
 export function heavens(t: number, lat: number, lon: number, cat: Catalogue | null): Heavens {
   'worklet';

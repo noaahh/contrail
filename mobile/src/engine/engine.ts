@@ -322,7 +322,6 @@ export function createEngine(deps: {
   };
   function keep(id: string) { const p = alive.get(id); if (p) held.set(id, p); }
 }
-export type Engine = ReturnType<typeof createEngine>;
 
 // A direction as the eye sees it: raised by refraction, as the hills are.
 function apparent(v: number[], hd: number): number[] {

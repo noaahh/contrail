@@ -23,7 +23,7 @@ export function whereAt(s: Scene, p: ScenePlane, t: number): { d: number[]; hidd
   const k = Math.max(0, Math.min(t, s.until) - s.t) / 1000;
   return { d: [p.p[0] + p.v[0] * k, p.p[1] + p.v[1] * k, p.p[2] + p.v[2] * k], hidden: clamp01(p.from + (p.to - p.from) * Math.min(1, k)) };
 }
-export const planeSize = (dist: number) => { 'worklet'; return 22 - 6 * clamp01((dist - 8000) / 37000); };
+const planeSize = (dist: number) => { 'worklet'; return 22 - 6 * clamp01((dist - 8000) / 37000); };
 
 // The plane under a tap: the nearest within a thumb's reach, a tie to the closer aircraft.
 export function planeAt(cam: Camera, s: Scene | null, t: number, x: number, y: number, reach = 30): string | null {

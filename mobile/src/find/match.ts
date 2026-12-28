@@ -2,14 +2,14 @@
 // the state is changed in place. It ranks and never decides: a likely plane is still a guess.
 export type Candidate = { id: string; error: number }; // degrees between the phone's back and the plane
 export type Match = { kind: 'steady' | 'likely' | 'which' | 'none'; ids: string[] };
-export type Matcher = {
+type Matcher = {
   order: string[]; since: number | null; empty: number | null; rival: number | null; // since when another one leads
   settled: boolean; likely: boolean; from: number[] | null; movedAt: number | null; still: number[] | null;
 };
 export const newMatcher = (): Matcher => { 'worklet'; return { order: [], since: null, empty: null, rival: null, settled: false, likely: false, from: null, movedAt: null, still: null }; };
 
 const SETTLE_MS = 450, LEAD_DEG = 4, LEAD_MS = 600, KEEP_DEG = 3, CLEAR_DEG = 10, APART_DEG = 8, STEADY_DEG = 6, IDLE_MS = 45000, STILL_DEG = 3;
-export const LOOSE_DEG = 25; // while the hills load, what is in view is less certain
+const LOOSE_DEG = 25; // while the hills load, what is in view is less certain
 export const within = (accuracy: number | null, loading: boolean) => { 'worklet'; const d = Math.max(15, (accuracy ?? 20) + 6); return loading ? Math.max(LOOSE_DEG, d) : d; };
 const apart = (a: number[], b: number[]) => { 'worklet'; return (Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180) / Math.PI; };
 

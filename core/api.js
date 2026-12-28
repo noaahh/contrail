@@ -5,10 +5,10 @@ export function apiUrl(path, origin = '') {
   if (!origin) return path;
   const url = new URL(origin);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
-    throw new Error('VITE_API_URL must be an HTTP or HTTPS URL without credentials.');
+    throw new Error('Server origin must be an HTTP or HTTPS URL without credentials.');
   }
   if (url.pathname !== '/' || url.search || url.hash) {
-    throw new Error('VITE_API_URL must be the server origin, without a path, query, or fragment.');
+    throw new Error('Server origin must be the server origin, without a path, query, or fragment.');
   }
   return new URL(path, url).href;
 }

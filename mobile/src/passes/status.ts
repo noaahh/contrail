@@ -7,7 +7,7 @@ import { wrap180 } from '@core/view.js';
 // The one status strip under the bearing, from the feed (cue.ts strip) and from where you stand,
 // the most useful problem first, with what can be done about it.
 export type Do = 'retry' | 'retryPlace' | 'home' | 'place' | 'showHere';
-export type Status = { title: string; note?: string; actions: { title: string; do: Do }[] };
+type Status = { title: string; note?: string; actions: { title: string; do: Do }[] };
 const RETRY = { title: 'Retry', do: 'retry' } as const, AGAIN = { title: 'Retry', do: 'retryPlace' } as const;
 
 export function statusOf({ where: w, home, access, chosenHome, feed, network, busy, hills, away, now }: {

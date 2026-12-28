@@ -3,7 +3,7 @@
 // so the way outside is only shown at home; elsewhere the choice is yours. Where the device stands by
 // setting is never changed: `standIn` in the store takes its place meanwhile.
 //
-// The store's `alert` is { id, state, pass, label, spottable }, pass as GET /api/alerts/:id gives it. state:
+// The store's `alert` is { id, state, pass, label }, pass as GET /api/alerts/:id gives it. state:
 //   'checking'  asking the server, and where this device is if it may tell without a question
 //   'offline'   the server does not answer
 //   'ended'     the pass is over or unknown; pass null when nothing is known about it
@@ -23,7 +23,7 @@ import { lastFix, locate, mayLocate } from './place.js';
 import { CACHE, RECORD } from './push.js';
 import { actions, store } from './store.js';
 
-export const SNAPSHOT = '/push-alert'; // src/sw.js keeps the last tapped one there
+const SNAPSHOT = '/push-alert'; // src/sw.js keeps the last tapped one there
 const ID = /^[\w-]{1,64}$/, SAME_MS = 10 * 60000, LOCATE_MS = 6000, LOOK_MS = 20000;
 const round = (v) => Math.round(v * 1e5) / 1e5;
 

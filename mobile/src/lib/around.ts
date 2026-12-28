@@ -8,7 +8,7 @@ import { roughly, SPAN_MS, type Mark } from './strip';
 // each one says. The screen lays it out; nothing here knows about it.
 export type Timed = { plane: Plane; at: number; live: boolean; rough: boolean; time: string; wait: string | null; said: string };
 export type Also = { plane: Plane; line: string };
-export type Sky = { passes: Plane[]; others: Plane[]; unclear: Plane[] };
+type Sky = { passes: Plane[]; others: Plane[]; unclear: Plane[] };
 
 // A time as it is known: "Now", "21:29", or "~8 min" once it is only good to the minute.
 export function timeOf(when: number, now: number): Pick<Timed, 'at' | 'rough' | 'time' | 'wait' | 'said'> {
@@ -29,7 +29,7 @@ export const marksOf = (timed: Timed[]): Mark[] => timed.map((t) => ({ id: t.pla
 // "South west · halfway up"
 const from = (w: Where) => (overhead(w) ? 'Almost straight overhead' : `${cap(direction(w.bearing))} · ${String(height(w.elevation, true)).replace(/^(low|high)$/, '$1 in the sky')}`);
 // "North · moving left"; how high it stands when it does not move across.
-export const liveLine = (p: Plane) => { const m = moving(p.motion)?.toLowerCase(); return m && !overhead(p.now) ? `${bearingWords(p.now.bearing)} · ${m}` : from(p.now); };
+const liveLine = (p: Plane) => { const m = moving(p.motion)?.toLowerCase(); return m && !overhead(p.now) ? `${bearingWords(p.now.bearing)} · ${m}` : from(p.now); };
 export const lineOf = (t: Timed) => (t.live ? liveLine(t.plane) : from(t.plane.opening!));
 // One reason to look, or none: why it is recommended, else how long there is to see it.
 export function reasonOf({ plane: p, live }: Timed, now: number): string | null {
@@ -56,7 +56,7 @@ export function rowsFor(timed: Timed[], focus: string | null, circle: string[]):
 export const step = (ids: string[], id: string | null, by: number) => ids[Math.max(0, Math.min(ids.length - 1, (id == null ? -1 : ids.indexOf(id)) + by))] ?? null;
 
 // What keeps the list from being sure, and whether asking again helps.
-export type Notice = { title: string; retry?: boolean };
+type Notice = { title: string; retry?: boolean };
 export function noticeOf({ feed, hills, busy, fast }: { feed: Feed; hills: Hills; busy: boolean; fast: boolean }): Notice | null {
   if (busy) return { title: 'Two other places are being watched.', retry: true };
   if (feed.state === 'starting') return { title: 'Checking the sky…', retry: feed.slow };

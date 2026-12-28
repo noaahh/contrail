@@ -9,10 +9,10 @@ import { metresPerPt, ringLabel, rings, toScreen, type Frame, type MapView } fro
 type LonLat = [number, number];
 export type Rgba = [number, number, number, number]; // 0 to 1
 type Line = { pts: LonLat[]; color: Rgba; width: number };
-export type Area = { pts: LonLat[]; color: Rgba };
-export type Dot = { lat: number; lon: number; r: number; fill: Rgba; rim: Rgba; rimWidth: number };
-export type Mark = { id: string; lat: number; lon: number; track: number; tone: 'amber' | 'light' | 'dark'; size: number; alpha: number };
-export type Word = { lat: number; lon: number; text: string; dy: number; color: Rgba; pill: boolean }; // dy: points below the place
+type Area = { pts: LonLat[]; color: Rgba };
+type Dot = { lat: number; lon: number; r: number; fill: Rgba; rim: Rgba; rimWidth: number };
+type Mark = { id: string; lat: number; lon: number; track: number; tone: 'amber' | 'light' | 'dark'; size: number; alpha: number };
+type Word = { lat: number; lon: number; text: string; dy: number; color: Rgba; pill: boolean }; // dy: points below the place
 export type Overlay = { areas: Area[]; lines: Line[]; dots: Dot[]; planes: Mark[]; words: Word[] };
 
 const AMBER = (a: number): Rgba => [1, 0.769, 0.42, a], NONE: Rgba = [0, 0, 0, 0];
@@ -80,7 +80,7 @@ export const middle = (a: any): { lat: number; lon: number } | null => {
   const r: any[] = a.runways ?? [], sum = (k: 'lat' | 'lon') => r.reduce((s, x) => s + x[k], 0) / r.length;
   return r.length ? { lat: sum('lat'), lon: sum('lon') } : null;
 };
-export const codeOf = (a: any): string => a.iata ?? a.icao ?? a.name;
+const codeOf = (a: any): string => a.iata ?? a.icao ?? a.name;
 // "Zurich · LSZH" and "Wind from 230° at 12 kt · landing on 14", for a tap on an airport.
 export function airportWords(a: any): { title: string; line: string } {
   const m = a.metar, on = (k: string) => (a[k] ?? []).map((r: any) => r.id).join(' and ');

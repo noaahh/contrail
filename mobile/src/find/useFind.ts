@@ -14,7 +14,7 @@ import type { Follow } from './words';
 
 // Find on the UI thread: from the phone's attitude to the camera, the reticle and the taps, once a
 // frame. React hears only when the words change.
-export type Way = { cue: Cue; follow: Follow; right: number; up: number };
+type Way = { cue: Cue; follow: Follow; right: number; up: number };
 const ARROW_R = 76, FADE_MS = 3000;
 
 export function useFind({ sky, pose, said, on, taps, lowered }: {

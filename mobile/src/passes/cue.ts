@@ -25,7 +25,8 @@ export type Plane = {
   manufacturer: string | null; photo: string | null; metaStatus: string; // the server's lookup of this aircraft: pending, ok, none or error
 };
 
-export const FEED_LATE_MS = 15000, FEED_GONE_MS = 60000, SLOW_MS = 8000;
+export const FEED_LATE_MS = 15000, FEED_GONE_MS = 60000;
+const SLOW_MS = 8000;
 export type Feed =
   | { state: 'starting'; slow: boolean }
   | { state: 'live' | 'delayed'; at: number }
@@ -45,7 +46,7 @@ export type Hills = 'loading' | 'ready' | 'flat' | 'none';
 // 'none': the server is set to a flat horizon on purpose. 'flat': the hills should be there and are not.
 export const verified = (h: Hills) => h === 'ready' || h === 'none';
 
-export type Strip = { title: string; note?: string; retry?: boolean };
+type Strip = { title: string; note?: string; retry?: boolean };
 // The one status line under the bearing pill: the problem you can do most about.
 export function strip(feed: Feed, hills: Hills): Strip | null {
   if (feed.state === 'offline') {

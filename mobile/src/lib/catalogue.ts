@@ -14,7 +14,7 @@ export type Entry = Pick & {
   rare: boolean;
 };
 export type Missing = { key: string; name: string; over: string | null; note: string };
-export type Catalogue = { types: Entry[]; airlines: Entry[]; airports: Entry[]; missing: Missing[] };
+type Catalogue = { types: Entry[]; airlines: Entry[]; airports: Entry[]; missing: Missing[] };
 type Names = { short: string; full: string; family: string };
 const names = (type?: string | null, model?: string | null) => typeNames(type as any, model as any) as Names | null;
 
@@ -30,8 +30,8 @@ export function split(full: string): { over: string | null; name: string } {
 const shortest = (all: (string | null | undefined)[]) => (all.filter(Boolean) as string[]).sort((a, b) => a.length - b.length || a.localeCompare(b))[0] ?? null;
 const ranked = (all: (string | null | undefined)[]) => { const n = new Map<string, number>(); for (const x of all) if (x) n.set(x, (n.get(x) ?? 0) + 1); return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([x]) => x); };
 
-export const airlineOf = (e: Sighting): string | null => airlineName(e.callsign as any, e.airline as any);
-export const airportsOf = (e: Sighting): string[] => [...new Set([e.origin, e.destination].filter(Boolean) as string[])];
+const airlineOf = (e: Sighting): string | null => airlineName(e.callsign as any, e.airline as any);
+const airportsOf = (e: Sighting): string[] => [...new Set([e.origin, e.destination].filter(Boolean) as string[])];
 export const keysOf = (e: Sighting): Record<Kind, string[]> => ({ type: [typeKey(e.type, e.aircraft)].filter(Boolean) as string[], airline: [airlineOf(e)].filter(Boolean) as string[], airport: airportsOf(e) });
 const cityOf = (e: Sighting, code: string) => (e.origin === code ? e.originCity : e.destinationCity);
 // The family's name; for a type only known by its model, the shortest way it was spelled.

@@ -14,7 +14,7 @@ const short = (w: Aim) => (overhead(w) ? 'Overhead' : compass(w.bearing));
 
 // --- Live Activity -----------------------------------------------------------------------------
 export type ActivityProps = { home: boolean; name: string; where: string; short: string; from: number; at: number; time: string; note: string };
-export type Watching = {
+type Watching = {
   plane: Plane | null; now: number; feed: Feed; hills: Hills; // plane: what Find is after, null when it is not
   where: Where; home: Point; spotted: boolean;
 };
@@ -30,7 +30,7 @@ export function activityOf({ plane: p, now, feed, hills, where: w, home, spotted
 // Only for someone standing still, close to the time, with a plane that is flying straight.
 export const mayStart = (a: ActivityProps | 'keep' | 'end', w: Where, now: number): a is ActivityProps => typeof a === 'object' && a.at - now <= NEAR_MS && !walking(w) && !w.fast.on;
 export const changed = (was: ActivityProps, a: ActivityProps) => was.short !== a.short || Math.abs(was.at - a.at) >= 30000;
-export const MOVED_M = 100;
+const MOVED_M = 100;
 export const movedAway = (from: Point | null, w: Where, home: Point) => { const at = w.place.kind === 'here' ? w.place.point : w.place.kind === 'home' ? home : null; return !from || !at || distance(from, at) >= MOVED_M; };
 
 // --- widgets -----------------------------------------------------------------------------------

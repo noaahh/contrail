@@ -6,7 +6,7 @@ export const SPAN_MS = 20 * 60000, STEP_MS = 5 * 60000;
 export const LANE = 40, MARK_Y = 78, RING = 20, BASE_Y = 137, HIGH = 148; // the light's own lane, the planes below it, the ground
 const TOUCH = 44, GLYPH = 11; // the least between two marks; half the sun's symbol
 
-export const marginOf = (width: number) => (width < 360 ? 30 : 38);
+const marginOf = (width: number) => (width < 360 ? 30 : 38);
 export function xOf(at: number, start: number, width: number): number {
   const m = marginOf(width);
   return m + Math.min(1, Math.max(0, (at - start) / SPAN_MS)) * (width - 2 * m);
@@ -15,7 +15,7 @@ export function xOf(at: number, start: number, width: number): number {
 export const ticksOf = (width: number, scale: number) => (scale >= 1.6 ? [0, 4] : scale >= 1.3 || width < 360 ? [0, 2, 4] : [0, 1, 2, 3, 4]);
 
 // Further off than this, a time is only good to the minute.
-export const SURE_MS = 5 * 60000;
+const SURE_MS = 5 * 60000;
 export function roughly(at: number, now: number): { at: number; rough: boolean; minutes: number } {
   const minutes = Math.round((at - now) / 60000), rough = at - now > SURE_MS;
   return { at: rough ? now + minutes * 60000 : at, rough, minutes };
@@ -54,7 +54,7 @@ export function sunsetAt(sunset: number | null, start: number, width: number, sc
 export const dayLight = (sunAlt: number, phase: Phase, morning: boolean) => (sunAlt > -0.833 ? 'Daylight' : phase === 'night' ? 'Night' : morning ? 'Before sunrise' : 'After sunset');
 
 // The 20 minutes of history that end at `end`. from, to: the part of that day there is, so far.
-export type Span = { start: number; end: number; from: number; to: number };
+type Span = { start: number; end: number; from: number; to: number };
 export const spanOf = (want: number, day: { from: number; to: number }): Span => { const end = Math.min(day.to, want); return { start: end - SPAN_MS, end, ...day }; };
 export const AFTER_MS = 5 * 60000; // an older one that was chosen has this much after it
 

@@ -45,7 +45,7 @@ export function Logbook() {
 }
 
 // The whole logbook in figures. Each one opens what it counts.
-export type View4 = 'sightings' | 'types' | 'airlines' | 'airports';
+type View4 = 'sightings' | 'types' | 'airlines' | 'airports';
 function Figures({ n, view, onView }: { n: Record<View4, number>; view: View4; onView: (v: View4) => void }) {
   const c = useTheme(), { side } = useMeasures();
   return (
