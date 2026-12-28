@@ -102,6 +102,9 @@ export function createApi(origin = '') {
     readHistory: (limit = 20, since = 0, until) =>
       getJson(`/api/history?limit=${limit}&since=${since}${Number.isFinite(until) ? `&until=${until}` : ''}`),
     readStats: () => getJson('/api/stats'), // counts per type, day and hour
+    readPasses: () => getJson('/api/passes'), // upcoming passes over home
+    readUpperAir: () => getJson('/api/upper-air'), // contrail forecast
+    readPlaces: (codes) => getJson(`/api/places?codes=${(Array.isArray(codes) ? codes : String(codes).split(',')).map(encodeURIComponent).join(',')}`), // airport positions
     readSightings: () => getJson('/api/sightings'), // the logbook, every sighting
     putSighting: (s) => send('PUT', `/api/sightings/${encodeURIComponent(s.id)}`, s), // idempotent
     deleteSighting: (id) => send('DELETE', `/api/sightings/${encodeURIComponent(id)}`), // this one only

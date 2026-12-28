@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, Star } from 'lucide-react';
 import { actions, store } from '../store.js';
-import { apiUrl } from '../../core/api.js';
-import { timeoutSignal } from '../../core/signal.js';
+import { readPlaces } from '../api.js';
 import { collection, destinations, fit, journal, legCodes, weekLine } from '../../core/collection.js';
 import { placesWords, placeWords } from '../../core/seen-place.js';
 import { stats, useStore } from './hooks.js';
@@ -23,8 +22,7 @@ function usePlaces(codes) {
   useEffect(() => {
     if (!missing) return;
     let live = true;
-    fetch(apiUrl(`/api/places?codes=${missing}`, import.meta.env.VITE_API_URL), { signal: timeoutSignal(10000) })
-      .then((r) => { if (!r.ok) throw new Error(`/api/places returned ${r.status}`); return r.json(); })
+    readPlaces(missing)
       .then((found) => {
         for (const c of missing.split(',')) known.set(c, found?.[c] ?? null);
         if (live) setVersion((v) => v + 1);

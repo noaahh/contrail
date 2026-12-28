@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
-import { apiUrl } from '@core/api.js';
-import { timeoutSignal } from '@core/signal.js';
 import { contrailOutlook, eveningLight } from '@core/sky-conditions.js';
 import { bars, stillLit, type Light as Evening } from '../lib/around';
 import { zone, zoneNote } from '../lib/history';
@@ -16,7 +14,7 @@ import { Context, useMeasures } from '../ui/TimeRow';
 
 // How long planes catch the sun after it has set, and the air they fly in.
 export function Light() {
-  const { config, origin } = useSession(), e = useEngine(), { where } = useLocation(), minute = Math.floor(e.now / 60000), l = e.location, z = useMemo(() => zone(config.timeZone), [config.timeZone]);
+  const { api, config } = useSession(), e = useEngine(), { where } = useLocation(), minute = Math.floor(e.now / 60000), l = e.location, z = useMemo(() => zone(config.timeZone), [config.timeZone]);
   const light = useMemo(() => eveningLight(e.now, l.lat, l.lon, hhmm), [minute, l.lat, l.lon]) as Evening, [air, setAir] = useState<any>(null), home = e.at.atHome;
   const c = useTheme(), { side, scale, stacked } = useMeasures(), all = bars(light, e.now), words = (all.some((b) => b.until.length > 5) ? 136 : 56) * scale; // one width, so that the bars share a scale
   useEffect(() => {
@@ -24,7 +22,7 @@ export function Light() {
     if (!home) return;
     let on = true;
     // Off, missing or broken is all the same here: there is no outlook.
-    fetch(apiUrl('/api/upper-air', origin), { signal: timeoutSignal(10000) }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (on && d?.status === 'ok') setAir(d); }).catch(() => {});
+    api.readUpperAir().then((d: any) => { if (on && d?.status === 'ok') setAir(d); }).catch(() => {});
     return () => { on = false; };
   }, [home]);
   const outlook = useMemo(() => (air ? (contrailOutlook(air.hours, e.now, hhmm) as any) : null), [air, minute]);

@@ -2,8 +2,7 @@ import { createContext, useContext, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import * as Network from 'expo-network';
 import { randomUUID } from 'expo-crypto';
-import { apiUrl, createApi } from '@core/api.js';
-import { timeoutSignal } from '@core/signal.js';
+import { createApi } from '@core/api.js';
 import { parseStars } from '@core/astro.js';
 import { parseGeoid } from '@core/geoid.js';
 import { createClock } from '../lib/clock';
@@ -58,7 +57,7 @@ export async function openSession(origin: string, config: Config) {
   const surfaces = createSurfaces({
     out: layouts(), engine, location, home: config.location, now: clock.now, skew: () => clock.now() - Date.now(),
     spotted: (p) => !!log.spotted(p),
-    readPasses: () => fetch(apiUrl('/api/passes', origin), { signal: timeoutSignal(8000) }).then((r) => { if (!r.ok) throw new Error(`passes: ${r.status}`); return r.json(); }),
+    readPasses: api.readPasses,
     store: { load: () => storage.get(partition(origin, 'next')), save: (t) => storage.set(partition(origin, 'next'), t) },
   });
   const alerts = createAlerts({ api, engine, location, home: config.location, now: clock.now, known: surfaces.known });
