@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { GestureDetector, useExclusiveGestures, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import { useAnimatedReaction, useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
+import { AMBER_RGB } from '@core/theme.js';
 import { coast } from '../sky/camera';
 import { planePath } from '../sky/paint';
 import type { CanvasProps } from './Canvas';
@@ -11,7 +12,7 @@ import { pan, toScreen, zoomAbout, type MapView } from './mercator';
 
 // The map without streets: the same overlay on a plain ground, for a server without a map style and
 // for an app without MapLibre in it. Gestures and drawing stay on the UI thread.
-const FLY_MS = 350, TONES = { amber: [1, 0.769, 0.42], light: [0.953, 0.961, 0.976], dark: [0.106, 0.133, 0.188] } as const;
+const FLY_MS = 350, TONES = { amber: AMBER_RGB, light: [0.953, 0.961, 0.976], dark: [0.106, 0.133, 0.188] } as const;
 const rgba = (c: readonly number[], a = 1) => { 'worklet'; return Float32Array.of(c[0], c[1], c[2], c.length > 3 ? c[3] * a : a); };
 
 export function PlainMap({ ref, ground, start, frame, overlay, still, onView, onTap }: CanvasProps) {

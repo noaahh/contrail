@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { distance } from '@core/geo.js';
+import { airportMiddle } from '@core/airports.js';
+import { distance, NM } from '@core/geo.js';
 import { phaseOf } from '@core/theme.js';
 import { useEngine, useLocation, useSession } from '../state/session';
 import { useSettings } from '../state/settings';
@@ -10,12 +11,12 @@ import { Glass, Round, T } from '../ui/kit';
 import type { MapHandle } from './Canvas';
 import { MapLayer } from './MapLayer';
 import { fitBoth, inward, outward, toScreen, zoomFor, type Frame, type MapView } from './mercator';
-import { airportWords, liveOverlay, middle, planeLine, under } from './overlay';
+import { airportWords, liveOverlay, planeLine, under } from './overlay';
 
 // The same planes from above. It keeps its own view, watches nothing the sky does not watch
 // already, and moving it never moves where you stand.
 export type Kept = { view: MapView; moved: boolean } | null;
-const NM = 1852, SHOWN_M = 30000;
+const SHOWN_M = 30000;
 
 export function LiveMap({ frame, chosen, look, keep, paused, onSelect }: { paused: boolean; frame: Frame; chosen: string | null; look: { heading: number; fov: number }; keep: RefObject<Kept>; onSelect: (id: string | null) => void }) {
   const { engine, config } = useSession(), e = useEngine(), { where } = useLocation(), { lowPower } = useSettings(), map = useRef<MapHandle>(null);
@@ -55,7 +56,7 @@ export function LiveMap({ frame, chosen, look, keep, paused, onSelect }: { pause
     setInfo(null);
     if (hit.length === 1) return onSelect(hit[0].id);
     if (hit.length > 1) { const all = hit.map((h) => ({ id: h.id, text: planeLine({ ...engine.find(h.id), name: h.name || 'Unknown aircraft' }) })); return choose('', all.map((a) => a.text), (i) => onSelect(all[i].id)); }
-    const field = e.airports.find((a) => { const m = middle(a), q = m && toScreen(view.current, frame, m.lat, m.lon); return q && Math.hypot(q.x - x, q.y - y) < 28; });
+    const field = e.airports.find((a) => { const m = airportMiddle(a), q = m && toScreen(view.current, frame, m.lat, m.lon); return q && Math.hypot(q.x - x, q.y - y) < 28; });
     if (field) setInfo(airportWords(field)); else onSelect(null);
   }
   const far = distance(view.current, me) > radiusM, none = e.feed.state === 'live' && !planes.length;

@@ -2,14 +2,12 @@
 // somewhere else: its own position or a place picked on the map or typed. Near home the server's
 // feed already covers it and only the geometry moves; further away the server watches that place on
 // its own (server/visits.js) and nothing is recorded there.
-import { distance } from './geo.js';
+import { distance, NM } from './geo.js';
 import { AT_HOME_M } from './seen-place.js';
-
-const NM = 1852;
 
 // The distance within which home's feed serves a place (server/config.js sends it).
 const nearHomeM = (config) => (config.nearHomeNm ?? config.radiusNm / 4) * NM;
-const finite = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+export const finite = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 
 // config: GET /api/config. place: { lat, lon } or null for home. eyeHeightM: this device's, or null
 // for config's. Returns the config to draw from, with `where`: { atHome, away, dist (m from home) }
@@ -27,11 +25,12 @@ export function standing(config, place, eyeHeightM = null) {
     // Away, the airports come from the server's watch of that place.
     airports: away ? [] : config.airports,
     where: { atHome, away, dist: Math.round(dist) },
-    query: away ? { lat: round(p.lat), lon: round(p.lon) } : null,
+    query: away ? roundPoint(p) : null,
   };
 }
 
-const round = (v) => Math.round(v * 1e5) / 1e5; // about a metre: enough, and the URL stays short
+// To about a metre: enough, and the URL stays short.
+export const roundPoint = ({ lat, lon }) => ({ lat: Math.round(lat * 1e5) / 1e5, lon: Math.round(lon * 1e5) / 1e5 });
 
 // "47.3779, 8.5403", "47.3779 8.5403", "47.3779° N, 8.5403° E", "-33.86,151.21", or a link with
 // "@lat,lon" (Google Maps) or "lat=..&lon=.." (OpenStreetMap). { lat, lon } or null.

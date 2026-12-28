@@ -5,7 +5,7 @@ import { closestApproach, routeFit, routeProgress, visible } from './predict.js'
 import { viewingWindow, keepPass } from './windows.js';
 import { addFix, createTrail } from './trail.js';
 import { azOf, elOf } from './projection.js';
-import { createFrame } from './geo.js';
+import { createFrame, FT, R_EARTH as R } from './geo.js';
 import { NO_GEOID } from './geoid.js';
 import { flatHorizon, hiddenBy, refractionLift } from './horizon.js';
 import { aircraftName } from './words.js';
@@ -21,8 +21,8 @@ const MAX_PASSES = 12; // the next card, its list and Tonight show no more
 // BLEND_MS. Big gaps (stale data, bad fix) snap anyway.
 const BLEND_MS = 2000;
 
-const KT = 0.514444, FT = 0.3048, FPM = 0.00508;
-const R = 6371000, RAD = Math.PI / 180;
+const KT = 0.514444, FPM = 0.00508;
+const RAD = Math.PI / 180;
 
 // Where fix f is dt seconds on, flying straight. result: reused when given.
 export function advance(f, dt, result = {}) {

@@ -18,22 +18,16 @@
 //   'absent'    it will not
 import { readAlert } from './api.js';
 import { AT_HOME_M, placeFrom } from '../core/seen-place.js';
-import { compatibleFlight } from '../core/sightings.js';
+import { ALERT_ID, LOCATE_MS, LOOK_MS, samePass } from '../core/alert.js';
+import { roundPoint } from '../core/place.js';
 import { lastFix, locate, mayLocate } from './place.js';
 import { CACHE, RECORD } from './push.js';
 import { actions, store } from './store.js';
 
 const SNAPSHOT = '/push-alert'; // src/sw.js keeps the last tapped one there
-const ID = /^[\w-]{1,64}$/, SAME_MS = 10 * 60000, LOCATE_MS = 6000, LOOK_MS = 20000;
-const round = (v) => Math.round(v * 1e5) / 1e5;
 
 // Whether a plane now (a pass row or the selected snapshot) is on the very pass of the alert: the
 // same aircraft on the same flight about when it was expected. The aircraft alone would do for its next flight too.
-export function samePass(pass, x, now = Date.now()) {
-  return !!pass && !!x && compatibleFlight(pass, x) && now <= pass.endAt + SAME_MS
-    && (!x.window || Math.abs(now + x.window.best * 1000 - pass.bestAt) <= SAME_MS);
-}
-
 // deps: for tests. kept(id): what this device knows by itself, { pass: as it came with the push, or
 // null, minElev: deg from which its alerts count a plane as in sight, or null }.
 export function createHomeAlert({ store, actions, readAlert, kept: known, mayLocate, locate, lastFix, now = Date.now, locateMs = LOCATE_MS, lookMs = LOOK_MS }) {
@@ -66,7 +60,7 @@ export function createHomeAlert({ store, actions, readAlert, kept: known, mayLoc
   });
 
   async function open(id) {
-    if (typeof id !== 'string' || !ID.test(id)) return;
+    if (typeof id !== 'string' || !ALERT_ID.test(id)) return;
     const mine = ++turn, current = () => mine === turn;
     clearTimeout(timer);
     store.set({ alert: { id, state: 'checking', pass: null }, standIn: null, panel: null, menuSection: null, seenAt: null, picking: false });
@@ -124,10 +118,10 @@ export function createHomeAlert({ store, actions, readAlert, kept: known, mayLoc
       if (atHome()) return home();
       // As sure as home is to be told from not home.
       if (!fix || fix.accuracy > AT_HOME_M) return set({ state: 'nowhere' });
-      look({ kind: 'device', lat: round(fix.lat), lon: round(fix.lon), accuracy: fix.accuracy, at: now() }, false);
+      look({ kind: 'device', ...roundPoint(fix), accuracy: fix.accuracy, at: now() }, false);
     },
     pickOnMap() { set({ state: 'picking' }, { picking: true, panel: null }); actions.setMode?.('overview'); },
-    picked: (c) => look({ kind: 'picked', lat: round(c.lat), lon: round(c.lon) }, true),
+    picked: (c) => look({ kind: 'picked', ...roundPoint(c) }, true),
     notPicked: () => set({ state: 'nowhere' }),
     find: () => store.set({ panel: 'outside', menuSection: null }),
   };

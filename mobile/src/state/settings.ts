@@ -29,7 +29,3 @@ export const settings = {
   subscribe: (fn: () => void) => { subs.add(fn); return () => { subs.delete(fn); }; },
 };
 export const useSettings = () => useSyncExternalStore(settings.subscribe, settings.get, settings.get);
-
-export const EYE_HEIGHTS: [number, string][] = [[1.7, 'On the ground · 1.7 m'], [4.5, 'First floor · 4.5 m'], [7.5, 'Second floor · 7.5 m'], [10.5, 'Third floor · 10.5 m'],
-  [13.5, 'Fourth floor · 13.5 m'], [16.5, 'Fifth floor · 16.5 m'], [22.5, 'Seventh floor · 22.5 m'], [31.5, 'Tenth floor · 31.5 m']];
-export const MIN_ELEVS = [0, 10, 20, 30, 45];

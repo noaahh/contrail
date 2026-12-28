@@ -8,6 +8,7 @@ import { createSources } from './sources/index.js';
 import { adsbApi } from './sources/adsb-api.js';
 import { createAirports } from './airports.js';
 import { autoAirports } from './ourairports.js';
+import { NM } from '../core/geo.js';
 import { fromHome } from './aircraft.js';
 import { openStore } from './store.js';
 import { dayOf } from '../core/time.js';
@@ -102,7 +103,7 @@ export function createApp(config, { corsOrigins = [], store, sources, visitSourc
     for (const a of aircraft) {
       const dist = fromHome(home, a.lat, a.lon).dist;
       if (source.own && dist < 650000) range = Math.max(range, dist);
-      if (dist > config.radiusNm * 1852) continue;
+      if (dist > config.radiusNm * NM) continue;
       for (const [key, list] of [['a', any], ...(source.own ? [['o', own]] : [])]) {
         if (!today.seen.has(key + a.hex)) { today.seen.add(key + a.hex); list.push(a.hex); }
       }

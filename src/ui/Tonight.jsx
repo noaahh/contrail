@@ -5,7 +5,7 @@ import { SkyConditions } from './SkyConditions.jsx';
 import { readHistory } from '../api.js';
 import { daySlice, furthestBack, hourStrip, timeline, todayLine } from '../../core/tonight.js';
 import { conditionsSummary } from '../conditions.js';
-import { dayName, hhmm } from '../../core/time.js';
+import { DAY_MS, dayName, hhmm } from '../../core/time.js';
 import { sunTimes, twilightLine } from '../../core/sun.js';
 import { skyNow } from '../clock.js';
 import { stats, useStore } from './hooks.js';
@@ -51,7 +51,7 @@ function useTwilight() {
   return useMemo(() => {
     if (!home) return null;
     const now = skyNow(), noon = new Date(now); noon.setHours(12, 0, 0, 0);
-    const today = sunTimes(noon.getTime(), home.lat, home.lon), tomorrow = sunTimes(noon.getTime() + 86400000, home.lat, home.lon);
+    const today = sunTimes(noon.getTime(), home.lat, home.lon), tomorrow = sunTimes(noon.getTime() + DAY_MS, home.lat, home.lon);
     return twilightLine(today, tomorrow, now, hhmm);
   }, [home, minute]); // eslint-disable-line react-hooks/exhaustive-deps
 }

@@ -1,3 +1,4 @@
+import { airportMiddle } from '../core/airports.js';
 import { closestApproach } from '../core/predict.js';
 import { advance, createTracker, PASS_HORIZON_S, PASS_KM, reckon } from '../core/tracker.js';
 import { store, actions, setSetting } from './store.js';
@@ -379,10 +380,9 @@ export async function startScene({ config, signal, watchAircraft, readFlight, is
       if (key === apKey) return apMarks;
       apKey = key;
       apMarks = list.flatMap((ap) => {
-        const r = ap.runways?.[0];
-        if (!r) return [];
-        const lat = ap.runways.reduce((s, x) => s + x.lat, 0) / ap.runways.length, lon = ap.runways.reduce((s, x) => s + x.lon, 0) / ap.runways.length;
-        const v = tracker.toEnu(lat, lon, tracker.ground), hd = Math.hypot(v[0], v[1]);
+        const mid = airportMiddle(ap);
+        if (!mid) return [];
+        const v = tracker.toEnu(mid.lat, mid.lon, tracker.ground), hd = Math.hypot(v[0], v[1]);
         if (hd > 60000 || hd < 1500) return [];
         const az = azOf(v[0], v[1]);
         return [{ az, el: Math.max(skylineAt(tracker.horizon, az, hd), elOf(...v)) + 0.2, name: ap.name, hd }];

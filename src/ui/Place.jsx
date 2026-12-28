@@ -1,17 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Crosshair, MapPin, Navigation } from 'lucide-react';
-import { cap } from '../../core/words.js';
+import { EYE_HEIGHTS } from '../../core/choices.js';
+import { parseCoords, roundPoint } from '../../core/place.js';
+import { cap, fromHomeText } from '../../core/words.js';
 import { homeAlert } from '../home-alert.js';
 import { actions, setSetting, store } from '../store.js';
-import { GOOD_ACCURACY_M, fromHomeText, locate, parseCoords } from '../place.js';
+import { GOOD_ACCURACY_M, locate } from '../place.js';
 import { useStore } from './hooks.js';
 import { Button, cx } from './bits.jsx';
-
-const round = (v) => Math.round(v * 1e5) / 1e5;
-
-// Eye heights to pick from: the ground, then about 3 m a floor plus your own 1.7.
-const HEIGHTS = [[1.7, 'On the ground'], [4.5, 'First floor'], [7.5, 'Second floor'], [10.5, 'Third floor'], [13.5, 'Fourth floor'],
-  [16.5, 'Fifth floor'], [22.5, 'Seventh floor'], [31.5, 'Tenth floor']];
 
 // The menu's "Where you stand": home, this device's own position, or a place on the map or typed.
 export function WhereYouStand() {
@@ -24,7 +20,7 @@ export function WhereYouStand() {
     try {
       const fix = await locate();
       if (fix.accuracy > GOOD_ACCURACY_M) setApprox(fix);
-      else setSetting('place', { kind: 'device', lat: round(fix.lat), lon: round(fix.lon), accuracy: fix.accuracy, at: Date.now() });
+      else setSetting('place', { kind: 'device', ...roundPoint(fix), accuracy: fix.accuracy, at: Date.now() });
     } catch (e) {
       setNote(e.message);
     } finally {
@@ -40,7 +36,7 @@ export function WhereYouStand() {
     const p = parseCoords(typed);
     if (!p) return setNote('Those are not coordinates. Try "47.3779, 8.5403", or paste a map link.');
     setNote(null); setTyped('');
-    setSetting('place', { kind: 'picked', lat: round(p.lat), lon: round(p.lon) });
+    setSetting('place', { kind: 'picked', ...roundPoint(p) });
   };
 
   return (
@@ -57,7 +53,7 @@ export function WhereYouStand() {
           A laptop guesses from Wi-Fi or its connection. Choose the place on the map, or use it anyway.
           <div className="mt-2 flex gap-2">
             <Button variant="outline" className="min-h-9" onClick={pick}>On the map</Button>
-            <Button variant="plain" className="min-h-9" onClick={() => { setSetting('place', { kind: 'device', lat: round(approx.lat), lon: round(approx.lon), accuracy: approx.accuracy, at: Date.now() }); setApprox(null); }}>Use it anyway</Button>
+            <Button variant="plain" className="min-h-9" onClick={() => { setSetting('place', { kind: 'device', ...roundPoint(approx), accuracy: approx.accuracy, at: Date.now() }); setApprox(null); }}>Use it anyway</Button>
           </div>
         </div>
       )}
@@ -72,7 +68,7 @@ export function WhereYouStand() {
         <select value={s.eyeHeightM ?? ''} onChange={(e) => setSetting('eyeHeightM', e.target.value === '' ? null : +e.target.value)}
           className="min-h-11 rounded-xl border border-line bg-tint px-3 text-sm text-ink">
           <option value="" className="bg-[#0b111c]">As set up</option>
-          {HEIGHTS.map(([v, label]) => <option key={v} value={v} className="bg-[#0b111c]">{label}</option>)}
+          {EYE_HEIGHTS.map(([v, label]) => <option key={v} value={v} className="bg-[#0b111c]">{label}</option>)}
         </select>
       </label>
     </div>
@@ -107,7 +103,7 @@ export function PickPlace() {
     const c = actions.mapCentre?.();
     store.set({ picking: false });
     if (forAlert()) { actions.setMode?.('home'); return c ? homeAlert.picked(c) : homeAlert.notPicked(); }
-    if (c) setSetting('place', { kind: 'picked', lat: round(c.lat), lon: round(c.lon) }); // the scene starts again there, in the sky
+    if (c) setSetting('place', { kind: 'picked', ...roundPoint(c) }); // the scene starts again there, in the sky
     else actions.setMode?.('home');
   };
   const cancel = () => { store.set({ picking: false }); if (forAlert()) homeAlert.notPicked(); actions.setMode?.('home'); };

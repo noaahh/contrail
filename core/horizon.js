@@ -2,8 +2,9 @@
 // from your eye, with the earth's curvature and standard refraction. Kept by distance band, so
 // the view can draw near hills dark and far ones pale, and so a plane is hidden only by hills
 // nearer than it is. Computed once per place from elevation tiles (horizon-worker.js) and cached.
+import { R_EARTH } from './geo.js';
+
 const RAD = Math.PI / 180;
-export const R_EARTH = 6371000;
 export const K_REFRACTION = 0.13; // standard terrestrial refraction: light bends with 0.13 of the earth's curvature
 export const AZ_STEP = 0.25;      // deg between rays
 export const MAX_M = 200000;      // far enough for mountains to show over the curve of the earth

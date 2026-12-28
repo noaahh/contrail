@@ -1,7 +1,10 @@
 // Where the sun is, and when it rises, sets and how dark the twilight gets, for one place. The
 // usual low-precision formulas (as in the Astronomical Almanac, and suncalc): good to a minute or
 // two, which is plenty for "sunset at 16:32". Times are epoch ms, angles degrees.
-const RAD = Math.PI / 180, DAY_MS = 86400000, J1970 = 2440588, J2000 = 2451545, J0 = 0.0009;
+import { R_EARTH } from './geo.js';
+import { DAY_MS } from './time.js';
+
+const RAD = Math.PI / 180, J1970 = 2440588, J2000 = 2451545, J0 = 0.0009;
 const OBLIQUITY = 23.4397 * RAD;
 
 const toDays = (ms) => ms / DAY_MS - 0.5 + J1970 - J2000;
@@ -51,12 +54,12 @@ export function sunTimes(ms, lat, lon) {
 }
 
 // Is a plane altM above the ground still in sunlight while the sun (sunAlt, seen from the ground)
-// has set? From up there the horizon dips by acos(R / (R + h)).
-const R_EARTH = 6371000;
+// has set? From up there the horizon dips by acos(R / (R + h)), so the sun is still seen that much
+// further below the ground's horizon.
+export const dipDeg = (h) => Math.acos(R_EARTH / (R_EARTH + h)) / RAD;
 export function sunlitAbove(sunAlt, altM) {
   if (sunAlt >= HORIZON.sun || altM <= 0) return false;
-  const dip = Math.acos(R_EARTH / (R_EARTH + altM)) / RAD;
-  return sunAlt > HORIZON.sun - dip;
+  return sunAlt > HORIZON.sun - dipDeg(altM);
 }
 
 // The line for Tonight: when it gets dark (nautical dusk: dark enough that planes are their

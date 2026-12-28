@@ -34,21 +34,28 @@ export function horizonFrom({ lat, lon, eyeHeightM, ground = null, source }, til
   return { ground: here, horizon, tiles: tiles.size, failed };
 }
 
-export async function buildHorizon(place, { decode, fetchFn = fetch, concurrency = 6, rings = RINGS } = {}) {
-  const { source } = place, list = horizonTiles(place, rings);
+// Fetches the tiles of a list, a few at a time. get: tile => what horizonFrom() needs of it, or null
+// where there is no such tile (the sea, outside a regional source); throwing counts as failed.
+/** @param {any[]} list @param {(t: any) => Promise<any>} get @param {{ concurrency?: number, signal?: AbortSignal }} [options] */
+export async function fetchTiles(list, get, { concurrency = 6, signal } = {}) {
   const tiles = new Map();
   let failed = 0, next = 0;
   async function worker() {
-    while (next < list.length) {
+    while (next < list.length && !signal?.aborted) {
       const t = list[next++];
-      try {
-        const res = await fetchFn(tileUrl(source.url, t.z, t.x, t.y));
-        if (res.status === 404) continue; // no tile here (the sea, outside a regional source)
-        if (!res.ok) throw new Error(`${res.status}`);
-        tiles.set(`${t.z}/${t.x}/${t.y}`, await decode(await res.arrayBuffer()));
-      } catch { failed++; }
+      try { const tile = await get(t); if (tile) tiles.set(`${t.z}/${t.x}/${t.y}`, tile); } catch { failed++; }
     }
   }
   await Promise.all(Array.from({ length: concurrency }, worker));
+  return { tiles, failed };
+}
+
+export async function buildHorizon(place, { decode, fetchFn = fetch, concurrency = 6, rings = RINGS } = {}) {
+  const { tiles, failed } = await fetchTiles(horizonTiles(place, rings), async (t) => {
+    const res = await fetchFn(tileUrl(place.source.url, t.z, t.x, t.y));
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`${res.status}`);
+    return decode(await res.arrayBuffer());
+  }, { concurrency });
   return horizonFrom(place, tiles, failed, rings);
 }

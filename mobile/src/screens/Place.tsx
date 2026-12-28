@@ -3,12 +3,16 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useState } from 'react';
 import { ActionSheetIOS, Linking, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useEngine, useLocation, useSession } from '../state/session';
-import { EYE_HEIGHTS, settings, useSettings } from '../state/settings';
+import { EYE_HEIGHTS } from '@core/choices.js';
+import { NAME_MAX, withLandmark } from '@core/landmarks.js';
+import { settings, useSettings } from '../state/settings';
 import { standLine } from '../passes/status';
 import { Btn, Icon, Line, SheetHead, T, TextBtn, TYPE } from '../ui/kit';
 import { AMBER, useTheme } from '../ui/theme';
 import { SheetScreen } from './SheetScreen';
 import type { Routes } from './Sky';
+
+const HEIGHTS = EYE_HEIGHTS.map(([m, label]) => [m, `${label} · ${m} m`] as [number, string]);
 
 // A native list to choose one from.
 export function choose(title: string, options: string[], onPick: (i: number) => void) {
@@ -21,10 +25,10 @@ export function Place() {
   const nav = useNavigation<NativeStackNavigationProp<Routes>>(), { config, location } = useSession(), { where, access } = useLocation(), { at } = useEngine(), s = useSettings();
   const [marks, setMarks] = useState(false), [busy, setBusy] = useState(false);
   const p = where.place, home = p.kind === 'home', off = access.status === 'denied' || access.status === 'off';
-  const eye = home ? s.eyeHome : s.eyeAway, eyeWords = eye == null ? 'As set up' : EYE_HEIGHTS.find(([m]) => m === eye)?.[1] ?? `${eye} m`;
+  const eye = home ? s.eyeHome : s.eyeAway, eyeWords = eye == null ? 'As set up' : HEIGHTS.find(([m]) => m === eye)?.[1] ?? `${eye} m`;
   async function here() { setBusy(true); await location.useMine(); setBusy(false); }
   const pickEye = () => {
-    const list = home ? [[null, 'As set up'] as const, ...EYE_HEIGHTS] : EYE_HEIGHTS;
+    const list = home ? [[null, 'As set up'] as const, ...HEIGHTS] : HEIGHTS;
     choose('Your eye height', list.map((x) => x[1]), (i) => settings.set(home ? { eyeHome: list[i][0] } : { eyeAway: list[i][0]! }));
   };
   return (
@@ -70,8 +74,7 @@ function Landmarks() {
   const [name, setName] = useState(''), [bearing, setBearing] = useState(String(Math.round(heading) % 360));
   const deg = /^\d{1,3}$/.test(bearing.trim()) ? +bearing : NaN, ok = !!name.trim() && deg >= 0 && deg < 360;
   const save = () => {
-    const n = name.trim();
-    settings.set({ landmarks: [...landmarks.filter((l) => l.name.toLowerCase() !== n.toLowerCase() && l.bearing !== deg), { name: n, bearing: deg }].sort((a, b) => a.bearing - b.bearing) });
+    settings.set({ landmarks: withLandmark(landmarks, name, deg) });
     setName('');
   };
   const field = [TYPE.body, { lineHeight: undefined, height: 44, borderRadius: 12, paddingHorizontal: 12, color: c.ink, backgroundColor: c.fill }];
@@ -84,7 +87,7 @@ function Landmarks() {
         </View>
       ))}
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <TextInput style={[field, { flex: 1 }]} value={name} onChangeText={setName} maxLength={32} placeholder="Name" accessibilityLabel="Name" placeholderTextColor={c.soft} />
+        <TextInput style={[field, { flex: 1 }]} value={name} onChangeText={setName} maxLength={NAME_MAX} placeholder="Name" accessibilityLabel="Name" placeholderTextColor={c.soft} />
         <TextInput style={[field, { width: 92 }]} value={bearing} onChangeText={setBearing} keyboardType="number-pad" maxLength={3} placeholder="Bearing" accessibilityLabel="Bearing, in degrees" placeholderTextColor={c.soft} />
         <Btn small title="Save" disabled={!ok} onPress={save} />
       </View>

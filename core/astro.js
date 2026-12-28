@@ -2,7 +2,9 @@
 // the moon's phase, and atmospheric refraction. Low-precision formulas (Meeus, "Astronomical
 // Algorithms", ch. 12, 21, 47, 48): a few hundredths of a degree for the moon, far below a pixel
 // at any zoom the view allows. Directions come out as unit vectors (east, north, up).
-const RAD = Math.PI / 180, DAY_MS = 86400000;
+import { DAY_MS } from './time.js';
+
+const RAD = Math.PI / 180;
 const DELTA_T_S = 69; // TT - UT, seconds (2020s); moves the moon by about 0.01°
 
 export const julian = (ms) => ms / DAY_MS + 2440587.5;

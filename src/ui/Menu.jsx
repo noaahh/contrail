@@ -3,6 +3,7 @@ import { Footprints } from 'lucide-react';
 import { actions, setSetting, store } from '../store.js';
 import { APP_NAME, DESCRIPTION, TAGLINE } from '../brand.js';
 import { conditionsSummary } from '../conditions.js';
+import { MIN_ELEVS } from '../../core/choices.js';
 import { placeName } from '../../core/names.js';
 import { compassPossible } from '../orientation.js';
 import { touch, useStore } from './hooks.js';
@@ -73,7 +74,7 @@ function Settings() {
           <span><span className="block text-[15px]">Count passes from</span><span className="block text-[13px] text-soft">Lower ones hide behind trees and roofs.</span></span>
           <select value={s.minElev} onChange={(e) => setSetting('minElev', +e.target.value)}
             className="min-h-11 rounded-xl border border-line bg-tint px-3 text-sm text-ink">
-            {[0, 10, 20, 30, 45].map((v) => <option key={v} value={v} className="bg-[#0b111c]">{v}° up</option>)}
+            {MIN_ELEVS.map((v) => <option key={v} value={v} className="bg-[#0b111c]">{v}° up</option>)}
           </select>
         </label>
         <Switch label="Low power" hint="Fewer frames and pixels, for an older phone or a long evening." checked={s.lowPower} onChange={(v) => setSetting('lowPower', v)} />

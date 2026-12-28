@@ -3,12 +3,10 @@
 // Near home the server's feed already covers it and only the geometry moves here; further away
 // the server watches that place on its own (server/visits.js) and nothing is recorded there.
 import { distance } from '../core/geo.js';
-export { parseCoords, standing } from '../core/place.js';
+import { roundPoint } from '../core/place.js';
 
 export const MOVED_M = 100;        // a new GPS position is taken only past this, so the horizon isn't rebuilt on jitter
 export const GOOD_ACCURACY_M = 200; // a position less sure than this is shown as approximate and not used on its own
-
-const round = (v) => Math.round(v * 1e5) / 1e5; // about a metre: enough, and the URL stays short
 
 // What changes the scene: it is started again when this does.
 export const sceneKey = (c) => [c.location.lat, c.location.lon, c.location.eyeHeightM, c.query?.lat ?? ''].join('|');
@@ -54,11 +52,5 @@ export function keepLocating() {
 export function nextDevicePlace(old, fix, now = Date.now()) {
   if (fix.accuracy > GOOD_ACCURACY_M) return null;
   if (old && distance(old, fix) < Math.max(MOVED_M, fix.accuracy)) return null;
-  return { kind: 'device', lat: round(fix.lat), lon: round(fix.lon), accuracy: fix.accuracy, at: now };
-}
-
-// "2.4 km from home", "310 km from home".
-export function fromHomeText(m) {
-  if (m < 1000) return `${Math.round(m / 10) * 10} m from home`;
-  return `${m < 10000 ? (m / 1000).toFixed(1) : Math.round(m / 1000)} km from home`;
+  return { kind: 'device', ...roundPoint(fix), accuracy: fix.accuracy, at: now };
 }

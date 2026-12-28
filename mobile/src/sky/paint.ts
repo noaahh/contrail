@@ -1,5 +1,6 @@
 import { BlendMode, FilterMode, MipmapMode, PaintStyle, PointMode, Skia, StrokeCap, StrokeJoin, TileMode, type SkCanvas, type SkImage, type SkPath, type SkRuntimeEffect, type SkShader } from '@shopify/react-native-skia';
 import { project } from '@core/projection.js';
+import { AMBER_RGB } from '@core/theme.js';
 import { AHEAD_MAX_S, AHEAD_S, type Scene, type ScenePlane } from '../engine/engine';
 import { ALPHAS, SIZES, TINTS, type Heavens } from '../engine/heavens';
 import type { Camera } from './camera';
@@ -15,7 +16,7 @@ export const planePath = () => Skia.Path.MakeFromSVGString('M9.5 4v-2l-8-5V-8.5c
 
 const rgba = (c: number[], a: number) => { 'worklet'; return Float32Array.of(c[0], c[1], c[2], a); };
 const clamp01 = (v: number) => { 'worklet'; return Math.min(1, Math.max(0, v)); };
-const AMBER = [1, 0.769, 0.42], CREAM = [1, 0.965, 0.875], NAVY = [0.082, 0.161, 0.259], INK = [0.04, 0.055, 0.094];
+const AMBER = AMBER_RGB, CREAM = [1, 0.965, 0.875], NAVY = [0.082, 0.161, 0.259], INK = [0.04, 0.055, 0.094];
 
 // Where a plane of the scene is at server time t, straight on from where it was.
 export function whereAt(s: Scene, p: ScenePlane, t: number): { d: number[]; hidden: number } {

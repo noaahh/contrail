@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import { distance } from '../core/geo.js';
-import { fromHomeText, lastFix, locate, mayLocate, nextDevicePlace, parseCoords, sceneKey, standing } from './place.js';
+import { parseCoords, standing } from '../core/place.js';
+import { fromHomeText } from '../core/words.js';
+import { lastFix, locate, mayLocate, nextDevicePlace, sceneKey } from './place.js';
 
 const config = {
   location: { lat: 47.3779, lon: 8.5403, alt: 420, eyeHeightM: 11 },

@@ -4,7 +4,8 @@ import { setSetting, store } from './store.js';
 import { readConfig, readFlight, watchAircraft } from './api.js';
 import { startScene } from './scene.js';
 import { push } from './push.js';
-import { locate, nextDevicePlace, sceneKey, standing } from './place.js';
+import { standing } from '../core/place.js';
+import { locate, nextDevicePlace, sceneKey } from './place.js';
 import { anySignal } from '../core/signal.js';
 import './index.css';
 

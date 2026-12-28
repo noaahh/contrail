@@ -1,4 +1,6 @@
+import { airportCode, airportMiddle, runwayStrips } from '@core/airports.js';
 import { along } from '@core/geo.js';
+import { AMBER_RGB } from '@core/theme.js';
 import { cities, type Route } from '../passes/words';
 import type { MapPlane } from '../engine/engine';
 import { metresPerPt, ringLabel, rings, toScreen, type Frame, type MapView } from './mercator';
@@ -15,7 +17,7 @@ type Mark = { id: string; lat: number; lon: number; track: number; tone: 'amber'
 type Word = { lat: number; lon: number; text: string; dy: number; color: Rgba; pill: boolean }; // dy: points below the place
 export type Overlay = { areas: Area[]; lines: Line[]; dots: Dot[]; planes: Mark[]; words: Word[] };
 
-const AMBER = (a: number): Rgba => [1, 0.769, 0.42, a], NONE: Rgba = [0, 0, 0, 0];
+const AMBER = (a: number): Rgba => [...AMBER_RGB, a] as Rgba, NONE: Rgba = [0, 0, 0, 0];
 export const ink = (dark: boolean, a: number): Rgba => (dark ? [0.953, 0.961, 0.976, a] : [0.106, 0.133, 0.188, a]);
 const rim = (dark: boolean): Rgba => (dark ? [0.043, 0.059, 0.094, 1] : [1, 1, 1, 1]);
 
@@ -64,28 +66,15 @@ export function liveOverlay(s: MapState, v: MapView, f: Frame): Overlay {
 }
 
 function airport(o: Overlay, a: any, v: MapView, dark: boolean): Word[] {
-  const ends: any[] = a.runways ?? [], used = new Map<string, string>(), done = new Set<string>();
-  for (const kind of ['landing', 'departing']) for (const { id } of a[kind] ?? []) used.set(id, kind);
-  if (!ends.length) return [];
-  for (const e of ends) {
-    if (done.has(e.id)) continue;
-    // The other end faces the opposite way, and is the nearest that does.
-    const b = ends.filter((x) => x !== e && Math.abs(((x.hdg - e.hdg + 540) % 360) - 180) > 170).sort((x, y) => Math.hypot(x.lat - e.lat, x.lon - e.lon) - Math.hypot(y.lat - e.lat, y.lon - e.lon))[0] ?? { id: '', ...along(e.lat, e.lon, e.hdg, 2500) };
-    done.add(e.id); done.add(b.id);
-    o.lines.push({ pts: [[e.lon, e.lat], [b.lon, b.lat]], color: used.has(e.id) || used.has(b.id) ? AMBER(1) : ink(dark, 0.6), width: Math.max(3, Math.min(8, 60 / metresPerPt(v.lat, v.zoom))) });
-  }
-  return v.zoom > 8 ? [{ ...middle(a)!, text: codeOf(a), dy: 14, color: ink(dark, 0.85), pill: false }] : [];
+  const mid = airportMiddle(a), width = Math.max(3, Math.min(8, 60 / metresPerPt(v.lat, v.zoom)));
+  for (const r of runwayStrips(a)) o.lines.push({ pts: [[r.a.lon, r.a.lat], [r.b.lon, r.b.lat]], color: r.inUse ? AMBER(1) : ink(dark, 0.6), width });
+  return mid && v.zoom > 8 ? [{ ...mid, text: airportCode(a), dy: 14, color: ink(dark, 0.85), pill: false }] : [];
 }
-export const middle = (a: any): { lat: number; lon: number } | null => {
-  const r: any[] = a.runways ?? [], sum = (k: 'lat' | 'lon') => r.reduce((s, x) => s + x[k], 0) / r.length;
-  return r.length ? { lat: sum('lat'), lon: sum('lon') } : null;
-};
-const codeOf = (a: any): string => a.iata ?? a.icao ?? a.name;
 // "Zurich · LSZH" and "Wind from 230° at 12 kt · landing on 14", for a tap on an airport.
 export function airportWords(a: any): { title: string; line: string } {
   const m = a.metar, on = (k: string) => (a[k] ?? []).map((r: any) => r.id).join(' and ');
   const wind = !m || m.wspd == null ? 'No weather report' : m.wspd < 1 ? 'Calm' : `Wind ${typeof m.wdir === 'number' ? `from ${m.wdir}°` : 'variable'} at ${m.wspd} kt`;
-  return { title: a.name && codeOf(a) !== a.name ? `${a.name} · ${codeOf(a)}` : codeOf(a), line: [wind, on('landing') && `landing on ${on('landing')}`, on('departing') && `departing from ${on('departing')}`].filter(Boolean).join(' · ') };
+  return { title: a.name && airportCode(a) !== a.name ? `${a.name} · ${airportCode(a)}` : airportCode(a), line: [wind, on('landing') && `landing on ${on('landing')}`, on('departing') && `departing from ${on('departing')}`].filter(Boolean).join(' · ') };
 }
 
 // Which planes and names there is room for: the chosen one, the next to come over, then by how

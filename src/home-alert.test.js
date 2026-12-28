@@ -1,6 +1,6 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { createHomeAlert, samePass } from './home-alert.js';
+import { createHomeAlert } from './home-alert.js';
 
 const NOW = 1_800_000_000_000, MIN = 60000, HOME = { lat: 47.3779, lon: 8.5403 }, AWAY = { lat: 46.20439, lon: 6.14316 };
 const PASS = { id: 'p1', hex: '4b1805', callsign: 'SWR8', name: 'Swiss A220', startAt: NOW + 4 * MIN, bestAt: NOW + 5 * MIN, endAt: NOW + 6 * MIN };
@@ -28,16 +28,6 @@ function setup({ fix = null, allowed = false, reply = PASS, kept = null, place =
   w.rest = () => new Promise((r) => setTimeout(r, 0));
   return w;
 }
-
-test('the same pass, not just the same aircraft', () => {
-  assert.ok(samePass(PASS, row(), NOW));
-  assert.ok(samePass(PASS, row({ callsign: null }), NOW));
-  assert.ok(!samePass(PASS, row({ callsign: 'SWR9' }), NOW), 'its next flight');
-  assert.ok(!samePass(PASS, row({ hex: 'abcdef' }), NOW));
-  assert.ok(!samePass(PASS, row({ window: { best: 3600 } }), NOW), 'an hour later');
-  assert.ok(!samePass(PASS, row({ window: undefined }), NOW + 60 * MIN));
-  assert.ok(!samePass(PASS, null, NOW) && !samePass(null, row(), NOW));
-});
 
 test('verified at home: straight to Outside, on the sky at home, the setting untouched', async () => {
   const place = { kind: 'picked', ...AWAY }, w = setup({ fix: HOME, allowed: true, place });

@@ -4,13 +4,14 @@
 // the scene's 2D canvas on top, the same way whether the basemap loaded or not: offline, or when
 // tiles or WebGL fail, the map is that overlay on a plain background with a note.
 // Loaded the first time the map is opened, MapLibre after that, so the sky does not pay for it.
-import { along } from '../core/geo.js';
+import { airportMiddle, endsInUse, runwayStrips } from '../core/airports.js';
+import { along, NM } from '../core/geo.js';
 import { fromScreen, metresPerPx, rings, ringLabel, toScreen, zoomAbout, zoomFor } from '../core/mercator.js';
 import { MAP_GROUND } from '../core/theme.js';
 import { AMBER, BODY as PLANE, INK, SMALL_FONT, drawLabel } from './sky-draw.js';
 import { store } from './store.js';
 
-const RAD = Math.PI / 180, NM = 1852;
+const RAD = Math.PI / 180;
 
 // ctx: { container, canvas, home, radiusNm, phone, still, planes, live, size, redraw, get, onSelect }
 export function createMapView(c) {
@@ -243,20 +244,11 @@ export function createMapView(c) {
   }
 
   function drawAirport(v, ap, dark) {
-    const ends = ap.runways ?? [], used = new Map();
-    for (const kind of ['landing', 'departing']) for (const { id } of ap[kind] ?? []) used.set(id, kind);
-    const done = new Set();
+    const ends = ap.runways ?? [];
     ctx.save();
     ctx.lineCap = 'round';
-    for (const a of ends) {
-      if (done.has(a.id)) continue;
-      // The other end: the one facing the opposite way, nearest.
-      const b = ends.filter((x) => x !== a && Math.abs(((x.hdg - a.hdg + 540) % 360) - 180) > 170)
-        .sort((x, y) => Math.hypot(x.lat - a.lat, x.lon - a.lon) - Math.hypot(y.lat - a.lat, y.lon - a.lon))[0];
-      if (b) done.add(b.id);
-      done.add(a.id);
-      const p = at(v, a.lat, a.lon), q = b ? at(v, b.lat, b.lon) : at(v, ...Object.values(along(a.lat, a.lon, a.hdg, 2500)));
-      const inUse = used.has(a.id) || (b && used.has(b.id));
+    for (const { a, b, inUse } of runwayStrips(ap)) {
+      const p = at(v, a.lat, a.lon), q = at(v, b.lat, b.lon);
       ctx.strokeStyle = inUse ? AMBER : dark ? 'rgba(243,245,249,0.55)' : 'rgba(27,34,48,0.55)';
       ctx.lineWidth = Math.max(3, Math.min(8, 60 / metresPerPx(cam.lat, cam.zoom)));
       ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
@@ -264,7 +256,7 @@ export function createMapView(c) {
     // Extended centrelines of the runways in use: 18 km out for arrivals, 10 km for departures.
     ctx.setLineDash([6, 7]);
     ctx.lineWidth = 1.5;
-    for (const [id, kind] of used) {
+    for (const [id, kind] of endsInUse(ap)) {
       const r = ends.find((x) => x.id === id);
       if (!r) continue;
       const landing = kind === 'landing';
@@ -276,8 +268,9 @@ export function createMapView(c) {
     }
     ctx.setLineDash([]);
     // The name, quietly, under the field.
-    const mid = ends.length ? at(v, ends.reduce((s, x) => s + x.lat, 0) / ends.length, ends.reduce((s, x) => s + x.lon, 0) / ends.length) : null;
-    if (mid && cam.zoom > 8) {
+    const field = airportMiddle(ap);
+    if (field && cam.zoom > 8) {
+      const mid = at(v, field.lat, field.lon);
       ctx.font = SMALL_FONT; ctx.textAlign = 'center';
       ctx.fillStyle = dark ? 'rgba(243,245,249,0.8)' : 'rgba(27,34,48,0.8)';
       ctx.fillText(ap.name, mid.x, mid.y + 24);

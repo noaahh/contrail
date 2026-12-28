@@ -1,12 +1,13 @@
 // Tonight: one timeline of what is coming over you (the scene's passes) and what already passed
 // (the server's history), as rows of plain words. The archive helpers below page through that
 // history a day at a time and tell each recorded pass back, from what the server kept.
+import { FT } from './geo.js';
 import { aircraftName, countdown, direction, height, km, norm, passWhere, lookFor } from './words.js';
 import { compatibleFlight } from './sightings.js';
 import { DAY_MS, dayName, daysAgo, hhmm, midnight } from './time.js';
 import { isRare } from './collection.js';
 
-const HOUR = 3600000, FT = 0.3048;
+const HOUR = 3600000;
 export const RECENT_MS = 12 * HOUR; // today's page reaches back at least this far, across midnight
 export const SIGHT_MS = 10 * 60000; // a logbook entry this close to a pass is a sighting of that pass
 

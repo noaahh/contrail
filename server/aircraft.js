@@ -1,5 +1,7 @@
 // The aircraft record every source produces and the browser receives.
-const R = 6371000, RAD = Math.PI / 180;
+import { R_EARTH as R } from '../core/geo.js';
+
+const RAD = Math.PI / 180;
 
 // The upstream fields the app reads (src/scene.js, airports.js); the rest of readsb's ~50 per
 // aircraft is dropped before it reaches a browser. `t` is the ICAO type code, `r` the registration.

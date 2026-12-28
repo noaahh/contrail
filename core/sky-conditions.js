@@ -1,16 +1,13 @@
 // The sky after sunset for someone watching planes: how long planes at each height stay in
 // sunlight once the sun has set on the ground, and whether they draw contrails. Pure functions;
 // src/ui/SkyConditions.jsx shows them. Times are epoch ms, angles degrees, heights metres.
-import { HORIZON, sunPosition, sunTimes } from './sun.js';
+import { R_EARTH } from './geo.js';
+import { dipDeg, HORIZON, sunPosition, sunTimes } from './sun.js';
 import { km } from './words.js';
 
-const RAD = Math.PI / 180, R_EARTH = 6371000, MIN = 60000;
+const RAD = Math.PI / 180, MIN = 60000;
 
 // --- Sunlit planes ---
-
-// From height h the horizon dips by acos(R / (R + h)), so a plane up there still sees the sun
-// while the sun is that much further below the ground's horizon (as sun.js sunlitAbove).
-export const dipDeg = (h) => Math.acos(R_EARTH / (R_EARTH + h)) / RAD;
 
 // The lowest height still in sunlight: 0 while the sun is up, Infinity once it is far down.
 export function shadowHeightM(sunAlt) {

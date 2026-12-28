@@ -1,9 +1,10 @@
 // The phones that want alerts: their push tokens or web push subscription, their preferences, and what was sent to them.
 // Everything a phone sends is checked here. Tokens and subscriptions go in and never come out through the API, a
 // log line or an error message.
+import { MIN_ELEVS } from '../core/choices.js';
+import { DAY_MS } from '../core/time.js';
 import { parseSubscription } from './web-push.js';
 
-const DAY_MS = 86400000;
 
 // What a new device starts with, what is allowed, and what a settings screen offers: GET /api/config
 // sends all of it, so no client has numbers of its own.
@@ -16,7 +17,7 @@ export const alertDefaults = (timeZone) => ({
   maxPerHour: 2,
 });
 export const ALERT_RANGES = { minElev: [0, 90], leadS: [60, 900], maxPerHour: [1, 60] };
-export const ALERT_CHOICES = { minElev: [0, 10, 20, 30, 45], leadS: [60, 120, 180, 240, 300, 600], maxPerHour: [1, 2, 3, 4, 6] };
+export const ALERT_CHOICES = { minElev: MIN_ELEVS, leadS: [60, 120, 180, 240, 300, 600], maxPerHour: [1, 2, 3, 4, 6] };
 const KEYS = ['deviceToken', 'pushToStartToken', 'environment', 'webPush', 'alerts'];
 
 const bad = (message) => Object.assign(new Error(message), { status: 400 });

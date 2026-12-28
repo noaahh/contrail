@@ -1,7 +1,7 @@
-import { bearing, distance } from './geo.js';
+import { bearing, distance, R_EARTH as R } from './geo.js';
 import { inSector } from './horizon.js';
 
-const R = 6371000, RAD = Math.PI / 180;
+const RAD = Math.PI / 180;
 
 // Straight-line closest approach of an aircraft to home.
 // ponytail: flat-earth local plane + constant track/speed; fine within ~100 km and a

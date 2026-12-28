@@ -4,13 +4,15 @@
 // shape of a hand-written config.json entry (server/config.js), which server/airports.js reads.
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { FT, NM, R_EARTH as R } from '../core/geo.js';
+import { DAY_MS } from '../core/time.js';
 
 export const BASE_URL = 'https://davidmegginson.github.io/ourairports-data/';
-export const REFRESH_MS = 30 * 86400000;
+export const REFRESH_MS = 30 * DAY_MS;
 const RETRY_MS = 6 * 3600000; // after a failed refresh, the old copy is used this long before trying again
 // The start of each file's header: a download that doesn't begin with it (an error page) is not kept.
 const FILES = { 'airports.csv': '"id","ident","type"', 'runways.csv': '"id","airport_ref","airport_ident"' };
-const R = 6371000, RAD = Math.PI / 180, FT = 0.3048, NM = 1852;
+const RAD = Math.PI / 180;
 // Asphalt, concrete, bitumen, paved and mixes starting with one of them ("ASPH-G", "CONC-TURF").
 const HARD = /^\s*(asp|con|bit|pem|pav|cop|bet|tarmac|macadam|sealed|hard|compos)/i;
 // Ranking: distance times this, so a large airport counts as near as a medium one half as far

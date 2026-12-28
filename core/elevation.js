@@ -1,8 +1,9 @@
 // Elevation tiles in Terrarium encoding (Mapterhorn by default, see server/config.js `elevation`):
 // which tiles cover a place and heights from their pixels. Decoding them is up to the platform
 // (src/decode-tile.js in the browser, server/horizon.js on the server).
+import { R_EARTH as R } from './geo.js';
 
-const RAD = Math.PI / 180, R = 6371000;
+const RAD = Math.PI / 180;
 export const tileUrl = (template, z, x, y) => template.replace('{z}', z).replace('{x}', x).replace('{y}', y);
 
 // Web mercator tile at level z under (lon, lat), and the fractional position inside it.

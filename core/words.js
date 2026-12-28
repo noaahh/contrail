@@ -25,6 +25,9 @@ export const height = (elev, short = false) => HEIGHTS.find(([max]) => elev < ma
 
 export const km = (m) => (m < 950 ? `${Math.max(100, Math.round(m / 100) * 100)} m` : m < 10000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 1000)} km`);
 
+// "340 m from home", "2.4 km from home", "310 km from home".
+export const fromHomeText = (m) => `${m < 950 ? `${Math.round(m / 10) * 10} m` : km(m)} from home`;
+
 // Seconds until something: "now", "1:38", or "about 12 min" when far off or only roughly known.
 export function countdown(s, approx = false) {
   if (s < 30) return 'now';

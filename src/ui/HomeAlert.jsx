@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom';
 import { Check } from 'lucide-react';
-import { homeAlert, samePass } from '../home-alert.js';
+import { samePass } from '../../core/alert.js';
+import { homeAlert } from '../home-alert.js';
 import { clock, openingCue } from '../../core/outside.js';
 import { direction, height } from '../../core/words.js';
 import { useStore } from './hooks.js';

@@ -1,7 +1,8 @@
+import { R_EARTH as R } from './geo.js';
 import { closestApproach } from './predict.js';
 import { sightAngle } from './horizon.js';
 
-const R = 6371000, RAD = Math.PI / 180;
+const RAD = Math.PI / 180;
 
 // When you can see a plane on its way over: the stretch of its straight-line track that clears
 // the hills, the blocked sectors and minElev, sampled along the track rather than judged at the

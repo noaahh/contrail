@@ -1,3 +1,4 @@
+import { ALERT_ID, LOCATE_MS, LOOK_MS, samePass } from '@core/alert.js';
 import { knownAway, quick, seenPlace, type Point, type Where } from './place';
 import type { Feed, Plane } from '../passes/cue';
 
@@ -16,7 +17,7 @@ export type Alert = { id: string; pass: HomePass | null; before?: Where } & (
   | { state: 'preview'; found: boolean }                           // home's sky, from somewhere else
   | { state: 'found'; plane: string; find: boolean });             // for the screen to take over, with done()
 
-const ID = /^[\w-]{1,64}$/, OURS = /^[0-9a-f~]{1,10}\.[A-Z0-9]{0,10}\.[0-9a-z]{6,10}$/i; // the server's ids; an encounter of this app
+const OURS = /^[0-9a-f~]{1,10}\.[A-Z0-9]{0,10}\.[0-9a-z]{6,10}$/i; // an encounter of this app
 // contrail://find?pass=ID, or the same inside Expo Go. undefined: another link. null: no id to go by.
 export function linkOf(url: string | null | undefined): string | null | undefined {
   const m = /^(?:contrail:\/\/\/?|exps?:\/\/[^?#]*\/--\/)find\/?(?:\?([^#]*))?(?:#.*)?$/i.exec(url ?? '');
@@ -24,7 +25,7 @@ export function linkOf(url: string | null | undefined): string | null | undefine
   const raw = /(?:^|&)pass=([^&]*)/.exec(m[1] ?? '')?.[1];
   let id: string;
   try { id = decodeURIComponent(raw ?? ''); } catch { return null; }
-  return ID.test(id) || OURS.test(id) ? id : null;
+  return ALERT_ID.test(id) || OURS.test(id) ? id : null;
 }
 const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 export function readPass(v: any): HomePass | null {
@@ -37,9 +38,7 @@ export function readPass(v: any): HomePass | null {
     startAt: v.startAt, bestAt: v.bestAt, endAt: v.endAt,
   };
 }
-const SAME_MS = 10 * 60000, LOCATE_MS = 6000, ASK_MS = 12000, LOOK_MS = 20000;
-// The very pass, not the aircraft's next flight.
-const samePass = (p: HomePass, x: Plane, now: number) => p.hex === x.hex && now <= p.endAt + SAME_MS && (x.opening ? Math.abs(x.opening.at - p.startAt) <= SAME_MS : now >= p.startAt - SAME_MS);
+const ASK_MS = 12000;
 
 export function createAlerts({ api, engine, location, home, now, known }: {
   api: { readAlert(id: string): Promise<any> };

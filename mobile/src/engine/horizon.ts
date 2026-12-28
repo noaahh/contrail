@@ -1,6 +1,6 @@
 import { tileUrl } from '@core/elevation.js';
 import { distance } from '@core/geo.js';
-import { horizonFrom, horizonTiles } from '@core/horizon-build.js';
+import { fetchTiles, horizonFrom, horizonTiles } from '@core/horizon-build.js';
 import { decodeHorizon, encodeHorizon, flatHorizon, NONE } from '@core/horizon.js';
 import { nearField } from '@core/near-field.js';
 import { decodeTerrarium } from '@core/terrarium.js';
@@ -13,7 +13,7 @@ export type Hills = { ground: number; horizon: Horizon; state: 'ready' | 'flat' 
 type Tile = { rgba: Uint8Array; size: number };
 type Location = Config['location'];
 export type Geoid = { undulation(lat: number, lon: number): number };
-const KEY = 'horizon', VERSION = 1, KEEP = 6, AT_ONCE = 6, TILES = 60, NEAR_M = 60;
+const KEY = 'horizon', VERSION = 1, KEEP = 6, TILES = 60, NEAR_M = 60;
 
 // The heavy half. Tiles as they came out of the image: the exact bytes, which are the heights.
 function work(place: any, tiles: [string, Tile][], failed: number) {
@@ -43,23 +43,15 @@ export function createHorizons({ store, fetchTile, run, geoid }: {
     const id = idOf(location, source), kept = read(), hit = kept.find((k) => k.id === id && near(k, location));
     if (hit) try { return { ground: hit.ground + up, horizon: decodeHorizon(hit.horizon) as Horizon, state: 'ready' }; } catch { /* worked out again */ }
     const place = { lat: location.lat, lon: location.lon, eyeHeightM: location.eyeHeightM, ground: location.alt == null ? null : location.alt + N - up, source };
-    const got: [string, Tile][] = [], list = horizonTiles(place) as { z: number; x: number; y: number }[];
-    let failed = 0, next = 0;
-    await Promise.all(Array.from({ length: AT_ONCE }, async () => {
-      while (next < list.length && !signal.aborted) {
-        const t = list[next++], url = tileUrl(source.url, t.z, t.x, t.y) as string;
-        try {
-          const tile = tiles.get(url) ?? await fetchTile(url, signal);
-          if (!tile) continue;
-          tiles.delete(url); tiles.set(url, tile);
-          got.push([`${t.z}/${t.x}/${t.y}`, tile]);
-        } catch { failed++; }
-      }
-    }));
+    const { tiles: got, failed } = await fetchTiles(horizonTiles(place), async (t: { z: number; x: number; y: number }) => {
+      const url = tileUrl(source.url, t.z, t.x, t.y) as string, tile = tiles.get(url) ?? await fetchTile(url, signal);
+      if (tile) { tiles.delete(url); tiles.set(url, tile); }
+      return tile;
+    }, { signal }) as { tiles: Map<string, Tile>; failed: number };
     for (const url of tiles.keys()) { if (tiles.size <= TILES) break; tiles.delete(url); }
     if (signal.aborted) throw new Error('cancelled');
     try {
-      const r = await run(work, place, got, failed);
+      const r = await run(work, place, [...got], failed);
       if (signal.aborted) throw new Error('cancelled');
       if (!failed) try { store.set(KEY, JSON.stringify([{ id, lat: location.lat, lon: location.lon, ground: r.ground, horizon: encodeHorizon(r.horizon) }, ...kept.filter((k) => !(k.id === id && near(k, location)))].slice(0, KEEP))); } catch { /* full: only slower next time */ }
       return { ground: r.ground + up, horizon: r.horizon, state: 'ready' };
