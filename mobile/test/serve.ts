@@ -94,11 +94,13 @@ function tile(z: number, x: number, y: number) {
 
 const sightings = new Map<string, any>();
 // What the logbook starts with on /test/set?log=1, seen this evening: at home, away, and nobody knows where.
-function fillLog() {
+// log=2: more of them, at other hours of the day.
+function fillLog(more: boolean) {
   const t = now(), at = (min: number) => t - min * 60000;
   const rows: [number, number, string, any][] = [[50, 0, 'IBE631', { kind: 'home' }], [68, 1, 'SWR22Q', { kind: 'away', lat: 46.515, lon: 7.522 }], [81, 2, 'KLM1951', undefined], [1500, 4, 'DLH9AB', { kind: 'home' }], [1512, 1, 'SWR22Q', { kind: 'home' }]];
+  if (more) rows.push([52, 3, 'AUA45F', { kind: 'home' }], [51, 5, 'HBKXA', { kind: 'home' }], [3180, 2, 'KLM1951', { kind: 'home' }], [3195, 0, 'IBE631', { kind: 'home' }], [3230, 3, 'AUA45F', { kind: 'home' }], [4900, 5, 'HBKXA', { kind: 'away', lat: 46.515, lon: 7.522 }]);
   rows.forEach(([min, i, cs, place], n) => {
-    const f = FLIGHTS[i], e = { id: `log${n}`, hex: `b0000${n}`, at: at(min), callsign: cs, registration: f.reg, type: f.t, aircraft: null, airline: f.airline, origin: f.from![0], destination: f.to![0], originCity: f.from![1], destinationCity: f.to![1], leg: `${f.from![0]} → ${f.to![0]}`, ...(place && { place }) };
+    const f = FLIGHTS[i], e = { id: `log${n}`, hex: `b0000${n}`, at: at(min), callsign: cs, registration: f.reg, type: f.t, aircraft: null, airline: f.airline ?? null, origin: f.from?.[0] ?? null, destination: f.to?.[0] ?? null, originCity: f.from?.[1] ?? null, destinationCity: f.to?.[1] ?? null, leg: f.from && f.to ? `${f.from[0]} → ${f.to[0]}` : null, ...(place && { place }) };
     sightings.set(e.id, e);
   });
 }
@@ -118,7 +120,7 @@ const server = Bun.serve({
     if (p === '/test/set') {
       Object.assign(scene, { air: true, streets: true, evening: false, busy: false, freeze: 0, offline: false, quiet: false, crowd: false, doubt: false, stale: 0, late: 0, hills: true, hour: 20.633 }, Object.fromEntries([...u.searchParams].map(([k, v]) => [k, k === 'hour' || k === 'stale' || k === 'freeze' || k === 'late' ? +v : k === 'hills' || k === 'streets' || k === 'air' ? v !== '0' : v === '1'])));
       sightings.clear(); reset();
-      if (u.searchParams.has('log')) fillLog();
+      if (u.searchParams.has('log')) fillLog(u.searchParams.get('log') === '2');
       return Response.json(scene);
     }
     // Where one flight is in home's sky right now, for the shots that point at it.

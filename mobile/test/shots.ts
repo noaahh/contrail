@@ -118,7 +118,6 @@ export const SHOTS: Record<string, Shot> = {
   'map-plain': { set: 'hour=14', ...WALK, run: async (p) => { await p.click('Map'); await Bun.sleep(1500); } },
   'map-failed': { set: 'hour=22&streets=0', streets: true, run: async (p) => { await p.click('Map'); await Bun.sleep(3500); } },
   'map-pick': { set: 'hour=14', ...WALK, streets: true, run: async (p) => { await p.click('Where you stand'); await Bun.sleep(700); await p.click('On the map'); await Bun.sleep(4000); } },
-  'seen-here': { set: 'hour=22&log=1', streets: true, run: async (p) => { await p.run(`window.__choose = 'Logbook'`); await p.click('Menu'); await Bun.sleep(900); await p.click('Swiss A220'); await Bun.sleep(400); await p.click('Show on map'); await Bun.sleep(4000); } },
   // The phone turns the sky, also with a compass that is only fairly sure.
   following: { set: 'hour=22', ...HOME, pose: [225, 10, 35], run: async (p) => { await Bun.sleep(1500); await sensors(p, 1); await p.expect('South west'); } },
   // Lying on its back on a table, then held overhead.
@@ -198,7 +197,13 @@ export const SHOTS: Record<string, Shot> = {
   } },
   identify: { set: 'hour=14&crowd=1', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515], run: identify },
   'identify-likely': { set: 'hour=14', store: { ...CONNECTED, place: 'auto' }, at: [46.52, 7.515], run: (p) => identify(p, 'IBE631') },
-  logbook: { set: 'hour=22&log=1', run: async (p) => { await p.run(`window.__choose = 'Logbook'`); await p.click('Menu'); await Bun.sleep(900); await p.click('Swiss A220'); await Bun.sleep(400); } },
+  logbook: { set: 'hour=22&log=1', run: async (p) => { await p.run(`window.__choose = 'Logbook'`); await p.click('Menu'); await Bun.sleep(900); } },
+  'logbook-full': { set: 'hour=22&log=2', run: async (p) => { await p.run(`window.__choose = 'Logbook'`); await p.click('Menu'); await Bun.sleep(1200); } },
+  'logbook-type': { set: 'hour=22&log=2', run: async (p) => { await p.run(`window.__choose = 'Logbook'`); await p.click('Menu'); await Bun.sleep(1200); await p.click('Airbus A220'); await Bun.sleep(600); } },
+  'logbook-older': { set: 'hour=22&log=2', run: async (p) => { await p.run(`window.__choose = 'Logbook'`); await p.click('Menu'); await Bun.sleep(1200); await p.run(`[...document.querySelectorAll('div')].filter((e) => e.scrollHeight > e.clientHeight + 100 && getComputedStyle(e).overflowY === 'auto').at(-1).scrollTop = 9999`); await Bun.sleep(900); } },
+  'logbook-320': { set: 'hour=22&log=2', width: 320, run: async (p) => { await p.run(`window.__choose = 'Logbook'`); await p.click('Menu'); await Bun.sleep(1200); } },
+  'logbook-text': { set: 'hour=22&log=2', text: 1.6, run: async (p) => { await p.run(`window.__choose = 'Logbook'`); await p.click('Menu'); await Bun.sleep(1200); } },
+  'logbook-empty': { set: 'hour=22', run: async (p) => { await p.run(`window.__choose = 'Logbook'`); await p.click('Menu'); await Bun.sleep(1200); } },
   settings: { set: 'hour=22', run: async (p) => { await p.run(`window.__choose = 'Settings'`); await p.click('Menu'); await Bun.sleep(600); } },
 };
 

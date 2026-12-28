@@ -21,7 +21,6 @@ import { Connect } from './screens/Connect';
 import { Logbook } from './screens/Logbook';
 import { Place } from './screens/Place';
 import { Point } from './screens/Point';
-import { SeenHere } from './screens/SeenHere';
 import { SettingsScreen } from './screens/Settings';
 import { sheetOptions } from './screens/SheetScreen';
 import { SkyScreen, type Routes } from './screens/Sky';
@@ -77,7 +76,6 @@ export function App() {
                   <Stack.Screen name="Place" component={Place} options={sheetOptions} />
                   <Stack.Screen name="Point" component={Point} options={sheetOptions} />
                   <Stack.Screen name="Logbook" component={Logbook} options={{ presentation: 'modal' }} />
-                  <Stack.Screen name="SeenHere" component={SeenHere} options={{ presentation: 'fullScreenModal' }} />
                   <Stack.Screen name="Settings" options={{ presentation: 'modal' }}>{() => <SettingsScreen onServer={connect} />}</Stack.Screen>
                 </Stack.Navigator>
               </NavigationContainer>

@@ -5,7 +5,7 @@ import type { MapPlane } from '../engine/engine';
 import { creditsIn, readBasemap } from './basemap';
 import { featuresOf, layersFor, SOURCES, unchanged } from './layers';
 import { fitBoth, fromScreen, inward, metresPerPt, outward, pan, ringLabel, rings, toScreen, zoomAbout, zoomFor, type Frame } from './mercator';
-import { airportWords, arrange, liveOverlay, seenOverlay, under, type MapState } from './overlay';
+import { airportWords, arrange, liveOverlay, under, type MapState } from './overlay';
 
 const F: Frame = { width: 393, height: 852, top: 0, bottom: 0 }, V = { lat: 46.5, lon: 7.5, zoom: 9.3 }, W = { ...V, width: 393, height: 852 } as any;
 test('the same mercator as the web app', () => {
@@ -60,7 +60,7 @@ test('an airport in words', () => {
 });
 test('MapLibre accepts the layers and the features', () => {
   const live = liveOverlay(state([plane('a', 46.6, 7.4), plane('b', 46.4, 7.7)], { chosen: 'a', airports: [AIRPORT], me: { lat: 46.52, lon: 7.55, kind: 'here' }, device: { lat: 46.55, lon: 7.55, accuracy: 30 } }), V, F);
-  for (const o of [live, seenOverlay({ lat: 46.5, lon: 7.5 }, '14:21')]) {
+  for (const o of [live]) {
     const f = featuresOf(o), style = { version: 8, glyphs: 'https://x.example/{fontstack}/{range}.pbf', sources: Object.fromEntries(SOURCES.map((s) => [s, { type: 'geojson', data: f[s] }])), layers: layersFor(['Noto Sans Regular']) };
     expect(validateStyleMin(style as any)).toEqual([]);
   }

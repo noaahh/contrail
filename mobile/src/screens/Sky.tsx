@@ -35,7 +35,7 @@ import { choose } from './Place';
 import { Timeline } from './Timeline';
 
 // then: what to do once back here, from a sheet.
-export type Routes = { Sky: { then?: 'map' | 'pick' } | undefined; SeenHere: { lat: number; lon: number; when: string }; Place: undefined; Point: undefined; Logbook: { open?: string } | undefined; Settings: undefined };
+export type Routes = { Sky: { then?: 'map' | 'pick' } | undefined; Place: undefined; Point: undefined; Logbook: { open?: string } | undefined; Settings: undefined };
 
 const NAME = 'identify'; // instead of a plane's id: no plane yet
 // In front, and not under the control centre or a call.

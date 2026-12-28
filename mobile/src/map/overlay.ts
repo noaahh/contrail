@@ -114,11 +114,3 @@ export function under(planes: MapPlane[], v: MapView, f: Frame, x: number, y: nu
   return near.filter((q) => Math.hypot(q.x - near[0].x, q.y - near[0].y) < NEAR_PT).map((q) => q.p);
 }
 export const planeLine = (p: Route & { name: string }) => [p.name, cities(p)].filter(Boolean).join(' · ');
-
-// A place from the logbook: a pin, the 100 m it was rounded to, and nothing of today.
-export function seenOverlay(at: { lat: number; lon: number }, when: string): Overlay {
-  return {
-    areas: [{ pts: circle(at, 100), color: AMBER(0.28) }], lines: [{ pts: circle(at, 100), color: AMBER(1), width: 1.5 }], planes: [],
-    dots: [{ ...at, r: 6, fill: AMBER(1), rim: rim(true), rimWidth: 2 }], words: [{ ...at, text: `Seen here · ${when}`, dy: 26, color: ink(true, 1), pill: true }],
-  };
-}
