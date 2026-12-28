@@ -102,6 +102,10 @@ export function createApi(origin = '') {
     readHistory: (limit = 20, since = 0, until) =>
       getJson(`/api/history?limit=${limit}&since=${since}${Number.isFinite(until) ? `&until=${until}` : ''}`),
     readStats: () => getJson('/api/stats'), // counts per type, day and hour
+    // The Station: every plane as each source has it, what the antenna heard where, how the sources did.
+    readCompare: () => getJson('/api/compare'),
+    readReception: (days) => getJson(`/api/reception?days=${days}`),
+    readHealth: (span) => getJson(`/api/health?span=${span}`),
     readPasses: () => getJson('/api/passes'), // upcoming passes over home
     readUpperAir: () => getJson('/api/upper-air'), // contrail forecast
     readPlaces: (codes) => getJson(`/api/places?codes=${(Array.isArray(codes) ? codes : String(codes).split(',')).map(encodeURIComponent).join(',')}`), // airport positions

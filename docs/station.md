@@ -1,6 +1,6 @@
 # Station: the web app as a desk for the data
 
-Concept. Built so far, in the order below: step 2, and of step 3 the fake receiver over HTTP. The pages are not. The phone app is for standing outside. The web app becomes a tab that stays open: the live sky as today, plus a place to see how the data comes about. The receiver does not exist yet, so everything has to work without it, and the real one has to fit in later by changing a line of `config.json`.
+Concept. Built so far: steps 2 and 3 of the order below, with the pages Compare, Reception and Health. The phone app is for standing outside. The web app becomes a tab that stays open: the live sky as today, plus a place to see how the data comes about. The receiver does not exist yet, so everything has to work without it, and the real one has to fit in later by changing a line of `config.json`.
 
 ## The idea in one paragraph
 
@@ -53,7 +53,9 @@ Public APIs derived from `readsb` may carry such fields too, but they describe s
 - Done: how each plane is heard is kept, with planes that send no position, apart from the list the sky, passes and alerts read.
 - Done: the lists from before the merge can be read, so sources can be compared.
 - `sources` in the config gets an optional `frames` address (`tcp://raspberrypi.local:30005`) for `kind: "readsb"`.
-- Coverage is one all-time maximum for each of 12 directions. It becomes a grid by direction, height above the horizon and distance, counted per day.
+- Done: coverage was one all-time maximum for each of 12 directions. Next to it there is now a grid by direction, height above the horizon and distance, counted per day (`core/reception.js`, `server/station.js`).
+
+One count is one plane at one look, every 15 seconds. Three numbers are kept per cell: heard, known to another source, and both. Only both out of known says how well the antenna does, since a cell without planes would look deaf otherwise.
 
 ```json
 "sources": [
@@ -67,8 +69,9 @@ Public APIs derived from `readsb` may carry such fields too, but they describe s
 | Request | What it gives |
 |---|---|
 | `GET /api/sources` | Built. Each source, what it can do, its state and message rate, how many planes it hears |
-| `GET /api/reception` | Coverage grid, level against distance, for a span of days |
-| `GET /api/reception/:hex` | Built. One plane as each source has it, side by side |
+| `GET /api/reception?days=` | Built. Coverage grid, level against distance, the skyline, for a span of days |
+| `GET /api/compare` | Built. Every plane as each source has it, and where it is in the sky |
+| `GET /api/health?span=` | Built. Each source over time: requests, failures, planes, message rate, noise, decoder load |
 | `GET /api/frames?hex=` | Live stream of the frames of one plane. Without `hex` a sample, never all of them |
 | `GET /api/archive` | Passes, filtered and grouped, as JSON or CSV |
 
@@ -129,7 +132,8 @@ Signal data goes into a second database, `station.sqlite`. It is large and repla
 |---|---|---|
 | Passes, sightings, logbook | for good, as today | small |
 | Coverage grid per day | for good | small |
-| Summary per plane and minute | 90 days | about 10 MB a day |
+| Summary per source and minute | 90 days, built | under 1 MB a day |
+| Summary per plane and minute | 90 days, not built, no page needs it yet | about 10 MB a day |
 | Raw frames | 1 to 3 days, on the Pi | about 2 GB a day before compression |
 
 The sizes are guesses, assuming 80 planes in range on average and 1,000 messages a second. Raw frames stay on the Pi because `readsb` can write them to compressed files itself (`--dump-beast`).
@@ -137,8 +141,8 @@ The sizes are guesses, assuming 80 planes in range on average and 1,000 messages
 ## Order
 
 1. Archive. It needs neither hardware nor the fake, and works on passes that are already recorded.
-2. Backbone, done: what a source can do, how a plane is heard, the lists before the merge, `/api/sources` and `/api/reception/:hex`. Nothing visible changed.
-3. Fake receiver over HTTP, done. Then Reception, Compare and Health.
+2. Backbone, done: what a source can do, how a plane is heard, the lists before the merge, `/api/sources`. Nothing visible changed.
+3. Fake receiver over HTTP, then Compare, Reception and Health, done.
 4. Frames: encoder, decoder, Beast over TCP, the check against the real `readsb`, then Signal.
 5. Hardware. Change the address, start on a fresh `station.sqlite`, and compare the first days with adsb.lol.
 

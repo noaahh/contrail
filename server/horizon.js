@@ -100,3 +100,21 @@ export function createHorizon(config, { geoid, onReady, fetch = globalThis.fetch
     },
   };
 }
+
+// Home's own horizon, one for everything on the server that needs it. Nothing is read or fetched until
+// use(fn): fn({ horizon, ground }) is called once it is there, and again if it is worked out anew.
+export function createHomeHorizon(config, { fetch } = {}) {
+  const users = [];
+  let geoid = null, source = null, latest = null;
+  return {
+    geoid: () => (geoid ??= readGeoid()),
+    use(fn) {
+      users.push(fn);
+      if (latest) fn(latest);
+      source ??= createHorizon(config, { geoid: this.geoid(), fetch, onReady: (h) => { latest = h; for (const u of users) u(h); } });
+      return source.get();
+    },
+    get: () => source?.get(),
+    state: () => source?.state() ?? (config.elevation ? 'loading' : 'none'),
+  };
+}

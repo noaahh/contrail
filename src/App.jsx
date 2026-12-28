@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Drawer } from 'vaul';
 import { BookOpen, History, Menu as MenuIcon } from 'lucide-react';
 import { actions, store } from './store.js';
@@ -15,6 +15,10 @@ import { Outside } from './ui/Outside.jsx';
 import { PickPlace } from './ui/Place.jsx';
 import { HomeAlert, ViewedFrom } from './ui/HomeAlert.jsx';
 import { homeAlert } from './home-alert.js';
+import { AreaNav } from './ui/AreaNav.jsx';
+import { watchArea } from './area.js';
+
+const Station = lazy(() => import('./station/Station.jsx'));
 
 const open = (panel) => () => store.set({ panel: store.get().panel === panel ? null : panel, menuSection: null });
 
@@ -32,6 +36,7 @@ export default function App() {
     for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', vars['--page']);
   }, [phase]);
+  useEffect(watchArea, []);
   useEffect(() => {
     const key = (e) => { if (e.key === 'Escape' && !store.get().panel && !store.get().seenAt) actions.deselect?.(); };
     addEventListener('keydown', key);
@@ -55,11 +60,13 @@ function Simulated() {
 }
 
 function Desktop({ log }) {
-  const mode = useStore((s) => s.mode), panel = useStore((s) => s.panel), selected = useStore((s) => !!s.selected);
-  useEffect(() => store.set({ insets: { top: 0, bottom: 24, rest: 24, right: panel && panel !== 'outside' ? 420 : 0 }, covered: panel === 'outside' }), [panel]);
+  const mode = useStore((s) => s.mode), panel = useStore((s) => s.panel), selected = useStore((s) => !!s.selected), station = useStore((s) => s.area === 'station');
+  useEffect(() => store.set({ insets: { top: 0, bottom: 24, rest: 24, right: panel && panel !== 'outside' ? 420 : 0 }, covered: panel === 'outside' || station }), [panel, station]);
+  if (station) return <Suspense><Station /></Suspense>;
   return (
     <>
-      <div className={cx('absolute top-6 left-6 w-[340px]', selected && panel && 'max-[1220px]:hidden', selected && 'max-[790px]:hidden')}><NextCard log={log} /></div>
+      <AreaNav className="absolute top-6 left-6 w-[340px]" />
+      <div className={cx('absolute top-[84px] left-6 w-[340px]', selected && panel && 'max-[1220px]:hidden', selected && 'max-[790px]:hidden')}><NextCard log={log} /></div>
       {selected
         ? <div data-interactive className="glass absolute top-6 max-h-[calc(100%-7.5rem)] w-[380px] overflow-y-auto rounded-2xl" style={{ right: panel ? 444 : 24 }}><PlaneCard log={log} /></div>
         : !panel && <ConditionsPill className="absolute top-6 right-6 max-w-[min(520px,calc(100%-420px))] text-left" />}
@@ -70,7 +77,7 @@ function Desktop({ log }) {
       <MapCredits className="absolute bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap" />
       <ViewedFrom className="absolute top-6 left-1/2 -translate-x-1/2" />
       <div className="absolute bottom-6 left-6 flex items-center gap-3">
-        {mode === 'home' ? <RadarDisc size={148} /> : <MapBack />}
+        {mode === 'home' && <RadarDisc size={148} />}
         <Recentre />
       </div>
       <nav aria-label="More" className={cx('absolute bottom-6 flex gap-2', panel ? 'right-[444px]' : 'right-6')}>

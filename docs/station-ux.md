@@ -1,5 +1,12 @@
 # Contrail at the desk
 
+What was built differs from this in four ways, decided when it met real numbers:
+
+- The sky keeps the whole window. The navigation sits in its corner, above the next pass, and there is no rail.
+- Compare is a dense table of every plane, with the chosen one beside it.
+- Reception shows the share of known planes that were heard, not a bare count, and puts the planes of this moment on top.
+- Signal has to show all four steps at once on a laptop. It is not built yet.
+
 Open [the study](station-mockup.html), choose a plane and press Trace this plane. Try a position, then Identity. Change the source menu to adsb.lol only. The menu switches fictional scenarios for review only. The study loops example rows and illustrates the steps without decoding bytes or calculating positions.
 
 ## One sky, one selection

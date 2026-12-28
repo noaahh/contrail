@@ -105,7 +105,15 @@ SIMULATE=http://localhost:8099 PORT=5174 bun start
 
 `SIMULATE` takes home and everything else from your `config.json`, but every plane from there. It looks nothing up, sends no alerts, says "Simulated planes" on the page and keeps its data in `simulated/` inside the data directory. A real history is never mixed with it: neither kind opens the other's database, and a source that turns out to be simulated without saying so in the config is refused. `--from live` hears the planes a running Contrail sees instead of made-up ones, `--from recording` those of `bench/record.js`. How loud and how often it hears them is guesswork and says nothing about a real antenna.
 
-`GET /api/sources` says what each source can do and how it is doing, `GET /api/reception/:hex` gives one plane as each source has it.
+### Station
+
+`Station` in the web app shows where the planes come from. The pages about the antenna need a receiver, your own or the made-up one.
+
+- Compare lists every plane as each source has it, before they are merged: how old the position is, how loud the plane is heard, how far apart the sources put it, and whose position the sky draws.
+- Reception unrolls the horizon with your hills in it and shows how much of the traffic your antenna hears there. It counts against the planes another source knew about, so an empty patch of sky does not look like a deaf one. Below it, level against distance.
+- Health shows contact, message rate, noise and the load of the decoder over time, and says for each gap whether the source failed, was not asked or Contrail was not running.
+
+What Reception and Health look back on is kept in `station.sqlite` next to the main database, the minutes for 90 days. It can be deleted without losing passes or the logbook. The data is at `GET /api/sources`, `/api/compare`, `/api/reception?days=7` and `/api/health?span=1h`.
 
 ## Alerts on the phone
 

@@ -67,14 +67,15 @@ const MIGRATIONS = [
 ];
 export { MIGRATIONS };
 
-// dir: the data directory, created if missing; null keeps everything in memory (tests).
+// dir: the data directory, created if missing; null keeps everything in memory (tests). file, migrations: the main
+// database, or another one next to it (server/station.js).
 // simulated: made-up planes (bench/receiver.js). Such a database is marked as one, and neither kind opens the other.
 const SIMULATED = 0x51a1;
-export function openDb(dir, { simulated = false } = {}) {
+export function openDb(dir, { simulated = false, file = 'plane-gazing.sqlite', migrations = MIGRATIONS } = {}) {
   let path = ':memory:';
   if (dir) {
     mkdirSync(dir, { recursive: true });
-    path = join(dir, 'plane-gazing.sqlite');
+    path = join(dir, file);
   }
   const raw = new driver(path);
   raw.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 2000;');
@@ -101,8 +102,8 @@ export function openDb(dir, { simulated = false } = {}) {
     db.close();
     throw new ConfigError(simulated ? `${path} holds real data: give simulated sources a "dataDir" of their own` : `${path} holds simulated data: it cannot be used with real sources`);
   }
-  for (let v = version; v < MIGRATIONS.length; v++) db.tx(() => {
-    raw.exec(MIGRATIONS[v]);
+  for (let v = version; v < migrations.length; v++) db.tx(() => {
+    raw.exec(migrations[v]);
     raw.exec(`PRAGMA user_version = ${v + 1}`);
   });
   return db;

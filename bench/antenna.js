@@ -4,8 +4,8 @@
 // says nothing about how yours will do.
 import { createFrame } from '../core/geo.js';
 import { NO_GEOID } from '../core/geoid.js';
-import { flatHorizon, hiddenBy, refractionLift } from '../core/horizon.js';
-import { azOf, elOf } from '../core/projection.js';
+import { flatHorizon, hiddenBy } from '../core/horizon.js';
+import { sightOf } from '../core/reception.js';
 import { reckon, toFix } from '../core/tracker.js';
 import { rng } from './traffic.js';
 
@@ -15,6 +15,8 @@ const FADE = 3;           // dB up or down from one message to the next
 const TREES = 10;         // dB lost through a `blocked` sector; hills let nothing through
 const COLLIDE = 0.12;     // share lost to other messages at the same time
 const SENDS = 6, POSITIONS = 2, MUTE_SENDS = 3; // messages a second; a plane without ADS-B only answers radars
+const NOISE = -34;        // dBFS
+const BASE_MS = 110, MESSAGE_MS = 0.12; // the decoder's work, for each second and each message
 const FORGET_MS = 60000;
 
 // The same planes are always the ones without ADS-B, or the ones only you hear.
@@ -41,10 +43,10 @@ export function createAntenna({ location, blocked = [], geoid = NO_GEOID, seed =
 
   // The level at which a plane's messages arrive on average, or null when a hill is in the way.
   function levelOf(f) {
-    const v = frame.toEnu(f.lat, f.lon, f.alt), away = Math.hypot(v[0], v[1]), az = azOf(v[0], v[1]), el = elOf(...v) + refractionLift(away);
-    const hidden = hiddenBy(horizon, blocked, az, el, away);
-    if (hidden === 'hill' || hiddenBy(horizon, [], az, el, away)) return null;
-    return LEVEL_10KM - 20 * Math.log10(Math.max(Math.hypot(...v), 100) / 10000) - (hidden ? TREES : 0);
+    const { az, el, dist, slant } = sightOf(frame, f);
+    const hidden = hiddenBy(horizon, blocked, az, el, dist);
+    if (hidden === 'hill' || hiddenBy(horizon, [], az, el, dist)) return null;
+    return LEVEL_10KM - 20 * Math.log10(Math.max(slant, 100) / 10000) - (hidden ? TREES : 0);
   }
 
   function tick(planes, now) {
@@ -82,7 +84,8 @@ export function createAntenna({ location, blocked = [], geoid = NO_GEOID, seed =
     }),
     stats: (now) => ({
       now: now / 1000, simulated: true,
-      last1min: { start: (minute[0]?.[0] ?? now) / 1000, end: now / 1000, messages: minute.reduce((s, [, n]) => s + n, 0) },
+      last1min: { start: (minute.length ? minute[0][0] - 1000 : now) / 1000, end: now / 1000, messages: minute.reduce((s, [, n]) => s + n, 0),
+        local: { noise: NOISE }, cpu: { demod: minute.reduce((s, [, n]) => s + BASE_MS + n * MESSAGE_MS, 0) } },
     }),
   };
 }

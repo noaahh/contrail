@@ -102,13 +102,24 @@ describe('the server on a fake receiver', () => {
     expect((await get('/api/config')).simulated).toBe(true);
 
     // One plane both have: the network's position is older, and how it is heard is only known for yours.
-    const { ac } = await get('/api/aircraft'), seen = await Promise.all(ac.map((a) => get(`/api/reception/${a.hex}`)));
-    const both = seen.find((r) => r.sources.every((s) => s.aircraft));
-    expect(both.sources[0].aircraft.pos_at - both.sources[1].aircraft.pos_at).toBeGreaterThan(1000);
-    expect([both.sources[0].reception.level < 0, both.sources[1].reception]).toEqual([true, null]);
-    const [a, b] = both.sources.map((s) => fromHome(location, s.aircraft.lat, s.aircraft.lon).dist);
-    expect(Math.abs(a - b)).toBeLessThan(3000); // a few seconds of flight
-    expect(seen.some((r) => !r.sources[1].aircraft)).toBe(true); // only yours
+    const { planes: all } = await get('/api/compare'), both = all.filter((p) => p.by.simulated?.posAt && p.by['simulated network']);
+    expect(both.length).toBeGreaterThan(20);
+    for (const p of both) {
+      const [a, b] = [p.by.simulated, p.by['simulated network']];
+      expect(a.posAt - b.posAt).toBeGreaterThan(1000);
+      expect([a.level < 0, b.level, p.from]).toEqual([true, null, 'simulated']);
+      expect(p.apart).toBeLessThan(60); // the same flight, once the few seconds between them are made up for
+      expect(Math.abs(p.dist - fromHome(location, a.lat, a.lon).dist)).toBeLessThan(p.dist / 100 + 100); // flat earth or round
+    }
+    expect(all.some((p) => !p.by['simulated network'])).toBe(true); // only yours
+    expect(all.some((p) => p.by.simulated && p.by.simulated.posAt == null)).toBe(true); // heard, but not where
+
+    // What it hears is counted, and next to what the network knew.
+    app.station.look(Date.now());
+    const { by } = await get('/api/reception?days=1'), n = by.simulated.cells.reduce((s, r) => [s[0] + r[3], s[1] + r[4], s[2] + r[5]], [0, 0, 0]);
+    expect(n[0]).toBeGreaterThan(40);
+    expect(n[2]).toBeLessThanOrEqual(Math.min(n[0], n[1]));
+    expect(by.simulated.levels.reduce((s, r) => s + r[3], 0)).toBeGreaterThan(20);
     await app.stop();
   });
 
