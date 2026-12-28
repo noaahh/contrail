@@ -59,7 +59,7 @@ function useSteady(e: EngineState) {
 
 type Item = { key: string; timed?: Timed; also?: Also; more?: boolean };
 function Upcoming({ onPick, onFind, onLight, actions }: { onPick: (id: string) => void; onFind: (id: string) => void; onLight: () => void; actions: ReactNode }) {
-  const { engine, config } = useSession(), e = useEngine(), { where } = useLocation(), { motion } = useReduced(), { width, side, scale } = useMeasures();
+  const { engine, config } = useSession(), e = useEngine(), { where } = useLocation(), { motion } = useReduced(), { width, side, scale } = useMeasures(), z = useMemo(() => zone(config.timeZone), [config.timeZone]);
   const { s, hold } = useSteady(e), l = e.location, minute = Math.floor(e.now / 60000), start = s.now;
   const list = useRef<FlatList<Item>>(null), box = useRef({ y: 0, high: 0, room: 0, from: 0 }), [chosen, setChosen] = useState<string | null>(null), [open, setOpen] = useState<boolean | null>(null);
   const fast = quick(where), live = e.feed.state === 'live', sure = verified(s.hills) && !fast, { timed, also, unsure } = around(s, { now: start, hills: s.hills, fast });
@@ -100,7 +100,7 @@ function Upcoming({ onPick, onFind, onLight, actions }: { onPick: (id: string) =
   const data: Item[] = [...rows.map((t) => ({ key: t.plane.id, timed: t })), ...(also.length ? [{ key: 'also', more: true }] : []), ...(unfolded ? also.map((a) => ({ key: `also ${a.plane.id}`, also: a })) : [])];
   const head = (
     <View>
-      <Context>{[place, !fast && 'Next 20 minutes', zoneNote(zone(config.timeZone), e.now) && 'Phone time'].filter(Boolean).join(' · ')}</Context>
+      <Context>{[place, !fast && 'Next 20 minutes', zoneNote(z, e.now) && 'Phone time'].filter(Boolean).join(' · ')}</Context>
       {actions}
       {!fast && (
         <Strip start={start} groups={groups} focus={focus} onFocus={choose} labels={['Now', '+5 min', '+10', '+15', '+20']} now lane={sunset ? `Sunset · ${hhmm(light.sunset!)}` : word} sunset={sunset} onLane={onLight}

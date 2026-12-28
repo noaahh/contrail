@@ -12,3 +12,10 @@ export function attitudeOf(pose: Pose, t: SharedValue<Trust>, now: number, dt: n
   const ok = trust(t.value, { now, poseAt: pose.at.value, north: !!q, accuracy: pose.accuracy.value, heading, level: pitch, rate: pose.rate.value, dt }, most);
   return { axes, pitch, heading, ok };
 }
+
+// Level axes for the phone's heading and forward vector, whatever way the phone is rolled.
+export function levelAxes(f: Vec3, heading: number): { f: Vec3; r: Vec3; u: Vec3 } {
+  'worklet';
+  const h = (heading * Math.PI) / 180, r: Vec3 = [Math.cos(h), -Math.sin(h), 0];
+  return { f, r, u: [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]] };
+}

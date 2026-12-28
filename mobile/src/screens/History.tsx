@@ -6,6 +6,7 @@ import type { Phase } from '../engine/heavens';
 import { step } from '../lib/around';
 import { furthest, inSpan, LIMIT, midnight, rowsOf, slice, titleOfDay, zone, zoneNote, type Row } from '../lib/history';
 import { AFTER_MS, groupsOf, SPAN_MS, spanOf, STEP_MS } from '../lib/strip';
+import { cap } from '../passes/words';
 import { useLog, useSession } from '../state/session';
 import { SheetList } from '../ui/BottomSheet';
 import { Btn, Icon, T, useReduced } from '../ui/kit';
@@ -69,7 +70,7 @@ export function History({ actions }: { actions: ReactNode }) {
   const note = zoneNote(z, now), title = titleOfDay(z, now, back), late = !back && end === to, order = [...shown].reverse().map((r) => r.key);
   const head = (
     <View>
-      <Context>{['Recorded over home', note ? note[0].toUpperCase() + note.slice(1) : 'Home time'].join(' · ')}</Context>
+      <Context>{['Recorded over home', note ? cap(note) : 'Home time'].join(' · ')}</Context>
       {actions}
       <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: side - 16, marginBottom: 6 }}>
         {arrow('Previous day', 'chevron.left', back >= most, back + 1)}

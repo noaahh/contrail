@@ -1,6 +1,6 @@
 import { knownAway, lostFix, type Point, type Where } from '../lib/place';
 import { strip, type Feed, type Hills, type Plane } from './cue';
-import { hhmm, moving } from './words';
+import { cap, hhmm, moving } from './words';
 import { direction, km } from '@core/words.js';
 import { wrap180 } from '@core/view.js';
 
@@ -41,4 +41,4 @@ export function standLine(w: Where, home: Point, dist: number, away: boolean): s
   if (w.place.kind === 'home') return w.mode === 'auto' && w.place.why === 'fix' ? 'At home · following your location' : knownAway(w, home) ? 'Home · while you are somewhere else' : 'Your sky from home';
   return `${km(dist)} from home · ${away ? 'watching here while you look' : 'using home’s aircraft feed'}`;
 }
-export const bearingWords = (b: number) => { const s: string = direction(b); return s[0].toUpperCase() + s.slice(1); };
+export const bearingWords = (b: number) => cap(direction(b));

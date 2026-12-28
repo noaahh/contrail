@@ -6,7 +6,7 @@ import type { Cue as Say } from '../passes/cue';
 import { FOV, frameOn, offAxis, phoneCamera } from '../sky/camera';
 import { whereAt } from '../sky/paint';
 import { lowerSky, type Sky } from '../sky/useSky';
-import { attitudeOf } from './attitude';
+import { attitudeOf, levelAxes } from './attitude';
 import { guide, LOWER, newGuide, newTrust, START_MS, type Cue } from './guidance';
 import { tapAt } from './haptics';
 import type { Pose } from './usePose';
@@ -51,8 +51,7 @@ export function useFind({ sky, pose, said, on, taps, lowered }: {
     let arrow: number | null = null, ring = false, cue: Cue = 'none', right = 0, up = 0;
     if (axes && d) {
       // Words about level axes, whatever way the phone is rolled.
-      const h = heading / R, r = [Math.cos(h), -Math.sin(h), 0], fw = axes.f, u = [r[1] * fw[2] - r[2] * fw[1], r[2] * fw[0] - r[0] * fw[2], r[0] * fw[1] - r[1] * fw[0]];
-      const off = offAxis({ f: fw, r, u }, d), wait = a.aim === 'opening' && scene!.opening!.at - server > 300000;
+      const off = offAxis(levelAxes(axes.f, heading), d), wait = a.aim === 'opening' && scene!.opening!.at - server > 300000;
       const said = guide(g.value, { now, ok: ok && !a.lowered, pitch, aim: a.aim, canLock: a.lock, rough: wait || !a.taps, error: off.error, right: off.right, up: off.up, height: Math.atan2(d[2], Math.hypot(d[0], d[1])) * R });
       cue = said.cue; right = off.right; up = off.up;
       if (said.tap) scheduleOnRN(tapAt, said.tap, now);

@@ -4,7 +4,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { offAxis } from '../sky/camera';
 import { whereAt } from '../sky/paint';
 import { lowerSky, type Sky } from '../sky/useSky';
-import { attitudeOf } from './attitude';
+import { attitudeOf, levelAxes } from './attitude';
 import { newTrust, START_MS, LOWER, RAISE } from './guidance';
 import { idle, match, newMatcher, within, type Match } from './match';
 import type { Pose } from './usePose';
@@ -27,7 +27,7 @@ export function useIdentify({ sky, pose, on, loading, onIdle }: { sky: Sky; pose
     const now = Date.now(), dt = Math.min(100, f.timeSincePreviousFrame ?? 16);
     if (!on) { s.attitude.value = null; s.mark.value = null; return; }
     if (began.value < 0) began.value = now;
-    const { axes, pitch, heading, ok } = attitudeOf(pose, t, now, dt), R = 180 / Math.PI;
+    const { axes, pitch, heading, ok } = attitudeOf(pose, t, now, dt);
     raised.value = pitch > (raised.value ? LOWER : RAISE);
     s.attitude.value = ok ? pose.q.value : null;
     if (ok && raised.value && !s.phone.value) { s.held.value = null; s.phone.value = true; }
@@ -38,15 +38,15 @@ export function useIdentify({ sky, pose, on, loading, onIdle }: { sky: Sky; pose
     const state: Seen['state'] = ok ? (raised.value ? 'on' : 'raise') : now - began.value < START_MS + 500 ? 'waiting' : 'unsure';
     let r: Match = { kind: 'steady', ids: [] }, off: Off[] = [];
     if (state === 'on' && axes) {
-      const h = heading / R, right = [Math.cos(h), -Math.sin(h), 0], fw = axes.f, up = [right[1] * fw[2] - right[2] * fw[1], right[2] * fw[0] - right[0] * fw[2], right[0] * fw[1] - right[1] * fw[0]];
+      const level = levelAxes(axes.f, heading);
       const scene = s.scene.value, all: { id: string; error: number }[] = [], where: Off[] = [];
       for (const p of scene && !scene.dim ? scene.planes : []) {
         const w = whereAt(scene!, p, now + s.skew.value);
         if (w.hidden > 0.5 || !p.inView || p.dist > FAR_M) continue;
-        const o = offAxis({ f: fw, r: right, u: up }, w.d);
+        const o = offAxis(level, w.d);
         all.push({ id: p.id, error: o.error }); where.push({ id: p.id, right: o.right, up: o.up, dist: p.dist });
       }
-      r = match(m.value, now, fw, all, within(pose.accuracy.value, loading));
+      r = match(m.value, now, level.f, all, within(pose.accuracy.value, loading));
       off = r.ids.map((id) => { 'worklet'; return where.find((x) => x.id === id) ?? { id, right: 0, up: 0, dist: 0 }; });
       if (idle(m.value, now)) scheduleOnRN(end);
     } else m.value = newMatcher();
