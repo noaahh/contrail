@@ -34,7 +34,7 @@ const REAP_MS = 30000;
 // store, sources, visitSource (def, area) => source, fetch, heartbeatMs, minPushMs, apnsOptions,
 // webPushOptions (createWebPush's, and allowEndpoint of createDevices): for tests.
 export function createApp(config, { corsOrigins = [], store, sources, visitSource = adsbApi, fetch, heartbeatMs, minPushMs, apnsOptions, webPushOptions } = {}) {
-  const db = store ?? openStore(config.dataDir);
+  const db = store ?? openStore(config.dataDir, { simulated: config.simulated });
   const places = createPlaces({ dir: config.dataDir });
   const allowed = new Set(corsOrigins);
   const home = config.location;

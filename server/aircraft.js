@@ -9,6 +9,13 @@ export const FIELDS = ['hex', 'flight', 'r', 't', 'desc', 'squawk', 'lat', 'lon'
   'gs', 'track', 'true_heading', 'baro_rate', 'geom_rate'];
 const MAX_SEEN_S = 60; // older positions are no use for a live view
 
+// A fake receiver (bench/receiver.js) says so in its answers. It is only taken for a source that says it as well,
+// so made-up planes never end up in a real history by a wrong address.
+export function honest(json, def) {
+  if (json?.simulated && !def.simulated) throw new Error('this is a simulated receiver, see SIMULATE in the README');
+  return json;
+}
+
 function listOf(json) {
   const list = json?.ac ?? json?.aircraft;
   if (!Array.isArray(list) || !Number.isFinite(json.now)) throw new Error('not a readsb-style aircraft list');

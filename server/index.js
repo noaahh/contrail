@@ -20,7 +20,15 @@ const { auto, list } = config.airports;
 console.log(auto ? `airports: looking within ${auto.maxDistanceNm} nm, OurAirports data in ${config.dataDir}` : `airports: ${list.map((a) => a.icao).join(', ') || 'none'}`);
 
 // Web app hosted elsewhere (built with VITE_API_URL): CORS_ORIGINS lists the origins allowed to read the API.
-const app = createApp(config, { corsOrigins: corsFromEnv() });
+let app;
+try {
+  app = createApp(config, { corsOrigins: corsFromEnv() });
+} catch (e) {
+  if (!(e instanceof ConfigError)) throw e;
+  console.error(e.message);
+  process.exit(1);
+}
+if (config.simulated) console.log('SIMULATED: the planes are made up or heard by a made-up antenna');
 console.log(`data: ${app.store.db.path}`);
 app.start();
 

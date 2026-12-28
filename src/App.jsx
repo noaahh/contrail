@@ -42,8 +42,16 @@ export default function App() {
       {seenAt ? <SeenOnMap at={seenAt} /> : wide ? <Desktop log={log} /> : <Phone log={log} />}
       <HomeAlert log={log} wide={wide} />
       <Fatal />
+      <Simulated />
     </>
   );
+}
+
+// On top of everything, always: these planes are not in the sky.
+function Simulated() {
+  const on = useStore((s) => s.simulated);
+  useEffect(() => { if (on) document.title = `Simulated · ${document.title}`; }, [on]);
+  return on ? <p role="note" className="pointer-events-none fixed top-0 left-1/2 z-50 -translate-x-1/2 rounded-b-lg bg-amber px-3 py-0.5 text-xs font-semibold whitespace-nowrap text-[#1b2230]">Simulated planes</p> : null;
 }
 
 function Desktop({ log }) {

@@ -90,7 +90,7 @@ export function createFeed({ area, sources, airports, observers = [], coverage =
   function status(s, now) {
     const st = state.get(s.id);
     return {
-      id: s.id, kind: s.kind, own: s.own, at: st.at, error: st.error,
+      id: s.id, kind: s.kind, own: s.own, ...(s.simulated && { simulated: true }), at: st.at, error: st.error,
       count: merge([st.list], area, now).length,
       ...(s.own && { msgRate: st.msgRate, coverage: st.coverage }),
     };
@@ -127,7 +127,7 @@ export function createFeed({ area, sources, airports, observers = [], coverage =
     // for a source that does not say how it hears.
     sources: (now = Date.now()) => sources.map((s) => {
       const can = { ...CAN, ...s.can }, all = can.reception ? heard(s, now) : null;
-      return { ...status(s, now), can, intervalMs: s.intervalMs, whenIdle: s.whenIdle ?? 'poll',
+      return { ...status(s, now), simulated: !!s.simulated, can, intervalMs: s.intervalMs, whenIdle: s.whenIdle ?? 'poll',
         heard: all?.length ?? null, unplaced: all?.filter((r) => r.posAt == null).length ?? null };
     }),
     // One aircraft as each source has it, before they are merged: aircraft (server/aircraft.js) and

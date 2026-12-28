@@ -7,8 +7,8 @@ import { ENCOUNTER_MS, sameEncounter, sightingOf } from '../core/sightings.js';
 import { DAY_MS, dayOf } from '../core/time.js';
 
 
-export function openStore(dataDir) {
-  const db = openDb(dataDir);
+export function openStore(dataDir, options) {
+  const db = openDb(dataDir, options);
 
   // --- lookups (server/lookup.js) ---
   const lookups = {

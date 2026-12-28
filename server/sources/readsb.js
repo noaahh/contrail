@@ -3,7 +3,7 @@
 // URL of the json file; `path` reads a file some setups write to disk (e.g. /run/readsb/aircraft.json).
 // The message rate comes from stats.json next to it, unless `stats` is false or names another file.
 import { readFile } from 'node:fs/promises';
-import { getJson, normalize, reception } from '../aircraft.js';
+import { getJson, honest, normalize, reception } from '../aircraft.js';
 
 const STATS_MS = 10000;
 
@@ -25,10 +25,10 @@ export function readsb(def) {
   const where = aircraftLocation(def), statsWhere = statsLocation(def);
   let msgRate = null, statsAt = -Infinity, statsError = null;
   return {
-    id: def.id, kind: 'readsb', own: def.own, intervalMs: def.intervalMs, whenIdle: def.whenIdle,
+    id: def.id, kind: 'readsb', own: def.own, simulated: !!def.simulated, intervalMs: def.intervalMs, whenIdle: def.whenIdle,
     can: { frames: false, reception: def.own, stats: !!statsWhere },
     async pull(now = Date.now()) {
-      const list = await read(where), aircraft = normalize(list, def.id);
+      const list = honest(await read(where), def), aircraft = normalize(list, def.id);
       if (statsWhere && now - statsAt >= STATS_MS) {
         statsAt = now;
         try {

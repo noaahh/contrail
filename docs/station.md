@@ -1,6 +1,6 @@
 # Station: the web app as a desk for the data
 
-Concept. Built so far: step 2 of the order below, in the server. The phone app is for standing outside. The web app becomes a tab that stays open: the live sky as today, plus a place to see how the data comes about. The receiver does not exist yet, so everything has to work without it, and the real one has to fit in later by changing a line of `config.json`.
+Concept. Built so far, in the order below: step 2, and of step 3 the fake receiver over HTTP. The pages are not. The phone app is for standing outside. The web app becomes a tab that stays open: the live sky as today, plus a place to see how the data comes about. The receiver does not exist yet, so everything has to work without it, and the real one has to fit in later by changing a line of `config.json`.
 
 ## The idea in one paragraph
 
@@ -32,7 +32,7 @@ Each source says what it offers, and the web app asks for that and never for a k
 
 A view whose ability no source has says what it needs. It does not show an empty chart.
 
-`GET /api/sources` gives that. `simulated` joins it with the fake receiver.
+`GET /api/sources` gives that, and whether the source is `simulated`.
 
 ### How a plane is heard
 
@@ -74,11 +74,13 @@ Public APIs derived from `readsb` may carry such fields too, but they describe s
 
 ## The fake receiver
 
-`sim/` in this repository, started with `bun sim/receiver.js`. It has three exchangeable parts.
+`bench/receiver.js`, over HTTP so far. It has three exchangeable parts.
 
-1. The planes come from one of three places. Made-up traffic exists already (`bench/traffic.js`) and is the default for tests, since the same seed gives the same sky. A recording exists too (`bench/record.js`). The third is the live sky, read from Contrail's own `/api/aircraft`, so adsb.lol gets no extra requests. The sim then has to use the adsb.lol planes only, or it would feed on itself.
-2. A reception model decides what the antenna would hear: level falling with distance, nothing from behind the skyline Contrail has already worked out, some messages lost at random, and some aircraft that send no position.
-3. The outputs are `aircraft.json` and `stats.json` over HTTP, and Beast frames over TCP.
+1. `bench/planes.js` says what is up there. Made-up traffic (`bench/traffic.js`) is the default, since the same seed gives the same sky. A recording (`bench/record.js`) runs in a loop. The live sky comes from a running Contrail's own `/api/aircraft`, without the planes its own receiver heard, or the fake would feed on itself. Asking there counts as looking, so that server keeps polling adsb.lol at its usual pace.
+2. `bench/antenna.js` decides what is heard: level falling with distance, nothing from behind the skyline Contrail has already worked out, some messages lost at random, and some aircraft that send no position.
+3. The outputs are `aircraft.json` and `stats.json` over HTTP, and later Beast frames over TCP. It also answers like a public API that has the same planes a few seconds late and misses a few, so sources can be compared without asking adsb.lol.
+
+`SIMULATE=http://localhost:8099 PORT=5174 bun start` runs a second Contrail on it, with home from the usual config.
 
 ### How we know the fake is right
 
@@ -97,7 +99,7 @@ The second check is the important one. It runs the real software chain before th
 
 ### Keeping it apart
 
-Simulated data is marked `simulated` from the source up to the page, which shows it all the time. It never reaches the real pass history, coverage, logbook or alerts: a server with a simulated source uses a data directory of its own, and refuses to start on one that holds real data.
+Simulated data is marked `simulated` from the source up to the page, which says so all the time. It never reaches the real pass history, coverage, logbook or alerts. A simulated server keeps its data in a directory of its own, its database is marked as simulated, and neither kind of server opens the other's. The fake also says in every answer that it is one, and a source that is not marked as simulated in the config refuses it.
 
 ## What the web app gets
 
@@ -136,7 +138,7 @@ The sizes are guesses, assuming 80 planes in range on average and 1,000 messages
 
 1. Archive. It needs neither hardware nor the fake, and works on passes that are already recorded.
 2. Backbone, done: what a source can do, how a plane is heard, the lists before the merge, `/api/sources` and `/api/reception/:hex`. Nothing visible changed.
-3. Fake receiver over HTTP, then Reception, Compare and Health.
+3. Fake receiver over HTTP, done. Then Reception, Compare and Health.
 4. Frames: encoder, decoder, Beast over TCP, the check against the real `readsb`, then Signal.
 5. Hardware. Change the address, start on a fresh `station.sqlite`, and compare the first days with adsb.lol.
 

@@ -86,6 +86,7 @@ let snap = {
   covered: false, // a sheet or Outside covers the sky: the scene stops idle rendering
   panel: null,    // 'tonight' | 'collection' | 'menu' | 'outside'
   menuSection: null, exampleLocation: false,
+  simulated: false, // the server's planes are made up (bench/receiver.js)
   where: null,    // place.js standing().where, plus nearHomeNm: home, across town or away
   picking: false, // choosing where you stand on the map
   seenAt: null,   // { lat, lon, when, back: mode }: a sighting's place shown on the map, and where to go back to

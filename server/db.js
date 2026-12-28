@@ -3,6 +3,7 @@
 // is used: exec, and prepared statements with positional parameters.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { ConfigError } from './config.js';
 
 // The specifiers are variables so Vite's config bundler leaves them alone.
 const BUN_SQLITE = 'bun:sqlite', NODE_SQLITE = 'node:sqlite';
@@ -67,7 +68,9 @@ const MIGRATIONS = [
 export { MIGRATIONS };
 
 // dir: the data directory, created if missing; null keeps everything in memory (tests).
-export function openDb(dir) {
+// simulated: made-up planes (bench/receiver.js). Such a database is marked as one, and neither kind opens the other.
+const SIMULATED = 0x51a1;
+export function openDb(dir, { simulated = false } = {}) {
   let path = ':memory:';
   if (dir) {
     mkdirSync(dir, { recursive: true });
@@ -93,6 +96,11 @@ export function openDb(dir) {
     close() { statements.clear(); raw.close(); },
   };
   const version = db.get('PRAGMA user_version').user_version;
+  if (simulated && version === 0) raw.exec(`PRAGMA application_id = ${SIMULATED}`);
+  if (simulated !== (db.get('PRAGMA application_id').application_id === SIMULATED)) {
+    db.close();
+    throw new ConfigError(simulated ? `${path} holds real data: give simulated sources a "dataDir" of their own` : `${path} holds simulated data: it cannot be used with real sources`);
+  }
   for (let v = version; v < MIGRATIONS.length; v++) db.tx(() => {
     raw.exec(MIGRATIONS[v]);
     raw.exec(`PRAGMA user_version = ${v + 1}`);

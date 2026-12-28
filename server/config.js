@@ -4,7 +4,7 @@
 // basics, checked here so a typo fails at startup with a clear message instead of a blank globe.
 // The browser gets the part it needs from GET /api/config (publicConfig).
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { isObj } from '../core/check.js';
 import { readApnsKey } from './apns.js';
 import { ALERT_CHOICES, ALERT_RANGES, alertDefaults } from './devices.js';
@@ -129,6 +129,7 @@ export function validateConfig(raw, where = 'config', warnings = []) {
   else c.dataDir = resolve(ROOT, c.dataDir);
 
   c.sources = validateSources(c.sources, fail);
+  c.simulated = c.sources.some((s) => s?.simulated === true);
 
   if (raw.history != null && !isObj(raw.history)) fail('history', 'must be an object');
   const h = c.history = { ...DEFAULTS.history, ...raw.history };
@@ -250,6 +251,7 @@ function validateSources(list, fail) {
     } else if (!httpUrl(out.url)) fail(`${path}.url`, 'must be an http(s) URL');
     if (!(Number.isInteger(out.intervalMs) && out.intervalMs >= 500)) fail(`${path}.intervalMs`, 'must be a whole number of milliseconds, at least 500');
     if (typeof out.own !== 'boolean') fail(`${path}.own`, 'must be true or false');
+    if (out.simulated != null && typeof out.simulated !== 'boolean') fail(`${path}.simulated`, 'must be true or false');
     if (!['poll', 'pause'].includes(out.whenIdle)) fail(`${path}.whenIdle`, 'must be "poll" or "pause"');
     if (out.apiKey != null && (typeof out.apiKey !== 'string' || !out.apiKey)) fail(`${path}.apiKey`, 'must be a string');
     out.id = s.id ?? defaultId(out, ids);
@@ -303,6 +305,16 @@ function applyEnv(raw, env) {
   return out;
 }
 
+// SIMULATE: the address of bench/receiver.js. Everything as configured, except that all planes come from
+// there, nothing is looked up or sent to phones, and what is kept goes to a directory of its own.
+function simulate(raw, url) {
+  const { apns, ...rest } = raw;
+  return { ...rest, lookup: { ...raw.lookup, url: null }, webPush: null, dataDir: join(raw.dataDir ?? DEFAULTS.dataDir, 'simulated'), sources: [
+    { id: 'simulated', kind: 'readsb', url, simulated: true },
+    { id: 'simulated network', kind: 'adsb-api', url: `${url.replace(/\/+$/, '')}/v2`, simulated: true },
+  ] };
+}
+
 // config.json in the project root by default, or the file PLANE_GAZING_CONFIG points at.
 // Without either, the defaults: the app runs, centred on the example location.
 export function loadConfig(env = process.env) {
@@ -319,6 +331,7 @@ export function loadConfig(env = process.env) {
     if (raw.sources === undefined) raw.sources = sourcesFromEnv(env);
     else if (env.ADSB_LOCAL || env.ADSB_UPSTREAM) warnings.push('ADSB_LOCAL and ADSB_UPSTREAM are ignored: the config file lists its sources');
   }
+  if (isObj(raw) && env.SIMULATE) raw = simulate(raw, env.SIMULATE);
   const config = validateConfig(raw, existsSync(path) ? path : 'config', warnings);
   if (config.apns) {
     try { config.apns.key = readApnsKey(config.apns.keyFile); } catch (e) { throw new ConfigError(`apns.keyFile: ${e.code ?? e.message}`); }
@@ -343,6 +356,7 @@ export function publicConfig(c, airports = c.airports.auto ? [] : c.airports.lis
       apns: !!c.apns, web: !!vapidPublicKey, vapidPublicKey,
       alerts: { defaults: alertDefaults(c.timeZone), ranges: ALERT_RANGES, choices: ALERT_CHOICES },
     },
+    simulated: !!c.simulated, // made-up planes: the app has to say so all the time
     // Still the example location: the app says so (and a location picker would start here).
     exampleLocation: c.location.lat === DEFAULTS.location.lat && c.location.lon === DEFAULTS.location.lon,
     airports: airports.map(({ icao, name, runways }) => ({ icao, name, runways })),

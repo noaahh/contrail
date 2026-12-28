@@ -58,7 +58,7 @@ export default function PlaneGazing() {
     readConfig().then((c) => {
       if (controller.signal.aborted) return;
       config = c;
-      store.set({ homeTimeZone: c.timeZone ?? null, exampleLocation: !!c.exampleLocation, station: c.exampleLocation ? null : { lat: c.location.lat, lon: c.location.lon } });
+      store.set({ homeTimeZone: c.timeZone ?? null, exampleLocation: !!c.exampleLocation, simulated: !!c.simulated, station: c.exampleLocation ? null : { lat: c.location.lat, lon: c.location.lon } });
       push.start(c.push);
       start();
       const unsubscribe = store.subscribe(() => { if (!controller.signal.aborted) start(); });

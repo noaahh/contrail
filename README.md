@@ -94,6 +94,19 @@ Out of the box the planes come from [adsb.lol](https://adsb.lol). If you run an 
 ]
 ```
 
+### Without a receiver
+
+`bun bench/receiver.js` is one that does not exist: it answers like a Raspberry Pi running readsb, with made-up planes and a made-up antenna that the hills around home get in the way of. Next to it, a second Contrail can run on it:
+
+```sh
+bun bench/receiver.js
+SIMULATE=http://localhost:8099 PORT=5174 bun start
+```
+
+`SIMULATE` takes home and everything else from your `config.json`, but every plane from there. It looks nothing up, sends no alerts, says "Simulated planes" on the page and keeps its data in `simulated/` inside the data directory. A real history is never mixed with it: neither kind opens the other's database, and a source that turns out to be simulated without saying so in the config is refused. `--from live` hears the planes a running Contrail sees instead of made-up ones, `--from recording` those of `bench/record.js`. How loud and how often it hears them is guesswork and says nothing about a real antenna.
+
+`GET /api/sources` says what each source can do and how it is doing, `GET /api/reception/:hex` gives one plane as each source has it.
+
 ## Alerts on the phone
 
 The server can send a push alert before a plane comes over home, in two ways. `push` in `GET /api/config` says which are available, `{ apns, web, vapidPublicKey, alerts }`, and in `alerts` what a new device starts with, which values are allowed and which ones to offer.

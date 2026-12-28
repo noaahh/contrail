@@ -5,7 +5,7 @@
 const R = 6371000, RAD = Math.PI / 180, KT = 0.514444, FT = 0.3048;
 
 // mulberry32: tiny seeded PRNG
-function rng(seed) {
+export function rng(seed) {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
